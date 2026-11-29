@@ -22,6 +22,10 @@ _Avoid_: account, profile, page (as the general term), channel
 The asset a platform's commands act on when none is named with `--as`. One per platform.
 _Avoid_: active asset, current account
 
+**Role holder**:
+A person holding a role on the user's own app: administrator, developer, tester, Instagram Tester or Threads Tester. In development mode, Instagram conversations, Threads mentions and other accounts' Threads posts reach skit only from role holders.
+_Avoid_: tester (one kind of role), app user
+
 ### Platforms
 
 **Platform**:
