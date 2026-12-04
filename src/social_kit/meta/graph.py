@@ -45,13 +45,16 @@ class Graph:
     def post(self, path: str, **data: Any) -> dict:
         return self._call("POST", path, data)
 
+    def delete(self, path: str) -> dict:
+        return self._call("DELETE", path, {})
+
     def _call(self, method: str, path: str, params: dict[str, Any]) -> dict:
         asset = assets.current()
         secret = config.app_credential("meta", self.secret)
         if not secret:
             raise NotAuthorized("No Meta app credentials are set up. Run `skit auth login`.")
         auth = {"access_token": asset.token, "appsecret_proof": appsecret_proof(secret, asset.token)}
-        request = {"params": {**params, **auth}} if method == "GET" else {"params": auth, "data": params}
+        request = {"params": {**params, **auth}} if method != "POST" else {"params": auth, "data": params}
         delays = RETRY_DELAYS if method == "GET" else ()
         for attempt in range(len(delays) + 1):
             try:

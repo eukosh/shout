@@ -61,7 +61,15 @@ def _command(operation: Callable) -> Callable:
 
     @functools.wraps(operation)
     def command(*args, **kwargs):
-        return operation(*args, **kwargs)
+        if info(operation).safety != "delete" or not _interactive():
+            return operation(*args, **kwargs)
+        try:
+            return operation(*args, **kwargs)
+        except errors.ConfirmationRequired as e:
+            if not _agreed(e.details):
+                raise errors.SkitError("Nothing was deleted.", reason="delete_declined") from None
+            # The operation reads the target again before deleting it.
+            return operation(*args, **{**kwargs, "confirm": e.details["confirm"]})
 
     spelled = Annotated[str | None, cyclopts.Parameter(name="--as")]
     parameters = [
@@ -200,6 +208,21 @@ def _interactive() -> bool:
 
 def _say(text: str) -> None:
     print(text, file=sys.stderr)
+
+
+PLAN_SKIPS = ("confirm", "rerun", "asset", "reason")
+
+
+def _agreed(plan: dict) -> bool:
+    """Show what a delete would delete and ask the person at the terminal."""
+    asset = plan.get("asset") or {}
+    who = f"@{asset['username']}" if asset.get("username") else asset.get("id", "")
+    _say(f"This deletes, acting as {who}:")
+    for key, value in plan.items():
+        if key not in PLAN_SKIPS:
+            _say(f"  {key}: {value}")
+    print("Delete it? [y/N] ", end="", file=sys.stderr, flush=True)
+    return input().strip().lower() in ("y", "yes")
 
 
 @app.command(name="mcp", group=SETUP)

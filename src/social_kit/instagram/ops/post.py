@@ -1,15 +1,16 @@
 import re
 
 from ...core import assets, insights, links, pages, times
+from ...core import deletes as core_deletes
 from ...core.assets import Asset
 from ...core.errors import InvalidRequest, NotFound, SkitError
 from ...core.insights import Insights
 from ...core.models import ActingAsset
 from ...core.operation import operation
 from ...meta.pages import edge
-from .. import PLATFORM, discovery, graph
+from .. import PLATFORM, deletes, discovery, graph
 from .. import insights as ig_insights
-from ..models import Broadcast, Post
+from ..models import Broadcast, Deleted, Post
 
 FIELDS = (
     "id,caption,media_type,media_product_type,media_url,thumbnail_url,permalink,shortcode,timestamp,"
@@ -135,6 +136,45 @@ def get_post(post: str) -> Post:
     if code is None:
         return to_post(graph.get(f"/{post.strip()}", fields=FIELDS), asset)
     return _find(code, asset)
+
+
+@operation(
+    platform=PLATFORM,
+    noun="post",
+    verb="delete",
+    safety="delete",
+    scopes=("instagram_basic", "instagram_manage_contents"),
+)
+def delete_post(post: str, *, confirm: str | None = None) -> Deleted:
+    """Delete one of your posts: a photo, a reel or a whole carousel.
+
+    Without confirm it deletes nothing and stops (confirmation_required) with what it would delete and the
+    exact call that deletes it. A post already gone is success, with already_gone.
+
+    Args:
+        post: The post's id, its link, or the shortcode from its link.
+        confirm: The post's id, once the user agreed to delete it.
+    """
+    asset = assets.current()
+    target = post_id(post)
+    return deletes.delete(
+        target,
+        confirm,
+        names={post.strip(), *filter(None, [_code(post)])},
+        fields=FIELDS,
+        plan=lambda data: _deleted(to_post(data, asset)),
+    )
+
+
+def _deleted(post: Post) -> Deleted:
+    return Deleted(
+        id=post.id,
+        kind=post.kind,
+        text=core_deletes.preview(post.caption),
+        url=post.url,
+        timestamp=post.timestamp,
+        asset=post.asset,
+    )
 
 
 def post_id(post: str) -> str:
