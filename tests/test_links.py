@@ -88,3 +88,20 @@ def test_a_username_keeps_its_dots_and_case_is_folded():
 def test_anything_else_is_not_a_handle(text):
     with pytest.raises(InvalidRequest):
         links.username(text, sites=INSTAGRAM)
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (
+            "m.facebook.com/permalink.php?story_fbid=2&id=1&story_fbid=9",
+            (["permalink.php"], {"story_fbid": "2", "id": "1"}),
+        ),
+        ("https://web.facebook.com/x/videos/3/#top", (["x", "videos", "3"], {})),
+        ("https://www.instagram.com/p/DA1bC2dE3fG/", None),
+        ("not a link", None),
+    ],
+    ids=["query-first-wins", "fragment-dropped", "other-site", "text"],
+)
+def test_link_parts_are_path_segments_and_the_first_of_each_query_parameter(text, expected):
+    assert links.parts(text, sites=("facebook.com",)) == expected

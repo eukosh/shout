@@ -5,7 +5,7 @@ query strings and fragments ignored. Each platform passes its own sites and post
 import itertools
 import re
 from collections.abc import Collection
-from urllib.parse import urlsplit
+from urllib.parse import parse_qsl, urlsplit
 
 from .errors import InvalidRequest
 
@@ -40,16 +40,23 @@ def username(text: str, *, sites: Collection[str]) -> str:
     return name.casefold()
 
 
-def _segments(text: str, sites: Collection[str]) -> list[str] | None:
-    """The path segments of a link on one of `sites`; None when `text` isn't such a link."""
+def parts(text: str, *, sites: Collection[str]) -> tuple[list[str], dict[str, str]] | None:
+    """The path segments and query parameters (the first of each name) of a link on one of `sites`;
+    None when `text` isn't such a link."""
     given = text.strip()
     try:
-        parts = urlsplit(given if "://" in given else f"https://{given}")
-        host = (parts.hostname or "").lower()
+        split = urlsplit(given if "://" in given else f"https://{given}")
+        host = (split.hostname or "").lower()
     except ValueError:  # e.g. an unclosed IPv6 bracket
         return None
     for prefix in _PREFIXES:
         host = host.removeprefix(prefix)
     if host not in sites:
         return None
-    return [segment for segment in parts.path.split("/") if segment]
+    query = {name: value for name, value in reversed(parse_qsl(split.query))}
+    return [segment for segment in split.path.split("/") if segment], query
+
+
+def _segments(text: str, sites: Collection[str]) -> list[str] | None:
+    found = parts(text, sites=sites)
+    return None if found is None else found[0]

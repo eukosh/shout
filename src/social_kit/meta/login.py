@@ -1,8 +1,9 @@
-"""The guided `skit auth login` for Instagram and Facebook Pages. Terminal only: everything it says goes to stderr.
+"""The guided `skit auth login` for Instagram, Facebook Pages and Threads. Terminal only: everything it says goes
+to stderr.
 
 No progress file: each run works out what is missing from app.json, the logins and what Meta reports. It opens
 with a summary checked live (one debug_token per login), then a menu unless a platform was named; a first run
-walks the dashboard once, takes the app credentials, then signs in through Facebook Login.
+walks the dashboard once, takes the app credentials, then signs in through Facebook Login and Threads' own OAuth.
 """
 
 import contextlib
@@ -13,7 +14,7 @@ import webbrowser
 from dataclasses import dataclass, field
 
 from ..core import cloudflared, config, logins
-from ..core.errors import InvalidRequest, NetworkError, NotAuthorized
+from ..core.errors import NetworkError, NotAuthorized
 from . import auth, callback, setup
 
 FB, IG, TH = setup.FB, setup.IG, setup.TH
@@ -46,7 +47,20 @@ OTHER_MANAGER = (
     "A Page someone else manages needs their own sign-in, and they need a role on your app first: "
     "App roles → Roles → Add People."
 )
-THREADS_LATER = "Threads sign-in through the browser isn't in this release yet."
+THREADS_CONSENT = """\
+  Approve every permission. Afterwards the browser lands on a localhost page that won't load. That's expected:
+  copy its address."""
+SWITCH_FIRST = """\
+  1. Threads signs in whoever is signed in to threads.com in this browser. To add another account, switch to it or
+     log out there first; otherwise Threads signs in the connected account again.
+  2. That account needs its own Threads Tester invite: App roles → Roles → Add People, then accept it on Threads."""
+THREADS_HELP = f"""\
+Nothing pasted. What Threads shows instead of the localhost page:
+  a redirect error, or "URL blocked": register {setup.THREADS_REDIRECT} under Access the Threads API → Settings →
+     Redirect Callback URLs. Threads refuses http, so it must be https.
+  "not available", or an error about testers: the Threads account you're signed in with hasn't accepted the app's
+     invite. Invite it under App roles → Roles → Add People → Threads Tester, then accept it on Threads, signed in
+     as that account: Settings → Account → Website permissions → Invites ({setup.THREADS_INVITES})."""
 CHECK_THE_APP = "skit can't read these settings; if one is missing, it tells you after you sign in."
 
 
@@ -68,6 +82,7 @@ class Seen:
     ready: dict[str, bool] = field(default_factory=dict)
     failed: bool = False
     """A Facebook login failed its live check."""
+    threads_failed: bool = False
     instagram_skipped: bool = False
     missing: list[str] = field(default_factory=list)
 
@@ -81,7 +96,7 @@ def run(platform: str | None, *, no_browser: bool) -> None:
 
 def can_sign_in(platform: str) -> bool:
     """Whether `platform` has a browser sign-in here."""
-    return platform in (FB, IG)
+    return platform in (FB, IG, TH)
 
 
 def sign_in_again(platform: str) -> None:
@@ -129,6 +144,7 @@ def _summary() -> Seen:
     for login in status.logins:
         if login.check == "failed":
             seen.failed |= login.kind != "threads"
+            seen.threads_failed |= login.kind == "threads"
             error = stored.get(login.id, {}).get("check", {}).get("error") or ""
             lines.append(f"  ! Meta no longer accepts login {login.id}. {error}".rstrip())
     if current:
@@ -145,7 +161,8 @@ def _menu(seen: Seen) -> Want | None:
     facebook_open = (
         not seen.ready[FB] or seen.failed or (not seen.ready[IG] and not seen.instagram_skipped) or bool(seen.missing)
     )
-    missing = ({FB, IG} if facebook_open else set()) | ({TH} if not seen.ready[TH] else set())
+    threads_open = not seen.ready[TH] or seen.threads_failed
+    missing = ({FB, IG} if facebook_open else set()) | ({TH} if threads_open else set())
     options: list[tuple[str, Want]] = []
     if missing:
         what = " and ".join(
@@ -173,7 +190,9 @@ def _menu(seen: Seen) -> Want | None:
 
 
 def _target(platform: str, seen: Seen) -> Want:
-    adding = seen.ready.get(platform, False) and platform != TH and not seen.failed
+    if platform == TH:
+        return Want({TH}, adding=seen.ready[TH])
+    adding = seen.ready.get(platform, False) and not seen.failed
     return Want({platform}, adding=adding, redo=seen.failed or adding)
 
 
@@ -181,20 +200,19 @@ def _target(platform: str, seen: Seen) -> Want:
 
 
 def _connect(want: Want, *, no_browser: bool) -> None:
+    """The dashboard pass and every missing credential pair first, then the sign-ins back to back."""
+    apps = ([auth.FACEBOOK] if want.platforms & {FB, IG} else []) + ([auth.THREADS] if TH in want.platforms else [])
+    unset = [app for app in apps if auth.missing_credentials(app)]
+    if unset:
+        _dashboard(want.platforms, no_browser=no_browser)
+    for app in unset:
+        _credentials(app)
     if want.platforms & {FB, IG}:
-        first_run = bool(auth.missing_credentials(auth.FACEBOOK))
-        if first_run:
-            _dashboard(want.platforms, no_browser=no_browser)
-            _credentials()
-        login_id = _facebook(want, no_browser=no_browser, shown_dashboard=first_run)
+        login_id = _facebook(want, no_browser=no_browser, shown_dashboard=bool(unset))
         login_id = _permissions(login_id, want, no_browser=no_browser)
         _link_instagram(login_id, want, no_browser=no_browser)
     if TH in want.platforms:
-        if want.platforms == {TH}:
-            raise InvalidRequest(
-                f"{THREADS_LATER} Paste a long-lived Threads token: `skit auth login threads --token`."
-            )
-        _say(f"{THREADS_LATER} To connect Threads, paste a long-lived token: skit auth login threads --token")
+        _threads(want, no_browser=no_browser, shown_dashboard=bool(unset))
 
 
 def _dashboard(platforms: set[str], *, no_browser: bool) -> None:
@@ -204,18 +222,28 @@ def _dashboard(platforms: set[str], *, no_browser: bool) -> None:
     _ask("Already have an app set up like this? Press Enter. Otherwise press Enter when done: ")
 
 
-def _credentials() -> None:
-    _say("\nYour app's ID and secret are on App settings → Basic in its dashboard; click Show to reveal the secret.")
+def _credentials(app: auth.App) -> None:
+    threads = app is auth.THREADS
+    prefix = "Threads app" if threads else "App"
+    if threads:
+        _say("\nThreads has its own app ID and secret: on App settings → Basic, under Threads.")
+    else:
+        _say(
+            "\nYour app's ID and secret are on App settings → Basic in its dashboard; click Show to reveal the secret."
+        )
     while True:
-        app_id = _ask("App ID: ").strip()
-        secret = getpass.getpass("App secret (input hidden): ", stream=sys.stderr).strip()
+        app_id = _ask(f"{prefix} ID: ").strip()
+        secret = getpass.getpass(f"{prefix} secret (input hidden): ", stream=sys.stderr).strip()
         try:
-            name = auth.check_app(app_id, secret)
+            if threads:
+                auth.check_threads_app(app_id, secret)
+            else:
+                name = auth.check_app(app_id, secret)
         except NotAuthorized as e:
             _say(str(e))
             continue
-        config.save_app_credentials(auth.PROVIDER, {auth.FACEBOOK.id_key: app_id, auth.FACEBOOK.secret_key: secret})
-        _say(f'Meta knows this app: "{name}". Saved.')
+        config.save_app_credentials(auth.PROVIDER, {app.id_key: app_id, app.secret_key: secret})
+        _say("Meta knows the Threads app. Saved." if threads else f'Meta knows this app: "{name}". Saved.')
         return
 
 
@@ -365,6 +393,55 @@ def _link_instagram(login_id: str, want: Want, *, no_browser: bool) -> None:
         )
 
 
+def _threads(want: Want, *, no_browser: bool, shown_dashboard: bool) -> None:
+    """Threads' sign-in. Its redirect is https, which nothing here can serve, so the landed address is pasted back."""
+    connected = _threads_logins()
+    if connected and not want.adding and not want.redo and not _any_failed(connected):
+        return
+    if not connected and not shown_dashboard:
+        _say(f"\nBefore you sign in to Threads, check the app. {CHECK_THE_APP}\n{setup.threads_steps()}")
+        _ask("Press Enter when done: ")
+    while True:
+        state = secrets.token_urlsafe(16)
+        url = auth.threads_login_url(state)
+        if no_browser:
+            lines = ["\nOpen Threads' sign-in in any browser:", f"  {url}"]
+        else:
+            lines = ["\nThreads' sign-in opens in your browser. If it doesn't, open:", f"  {url}"]
+        if connected and want.adding:
+            lines.append(SWITCH_FIRST)
+        _say("\n".join([*lines, THREADS_CONSENT]))
+        if not no_browser:
+            webbrowser.open(url)
+        landed = _ask("Paste that address here (Enter for help): ")
+        if not landed.strip():
+            _say(THREADS_HELP)
+            _ask("Fix it, then press Enter to open the sign-in again: ")
+            continue
+        got = callback.parse(landed)
+        if got.get("error"):
+            if got["error"] == "access_denied":
+                _say("Threads sign-in was cancelled.")
+            else:
+                _say(f"Threads returned an error: {got.get('error_description') or got['error']}.")
+            continue
+        if got.get("state") != state or not got.get("code"):
+            _say("That address isn't from this sign-in. Sign in again.")
+            continue
+        pasted = auth.inspect(auth.threads_exchange(got["code"]))
+        login_id = auth.save(pasted)
+        login = logins.load()[login_id]
+        who = _label(TH, login.get("username"), login.get("name")) or login_id
+        if login_id in connected:
+            _say(
+                f"Signed in as {who} again: already connected, so skit only renewed its token. To add a different "
+                "account, switch to it or log out of Threads in the browser first."
+            )
+        else:
+            _say(f"Signed in to Threads as {who}. skit renews its 60-day token as it uses it.")
+        return
+
+
 # --- helpers --------------------------------------------------------------------------------------
 
 
@@ -372,6 +449,14 @@ def _facebook_login() -> tuple[str, dict] | None:
     """The newest Facebook login: the one a sign-in renews and whose permissions count."""
     found = [(login_id, login) for login_id, login in logins.load().items() if login.get("kind") != "threads"]
     return max(found, key=lambda item: item[1].get("issued_at") or 0) if found else None
+
+
+def _threads_logins() -> dict[str, dict]:
+    return {login_id: login for login_id, login in logins.load().items() if login.get("kind") == "threads"}
+
+
+def _any_failed(found: dict[str, dict]) -> bool:
+    return any((login.get("check") or {}).get("valid") is False for login in found.values())
 
 
 def _missing(login: dict, platforms: set[str]) -> set[str]:

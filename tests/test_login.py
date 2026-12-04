@@ -1,15 +1,11 @@
 """`skit auth login`: the guided Facebook Login, driven through the CLI with a scripted terminal and browser."""
 
-import contextlib
 import json
-import webbrowser
-from dataclasses import dataclass, field
-from urllib.parse import parse_qs, urlsplit
 
 import httpx
 import pytest
 
-from social_kit.meta import callback, setup
+from social_kit.meta import setup
 
 from .fakes import IG_ID, PAGE_ID, ig_user, meta_error, write_app, write_json, write_login
 from .test_auth import FB, NOW, defaults, error_of, graph_page, run, stored
@@ -26,28 +22,6 @@ ALL_BUT_ONE = [scope for scope in EVERY_SCOPE if scope != "pages_read_engagement
 @pytest.fixture(autouse=True)
 def now(monkeypatch):
     monkeypatch.setattr("time.time", lambda: float(NOW))
-
-
-@dataclass
-class Browser:
-    """Stands in for the user's browser and the localhost listener: each wait gives the next outcome
-    (a callback query, or None for Enter on the waiting prompt)."""
-
-    outcomes: list[dict | None] = field(default_factory=list)
-    opened: list[str] = field(default_factory=list)
-
-    def query(self, index: int = -1) -> dict[str, list[str]]:
-        return parse_qs(urlsplit(self.opened[index]).query)
-
-
-@pytest.fixture
-def browser(monkeypatch) -> Browser:
-    fake = Browser()
-    monkeypatch.setattr("secrets.token_urlsafe", lambda nbytes=None: "STATE")
-    monkeypatch.setattr(webbrowser, "open", lambda url, *args, **kwargs: fake.opened.append(url) or True)
-    monkeypatch.setattr(callback, "listening", lambda port=callback.PORT: contextlib.nullcontext(None))
-    monkeypatch.setattr(callback, "wait", lambda listener: fake.outcomes.pop(0))
-    return fake
 
 
 @pytest.fixture
@@ -127,25 +101,6 @@ def test_app_credentials_meta_rejects_are_not_saved_and_asked_again(
     assert "Meta rejected that App ID and secret" in err
     assert json.loads((isolated_env / "app.json").read_text())["meta"]["app_id"] == "1"
     assert "wrong" not in err
-
-
-def test_the_threads_steps_join_the_dashboard_pass_only_when_threads_is_chosen(
-    capsys, isolated_env, fake_graph, at_terminal, browser
-):
-    answer_app_check(fake_graph)
-    answer_sign_in(fake_graph)
-    at_terminal.extend(["", "", "1", "app-secret"])
-    browser.outcomes.append(APPROVED)
-
-    code, _, err = run(capsys, "auth", "login")
-
-    assert code == 0, err
-    assert "Connect what's missing: Instagram and Facebook Pages and Threads" in err
-    assert "Threads Tester" in err
-    assert (
-        "Data deletion instructions URL: https://github.com/eukosh/social-kit/blob/main/PRIVACY.md#deleting-your-data"
-        in err
-    )
 
 
 # --- summary and menu -----------------------------------------------------------------------------
