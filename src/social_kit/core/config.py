@@ -25,8 +25,11 @@ def app_credential(provider: str, key: str) -> str | None:
 def read_json(path: Path) -> dict:
     """The file's JSON object, or {} when it doesn't exist."""
     try:
-        return json.loads(path.read_text())
+        data = json.loads(path.read_text())
     except FileNotFoundError:
         return {}
     except ValueError as e:
         raise NotAuthorized(f"{path} is not valid JSON ({e}). Fix or delete it, then run `skit auth login`.") from e
+    if not isinstance(data, dict):
+        raise NotAuthorized(f"{path} does not hold a JSON object. Fix or delete it, then run `skit auth login`.")
+    return data

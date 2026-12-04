@@ -9,6 +9,7 @@ Contract:
 
 import functools
 import inspect
+import io
 import json
 import sys
 from collections.abc import Callable, Sequence
@@ -71,7 +72,7 @@ def serve_mcp(*, platform: str | None = None, read_only: bool = False) -> None:
         platform: Serve only these platforms, comma-separated, e.g. ig,th. Default: all.
         read_only: Serve only the read-only tools.
     """
-    chosen = {platforms.named(name).name for name in platform.split(",")} if platform else None
+    chosen = None if platform is None else {platforms.named(name).name for name in platform.split(",")}
     from . import mcp_server  # deferred: FastMCP is slow to import and only needed here
 
     mcp_server.build_server(chosen, read_only=read_only).run(show_banner=False)
@@ -79,6 +80,10 @@ def serve_mcp(*, platform: str | None = None, read_only: bool = False) -> None:
 
 def main(argv: Sequence[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
+    # JSON goes out as UTF-8 even where the console default isn't (Windows before Python 3.15).
+    for stream in (sys.stdout, sys.stderr):
+        if isinstance(stream, io.TextIOWrapper):
+            stream.reconfigure(encoding="utf-8")
     human = sys.stderr.isatty()
     try:
         result = app(argv, exit_on_error=False, print_error=human, result_action="return_value")

@@ -8,8 +8,11 @@ import pytest
 from fastmcp import Client
 from fastmcp.client.transports import StdioTransport
 from fastmcp.exceptions import ToolError
+from pydantic import BaseModel
 
 from social_kit.cli import main
+from social_kit.core.operation import operation
+from social_kit.instagram import PLATFORM
 from social_kit.mcp_server import build_server
 
 from .fakes import IG_ID, ig_user, instagram, page, write_login
@@ -132,3 +135,71 @@ async def test_skit_mcp_serves_over_stdio_with_its_flags(isolated_env):
 def test_skit_mcp_refuses_an_unknown_platform(capsys):
     assert main(["mcp", "--platform", "ig,tiktok"]) == 2
     assert "No platform 'tiktok'" in json.loads(capsys.readouterr().err)["error"]["message"]
+
+
+async def test_a_method_that_is_not_a_string_is_rejected(mcp):
+    with pytest.raises(ToolError, match="Methods: get"):
+        await mcp.call_tool("ig_profile_read", {"method": ["get"]})
+
+
+class Counted(BaseModel):
+    value: int | None
+
+
+def register_test_tool(**limits) -> None:
+    """Two methods of one ig_test_read tool sharing `limit`, typed and defaulted as given."""
+    for verb, (annotation, default) in limits.items():
+
+        def method(limit: annotation = default) -> Counted:  # type: ignore
+            """Count things.
+
+            Args:
+                limit: How many.
+
+            Returns:
+                The count.
+            """
+            return Counted(value=None)
+
+        method.__name__ = verb
+        operation(platform=PLATFORM, noun="test", verb=verb, safety="read")(method)
+
+
+async def test_shared_parameters_with_different_types_fail_the_build(registry):
+    register_test_tool(one=(int, 5), two=(str, "a"))
+
+    with pytest.raises(TypeError, match="limit"):
+        build_server()
+
+
+async def test_shared_parameters_document_their_defaults_per_method(registry):
+    register_test_tool(one=(int, 5), two=(int, 10))
+
+    async with Client(build_server()) as served:
+        [tool] = [tool for tool in await served.list_tools() if tool.name == "ig_test_read"]
+
+    description = tool.input_schema["properties"]["limit"]["description"]
+    assert "Default: 5 (one), 10 (two)." in description
+
+
+async def test_operations_with_later_docstring_sections_still_describe_asset(registry):
+    register_test_tool(one=(int, 5))
+
+    async with Client(build_server()) as served:
+        [tool] = [tool for tool in await served.list_tools() if tool.name == "ig_test_read"]
+
+    assert tool.input_schema["properties"]["asset"]["description"].startswith("Which of your Instagram accounts")
+
+
+async def test_a_nullable_field_left_out_of_the_result_still_validates(registry, config_dir):
+    write_login(config_dir)
+    register_test_tool(one=(int, 5))
+
+    async with Client(build_server()) as served:
+        result = await served.call_tool("ig_test_read", {"method": "one"})
+
+    assert result.structured_content == {"method": "one", "result": {}}
+
+
+def test_an_empty_platform_list_is_refused(capsys):
+    assert main(["mcp", "--platform", ""]) == 2

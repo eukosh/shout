@@ -5,6 +5,7 @@ FastMCP upgrade, and review the diff.
 """
 
 import ast
+import importlib.util
 import json
 import os
 import shutil
@@ -25,7 +26,8 @@ from .fakes import write_login
 from .samples import SAMPLES
 
 SNAPSHOTS = Path(__file__).parent / "snapshots" / "mcp"
-CORE = Path(surface.__file__).parent / "core"
+PACKAGE = Path(surface.__file__).parent
+CORE = PACKAGE / "core"
 
 
 @pytest.fixture
@@ -92,32 +94,58 @@ def test_cli_startup_does_not_import_fastmcp():
     assert subprocess.run([sys.executable, "-c", code], check=False).returncode == 0
 
 
-FORBIDDEN_IN_CORE = {
-    "cyclopts",
-    "fastmcp",
-    "social_kit.meta",
-    "social_kit.instagram",
-    "social_kit.facebook",
-    "social_kit.threads",
-}
+def _imported(path: Path, tree: ast.AST) -> list[str]:
+    """Every module name the file imports, relative imports resolved from the file's own package."""
+    parts = path.relative_to(PACKAGE.parent).with_suffix("").parts
+    package = ".".join(parts if path.name == "__init__.py" else parts[:-1]).removesuffix(".__init__")
+    names = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            names += [alias.name for alias in node.names]
+        elif isinstance(node, ast.ImportFrom):
+            module = importlib.util.resolve_name("." * node.level + (node.module or ""), package)
+            names += [module, *(f"{module}.{alias.name}" for alias in node.names)]
+    return names
+
+
+def _outside_core(name: str) -> bool:
+    top = name.split(".")[0]
+    in_package = name == "social_kit" or name.startswith("social_kit.")
+    return top in ("cyclopts", "fastmcp") or (in_package and not name.startswith("social_kit.core"))
 
 
 @pytest.mark.parametrize("path", sorted(CORE.rglob("*.py")), ids=lambda path: path.name)
-def test_core_imports_no_adapter_provider_or_platform_and_never_prints_or_exits(path):
+def test_core_imports_only_core_and_never_prints_or_exits(path):
     tree = ast.parse(path.read_text())
+    assert not [name for name in _imported(path, tree) if _outside_core(name)], path.name
     for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            names = [alias.name for alias in node.names]
-        elif isinstance(node, ast.ImportFrom):
-            # Resolve relative imports against social_kit.core.<module>.
-            package = "social_kit.core" if node.level == 1 else "social_kit" if node.level == 2 else ""
-            module = ".".join(filter(None, [package, node.module or ""]))
-            names = [module, *(f"{module}.{alias.name}" for alias in node.names)]
-        else:
-            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
-                assert node.func.id not in ("print", "exit"), f"{path.name} calls {node.func.id}"
-            if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name):
-                assert (node.value.id, node.attr) != ("sys", "exit"), f"{path.name} exits"
-            continue
-        for name in names:
-            assert not any(name == bad or name.startswith(bad + ".") for bad in FORBIDDEN_IN_CORE), (path.name, name)
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+            assert node.func.id not in ("print", "exit"), f"{path.name} calls {node.func.id}"
+        if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name):
+            assert (node.value.id, node.attr) != ("sys", "exit"), f"{path.name} exits"
+
+
+@pytest.mark.parametrize(
+    ("file", "source"),
+    [
+        ("core/media/tunnel.py", "from ...meta import graph"),
+        ("core/media/tunnel.py", "from ... import instagram"),
+        ("core/assets.py", "from social_kit.tiktok import client"),
+        ("core/__init__.py", "from .. import meta"),
+    ],
+)
+def test_the_core_import_check_catches_nested_and_future_packages(file, source):
+    assert any(_outside_core(name) for name in _imported(CORE.parent / file, ast.parse(source)))
+
+
+def test_every_operations_module_is_loaded_by_the_surface():
+    on_disk = {
+        ".".join(path.relative_to(PACKAGE.parent).with_suffix("").parts)
+        for path in PACKAGE.glob("*/ops/*.py")
+        if path.name != "__init__.py"
+    }
+    # A fresh interpreter, so modules this test session imported for other reasons don't count.
+    code = "import sys, social_kit.surface; print('\\n'.join(sys.modules))"
+    loaded = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True).stdout.split()
+    assert on_disk
+    assert on_disk <= set(loaded), "import every ops module in its package's ops/__init__.py"

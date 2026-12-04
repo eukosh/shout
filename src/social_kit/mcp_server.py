@@ -45,7 +45,7 @@ class GroupedTool(Tool):
     async def run(self, arguments: dict[str, Any]) -> ToolResult:
         given = {name: value for name, value in arguments.items() if value is not None}
         method = given.pop("method", None)
-        if method not in self.operations:
+        if not isinstance(method, str) or method not in self.operations:
             raise _tool_error(errors.InvalidRequest(f"No method {method!r}. Methods: {', '.join(self.operations)}."))
         operation = self.operations[method]
         accepted = inspect.signature(operation).parameters
@@ -86,8 +86,9 @@ def tool_name(operation: Callable) -> str:
 
 def _grouped_tool(name: str, operations: list[Callable]) -> GroupedTool:
     safety = info(operations[0]).safety
-    parsed = {info(op).verb: ParsedFunction.from_function(op) for op in operations}
-    description = "\n\n".join(f"method {verb}: {fn.description}" for verb, fn in parsed.items())
+    description = "\n\n".join(
+        f"method {info(op).verb}: {ParsedFunction.from_function(op).description}" for op in operations
+    )
     if safety == "read":
         annotations = {"read_only_hint": True}
     else:
@@ -95,41 +96,61 @@ def _grouped_tool(name: str, operations: list[Callable]) -> GroupedTool:
     return GroupedTool(
         name=name,
         description=description,
-        parameters=_input_schema(parsed, {info(op).verb: op for op in operations}),
+        parameters=_input_schema(operations),
         output_schema=_output_schema(operations),
         annotations=annotations,
         operations={info(op).verb: op for op in operations},
     )
 
 
-def _input_schema(parsed: dict[str, ParsedFunction], operations: dict[str, Callable]) -> dict:
-    """The flat union of the methods' parameters, each defaulting to null with the methods it applies to."""
-    properties: dict[str, dict] = {"method": {"type": "string", "enum": list(parsed)}}
-    applies: dict[str, list[str]] = defaultdict(list)
+def _input_schema(operations: list[Callable]) -> dict:
+    """The flat union of the methods' parameters, each defaulting to null; the description says which
+    methods take it and with what default. A parameter must have one type across the tool's methods."""
+    shapes: dict[str, dict] = {}
+    descriptions: dict[str, str] = {}
+    defaults: dict[str, dict[str, Any]] = defaultdict(dict)
     defs: dict[str, Any] = {}
-    for verb, fn in parsed.items():
-        defs.update(fn.input_schema.get("$defs", {}))
-        for param, schema in fn.input_schema.get("properties", {}).items():
-            applies[param].append(verb)
-            if param not in properties:
-                properties[param] = _nullable(schema, inspect.signature(operations[verb]).parameters[param].default)
-    for param, verbs in applies.items():
-        note = f"Applies to: {', '.join(verbs)}."
-        properties[param]["description"] = " ".join(filter(None, [properties[param].get("description"), note]))
+    for operation in operations:
+        verb = info(operation).verb
+        schema = ParsedFunction.from_function(operation).input_schema
+        defs.update(schema.get("$defs", {}))
+        signature = inspect.signature(operation).parameters
+        for param, prop in schema.get("properties", {}).items():
+            shape = _nullable({key: value for key, value in prop.items() if key not in ("default", "description")})
+            if shapes.setdefault(param, shape) != shape:
+                raise TypeError(
+                    f"{param!r} has different types in {', '.join(defaults[param])} and {verb}, methods of one"
+                    " MCP tool. Rename one or give them the same type."
+                )
+            descriptions.setdefault(param, prop.get("description", ""))
+            defaults[param][verb] = signature[param].default
+    properties: dict[str, dict] = {"method": {"type": "string", "enum": [info(op).verb for op in operations]}}
+    for param, by_method in defaults.items():
+        description = " ".join(filter(None, [descriptions[param], *_defaults_note(by_method)]))
+        properties[param] = {**shapes[param], "default": None, "description": description}
     schema = {"type": "object", "properties": properties, "required": ["method"], "additionalProperties": False}
     return {**schema, "$defs": defs} if defs else schema
 
 
-def _nullable(schema: dict, default: Any) -> dict:
-    """The parameter's schema with null allowed and defaulting to null; a real default moves to the description."""
-    schema = {key: value for key, value in schema.items() if key != "default"}
-    description = schema.pop("description", None)
-    if default is not inspect.Parameter.empty and default is not None:
-        description = " ".join(filter(None, [description, f"Default: {json.dumps(jsonable(default))}."]))
+def _defaults_note(by_method: dict[str, Any]) -> list[str]:
+    real = {verb: json.dumps(jsonable(default)) for verb, default in by_method.items() if default not in _NO_DEFAULT}
+    notes = []
+    if len(set(real.values())) == 1 and len(real) == len(by_method):
+        notes.append(f"Default: {next(iter(real.values()))}.")
+    elif real:
+        notes.append(f"Default: {', '.join(f'{value} ({verb})' for verb, value in real.items())}.")
+    return [*notes, f"Applies to: {', '.join(by_method)}."]
+
+
+_NO_DEFAULT = (inspect.Parameter.empty, None)
+
+
+def _nullable(schema: dict) -> dict:
     variants = schema.get("anyOf", [schema])
-    if {"type": "null"} not in variants:
-        schema = {"anyOf": [*variants, {"type": "null"}]}
-    return {**schema, "default": None, **({"description": description} if description else {})}
+    return schema if _NULL in variants else {"anyOf": [*variants, _NULL]}
+
+
+_NULL = {"type": "null"}
 
 
 def _output_schema(operations: list[Callable]) -> dict:
@@ -152,17 +173,31 @@ def _output_schema(operations: list[Callable]) -> dict:
 
 
 def _never_null(schema: Any) -> Any:
-    """Output drops nulls, so an optional field's schema is its non-null branch, without the null default."""
+    """Output drops nulls, so a nullable field is optional and, when present, never null."""
     if isinstance(schema, list):
         return [_never_null(item) for item in schema]
     if not isinstance(schema, dict):
         return schema
-    variants = schema.get("anyOf", [])
-    if schema.get("default", ...) is None and len(variants) == 2 and {"type": "null"} in variants:
-        rest = {key: value for key, value in schema.items() if key not in ("anyOf", "default")}
-        [kept] = [variant for variant in variants if variant != {"type": "null"}]
-        schema = {**kept, **rest}
-    return {key: value if key in ("const", "enum") else _never_null(value) for key, value in schema.items()}
+    schema = {
+        key: value if key in ("const", "enum", "default") else _never_null(value) for key, value in schema.items()
+    }
+    properties = schema.get("properties")
+    if schema.get("type") == "object" and isinstance(properties, dict):
+        nullable = {name for name, prop in properties.items() if _NULL in prop.get("anyOf", [])}
+        schema["properties"] = {
+            name: _without_null(prop) if name in nullable else prop for name, prop in properties.items()
+        }
+        if required := [name for name in schema.get("required", []) if name not in nullable]:
+            schema["required"] = required
+        else:
+            schema.pop("required", None)
+    return schema
+
+
+def _without_null(prop: dict) -> dict:
+    rest = {key: value for key, value in prop.items() if key != "anyOf" and not (key == "default" and value is None)}
+    variants = [variant for variant in prop["anyOf"] if variant != _NULL]
+    return {**variants[0], **rest} if len(variants) == 1 else {**rest, "anyOf": variants}
 
 
 @functools.cache

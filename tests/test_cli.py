@@ -4,7 +4,9 @@ import hashlib
 import hmac
 import io
 import json
+import os
 import re
+import subprocess
 import sys
 from importlib.metadata import version
 
@@ -159,6 +161,8 @@ def test_a_terminal_gets_indented_coloured_json(capsys, config_dir, fake_graph, 
     write_login(config_dir)
     fake_graph.on("GET", PROFILE_URL, ig_user())
     monkeypatch.setattr(sys.stdout, "isatty", lambda: True)
+    monkeypatch.setenv("TERM", "xterm-256color")
+    monkeypatch.delenv("NO_COLOR", raising=False)
 
     code, out, _ = run(capsys, "ig", "profile", "get")
 
@@ -189,3 +193,74 @@ def test_an_asset_whose_page_is_missing_from_its_login_asks_to_log_in_again(caps
 
     assert (code, json.loads(err)["error"]["type"]) == (4, "not_authorized")
     assert not fake_graph.calls
+
+
+def test_a_blank_as_means_none_given(capsys, config_dir, fake_graph):
+    write_login(config_dir, page(), instagram(), instagram("17841400000000002", "nameless", None))
+    write_json(config_dir / "defaults.json", {"instagram": IG_ID})
+    fake_graph.on("GET", PROFILE_URL, ig_user())
+
+    assert run(capsys, "ig", "profile", "get", "--as", " ")[0] == 0
+    assert fake_graph.calls[-1].url.path == f"/v26.0/{IG_ID}"
+
+
+def test_a_numeric_default_matches(capsys, config_dir, fake_graph):
+    two_instagram_accounts(config_dir)
+    (config_dir / "defaults.json").write_text('{"instagram": 17841400000000002}')
+    fake_graph.on("GET", "graph.facebook.com/v26.0/17841400000000002", ig_user(id="17841400000000002"))
+
+    assert run(capsys, "ig", "profile", "get")[0] == 0
+
+
+def test_an_asset_never_falls_back_to_the_user_token(capsys, config_dir, fake_graph):
+    unlinked = {key: value for key, value in instagram().items() if key != "via"}
+    write_login(config_dir, page(), unlinked)
+
+    code, _, err = run(capsys, "ig", "profile", "get")
+
+    assert (code, json.loads(err)["error"]["type"]) == (4, "not_authorized")
+    assert not fake_graph.calls
+
+
+def test_a_broken_asset_does_not_block_a_healthy_one(capsys, config_dir, fake_graph):
+    write_login(config_dir, page(), instagram(), instagram("17841400000000002", "broken", via="404"))
+    fake_graph.on("GET", PROFILE_URL, ig_user())
+
+    assert run(capsys, "ig", "profile", "get", "--as", "@language_ranch")[0] == 0
+
+
+def test_a_stale_platform_variable_is_named_in_the_error(capsys, config_dir, monkeypatch):
+    write_login(config_dir)
+    monkeypatch.setenv("SKIT_INSTAGRAM", "@gone")
+
+    code, _, err = run(capsys, "ig", "profile", "get")
+
+    assert code == 3
+    assert "SKIT_INSTAGRAM" in json.loads(err)["error"]["message"]
+
+
+def test_a_login_file_that_is_not_an_object_is_named(capsys, config_dir):
+    write_login(config_dir)
+    (config_dir / "logins" / "facebook-1.json").write_text("[]")
+
+    code, _, err = run(capsys, "ig", "profile", "get")
+
+    assert code == 4
+    assert "facebook-1.json" in json.loads(err)["error"]["message"]
+
+
+def test_local_commands_work_whatever_the_http_settings():
+    env = {**os.environ, "SSL_CERT_FILE": "/nonexistent.pem"}
+    code = "import sys; from social_kit.cli import main; sys.exit(main(['--version']))"
+    assert subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, check=False).returncode == 0
+
+
+def test_output_is_utf8_whatever_the_stream_encoding(config_dir, fake_graph, monkeypatch):
+    write_login(config_dir)
+    fake_graph.on("GET", PROFILE_URL, ig_user(biography="Ranch 🤠"))
+    stdout = io.TextIOWrapper(io.BytesIO(), encoding="cp1252")
+    monkeypatch.setattr(sys, "stdout", stdout)
+
+    assert main(["ig", "profile", "get"]) == 0
+    stdout.flush()
+    assert json.loads(stdout.buffer.getvalue().decode())["biography"] == "Ranch 🤠"

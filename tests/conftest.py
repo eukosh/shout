@@ -23,7 +23,8 @@ def isolated_env(monkeypatch, tmp_path):
 def fake_graph(monkeypatch) -> FakeGraph:
     """Every Graph call lands here; nothing reaches Meta."""
     fake = FakeGraph()
-    monkeypatch.setattr(graph, "_http", httpx.Client(transport=httpx.MockTransport(fake.handle)))
+    client = httpx.Client(transport=httpx.MockTransport(fake.handle))
+    monkeypatch.setattr(graph, "_client", lambda: client)
     return fake
 
 
@@ -31,3 +32,15 @@ def fake_graph(monkeypatch) -> FakeGraph:
 def config_dir(isolated_env):
     write_app(isolated_env)
     return isolated_env
+
+
+@pytest.fixture
+def registry(monkeypatch) -> list:
+    """A throwaway copy of the operation registry, so a test can register operations of its own."""
+    from social_kit import surface
+    from social_kit.core import operation
+
+    copy = [*operation.OPERATIONS]
+    monkeypatch.setattr(operation, "OPERATIONS", copy)
+    monkeypatch.setattr(surface, "OPERATIONS", copy)
+    return copy

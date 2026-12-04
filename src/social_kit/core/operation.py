@@ -75,7 +75,10 @@ def _add_asset_parameter(wrapper: Callable, platform: Platform) -> None:
         " Omit for the default."
     )
     doc = inspect.cleandoc(wrapper.__doc__ or "")
-    wrapper.__doc__ = f"{doc}\n{line}" if "\nArgs:" in doc else f"{doc}\n\nArgs:\n{line}"
+    # Right under the header, so a later section (Returns:) can't swallow it.
+    wrapper.__doc__ = (
+        doc.replace("\nArgs:\n", f"\nArgs:\n{line}\n", 1) if "\nArgs:\n" in doc else f"{doc}\n\nArgs:\n{line}"
+    )
 
 
 def publish_parameters(fn: Callable, parameters: list[inspect.Parameter]) -> None:

@@ -1,5 +1,6 @@
 """The Graph API transport: one pinned version per host, the bound asset's token, `appsecret_proof` on every call."""
 
+import functools
 import hashlib
 import hmac
 from typing import Any
@@ -15,7 +16,11 @@ THREADS_HOST = "graph.threads.net"
 # Bumped only in a release that passed the live suite.
 VERSIONS = {FACEBOOK_HOST: "v26.0", THREADS_HOST: "v1.0"}
 
-_http = httpx.Client(timeout=httpx.Timeout(30.0))
+
+@functools.cache
+def _client() -> httpx.Client:
+    """Built on the first call, so proxy or certificate settings fail inside a command, not at import."""
+    return httpx.Client(timeout=httpx.Timeout(30.0))
 
 
 class Graph:
@@ -36,7 +41,7 @@ class Graph:
             raise NotAuthorized("No Meta app credentials are set up. Run `skit auth login`.")
         params = {**params, "access_token": token, "appsecret_proof": appsecret_proof(secret, token)}
         try:
-            response = _http.request(method, f"{self.base}{path}", params=params)
+            response = _client().request(method, f"{self.base}{path}", params=params)
         except httpx.TransportError as e:
             raise NetworkError(
                 f"Could not reach Meta ({type(e).__name__}). Retry later.", reason="meta_unavailable"
