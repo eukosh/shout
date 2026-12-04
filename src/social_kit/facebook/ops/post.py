@@ -12,7 +12,7 @@ from ...core.media import Media
 from ...core.models import ActingAsset
 from ...core.operation import operation
 from ...meta.pages import edge
-from .. import PLATFORM, deletes, graph
+from .. import PLATFORM, deletes, graph, videos
 from ..models import Deleted, Post, Reactions, WrittenPost
 
 POST_FIELDS = "id,message,created_time,permalink_url,status_type,full_picture,is_published,scheduled_publish_time"
@@ -21,8 +21,13 @@ PAGE_CAP = 100
 """The most posts one request asks for (Meta's documented maximum on the feed edges)."""
 SCOPES = ("pages_read_engagement", "pages_read_user_content")
 WRITE_SCOPES = (*SCOPES, "pages_manage_posts")
-SCHEDULE_WINDOW = timedelta(days=29)
-"""How far ahead Meta schedules text, link and photo posts (live: 696 h accepted, 696.5 h refused)."""
+SCHEDULE_WINDOWS = {
+    # live: 696 h accepted, 696.5 h refused
+    "post": (timedelta(days=29), "text, link and photo posts up to 29 days ahead"),
+    "reel": (timedelta(days=29), "reels up to 29 days ahead"),
+    "video": (timedelta(days=183), "long-form video up to 6 months ahead"),
+}
+REEL_SECONDS = (3.0, 90.0)
 SITE = "https://www.facebook.com"
 KINDS = {"added_photos": "photo", "added_video": "video", "shared_story": "link"}
 """Meta's status_type to skit's kind; anything else is a text post."""
@@ -148,15 +153,19 @@ def create_post(
     text_file: str | None = None,
     link: str | None = None,
     alt_text: list[str] | None = None,
+    title: str | None = None,
+    thumb: str | None = None,
+    reel: bool | None = None,
     ai_generated: bool = False,
     schedule: str | None = None,
 ) -> WrittenPost:
-    """Publish a post as your Page: text, a link, a photo or several photos, now or scheduled.
+    """Publish a post as your Page: text, a link, photos, a video or a reel, now or scheduled.
 
     The media decide the kind: none makes a text post (a link post with link), one image a photo post, two
-    or more images one multi-photo post. Local files go to Meta as bytes, no tunnel; a URL must be public.
-    Video and reel posts aren't supported yet; images and videos never mix. HEIC is refused: convert it to
-    JPEG first.
+    or more images one multi-photo post. One video is a reel when it is taller than wide and 3 to 90
+    seconds long, else a long-form video; reel forces either and skips reading the file. Images and videos
+    never mix. Local files go to Meta as bytes, no tunnel; a URL must be public. HEIC is refused: convert it
+    to JPEG first. Meta takes 30 reels per Page in a rolling 24 hours.
 
     How far ahead schedule may be, by kind of post:
 
@@ -167,24 +176,49 @@ def create_post(
     | Long-form video | 6 months |
 
     Args:
-        media: The photos: local files, or URLs starting with http:// or https://. Leave out for a text or link post.
-        text: The post's text; a photo post's caption.
+        media: The photos or the one video: local files, or URLs starting with http:// or https://. Leave out for a text or link post.
+        text: The post's text; a photo post's caption, a video's or reel's description.
         text_file: Read the text from this file instead (on the command line, - reads standard input).
         link: A URL to share, making a link post. Not with media.
         alt_text: Text describing a photo for people using screen readers; repeat for several, in the photos' order.
+        title: A video's or reel's title.
+        thumb: A long-form video's thumbnail: a local image file (not a URL).
+        reel: True posts the video as a reel, false as a long-form video, without reading the file. Leave out to let skit decide.
         ai_generated: Label the post as made with AI. Meta takes it on reels and video stories only.
         schedule: Publish at this time instead of now: an ISO date or datetime (naive is local time, Z for UTC), within the window above.
     """
     asset = assets.current()
     message = _message(text, text_file)
+    if thumb is not None and media_slot.is_url(thumb):
+        raise InvalidRequest("thumb takes a local image file, not a URL. Download it and pass the file.")
     items = media_slot.items(media or [])
-    _check(items, message=message, link=link, alt_text=alt_text or [], ai_generated=ai_generated)
-    when = _schedule(schedule)
+    thumbs = media_slot.items([thumb] if thumb else [])
+    _check(items, message=message, link=link, alt_text=alt_text or [], title=title, thumbs=thumbs, reel=reel)
+    video = items[0] if items and items[0].kind == "video" else None
+    kind = ("reel" if (_is_reel(video) if reel is None else reel) else "video") if video else None
+    _check_options(kind, thumbs=thumbs, ai_generated=ai_generated)
+    when = _schedule(schedule, kind=kind or "post")
     timing = {} if when is None else {"published": "false", "scheduled_publish_time": when}
     alts = [*(alt_text or []), *[None] * len(items)]
     check = f"skit fb post list{' --scheduled' if when else ''} --limit 3"
     try:
-        if len(items) == 1 and when is None:
+        if video and kind == "reel":
+            created = videos.reel(
+                asset.id,
+                video,
+                check=check,
+                video_state="SCHEDULED" if when else "PUBLISHED",
+                description=message,
+                title=title,
+                scheduled_publish_time=when,
+                is_ai_generated="true" if ai_generated else None,
+            )
+        elif video:
+            thumb_item = thumbs[0] if thumbs else None
+            created = videos.long_form(
+                asset.id, video, thumb=thumb_item, check=check, title=title, description=message, **timing
+            )
+        elif len(items) == 1 and when is None:
             answer = _photo(asset.id, items[0], message=message, alt_text_custom=alts[0])
             created = answer.get("post_id") or _photo_post(answer["id"])
         elif items:
@@ -200,8 +234,21 @@ def create_post(
             created = graph.post(f"/{asset.id}/feed", **_given(message=message, link=link), **timing)["id"]
     except NetworkError as e:
         raise NetworkError(str(e), reason=e.reason, details={**e.details, "check": check}) from e
+    if kind:
+        return _read_back(created, node="video", kind=kind, message=message, title=title, scheduled_publish_time=when)
     kind = "photo" if items else "link" if link else "text"
     return _read_back(created, node="post", kind=kind, message=message, scheduled_publish_time=when)
+
+
+def _is_reel(video: Media) -> bool:
+    """Taller than wide and 3 to 90 seconds, as the file's boxes say."""
+    shape = media_slot.shape(video)
+    if shape is None:
+        raise InvalidRequest(
+            f"skit could not read {video.given} to tell a reel from a long-form video. "
+            "Say which: --reel or --no-reel (over MCP, reel true or false)."
+        )
+    return shape.height > shape.width and REEL_SECONDS[0] <= shape.seconds <= REEL_SECONDS[1]
 
 
 @operation(platform=PLATFORM, noun="post", verb="update", safety="write", pacing="publish", scopes=WRITE_SCOPES)
@@ -263,7 +310,9 @@ def _read_back(post: str, *, node: Literal["post", "video"], **known: object) ->
     asset = assets.current()
     try:
         fields = POST_FIELDS if node == "post" else VIDEO_FIELDS
-        return to_post(graph.get(f"/{post}", fields=fields), asset, WrittenPost)
+        found = to_post(graph.get(f"/{post}", fields=fields), asset, WrittenPost)
+        # A new video's permalink may not say yet whether it is a reel.
+        return found.model_copy(update={"kind": known["kind"]}) if node == "video" and "kind" in known else found
     except SkitError:
         return WrittenPost.model_validate(
             {
@@ -277,7 +326,14 @@ def _read_back(post: str, *, node: Literal["post", "video"], **known: object) ->
 
 
 def _check(
-    items: list[Media], *, message: str | None, link: str | None, alt_text: list[str], ai_generated: bool
+    items: list[Media],
+    *,
+    message: str | None,
+    link: str | None,
+    alt_text: list[str],
+    title: str | None,
+    thumbs: list[Media],
+    reel: bool | None,
 ) -> None:
     """Refuse, before any call, what no Page post takes."""
     if not items and message is None and link is None:
@@ -285,34 +341,47 @@ def _check(
     kinds = {item.kind for item in items}
     if kinds == {"image", "video"}:
         raise InvalidRequest("A post can't mix images and videos. Post the photos and the video separately.")
-    if "video" in kinds:
-        raise InvalidRequest(
-            "skit publishes text, link and photo posts for now; video posts and reels aren't supported yet."
-        )
+    if "video" in kinds and len(items) > 1:
+        raise InvalidRequest("A post takes one video. Post each video on its own.")
     if link is not None and items:
         raise InvalidRequest("A link post has no media: pass the link or the photos, not both.")
+    if alt_text and "video" in kinds:
+        raise InvalidRequest("alt text is for photos; a video takes none.")
     if len(alt_text) > len(items):
         raise InvalidRequest(
             f"Got {len(alt_text)} alt texts for {len(items)} photos. Give at most one per photo, in the photos' order."
         )
-    if ai_generated:
+    if "video" not in kinds:
+        given = [
+            name for name, value in (("title", title), ("thumb", thumbs), ("reel", reel)) if value not in (None, [])
+        ]
+        if given:
+            raise InvalidRequest(f"{' and '.join(given)} apply to a video or reel; this post has none.")
+    if thumbs and thumbs[0].kind != "image":
+        raise InvalidRequest("thumb must be an image file (JPEG or PNG).")
+
+
+def _check_options(kind: str | None, *, thumbs: list[Media], ai_generated: bool) -> None:
+    """Refuse what the kind of post, once known, doesn't take."""
+    if thumbs and kind == "reel":
+        raise InvalidRequest("thumb is for long-form video; Meta's API takes no thumbnail with a reel.")
+    if ai_generated and kind != "reel":
         raise InvalidRequest(
-            "Meta takes the AI label on reels and video stories only, not on text, link or photo posts."
+            "Meta takes the AI label on reels and video stories only, not on text, link, photo or long-form video posts."
         )
 
 
-def _schedule(value: str | None) -> int | None:
-    """The unix time to publish at, within Meta's window for text, link and photo posts."""
+def _schedule(value: str | None, *, kind: str = "post") -> int | None:
+    """The unix time to publish at, within Meta's window for the kind of post."""
     if value is None:
         return None
     when = times.at(value)
     now = datetime.now(UTC)
     if when <= now:
         raise InvalidRequest(f"{value} is not in the future. Schedule a time ahead, or leave schedule out to post now.")
-    if when - now > SCHEDULE_WINDOW:
-        raise InvalidRequest(
-            f"{value} is too far ahead: Meta schedules text, link and photo posts up to 29 days ahead."
-        )
+    window, what = SCHEDULE_WINDOWS[kind]
+    if when - now > window:
+        raise InvalidRequest(f"{value} is too far ahead: Meta schedules {what}.")
     return int(when.timestamp())
 
 
@@ -325,7 +394,7 @@ def _photo(page: str, item: Media, **params: object) -> dict:
     if item.url:
         return graph.post(f"/{page}/photos", url=item.url, **_given(**params))
     assert item.path is not None
-    source = (item.path.name, item.path.read_bytes(), item.content_type)
+    source = (item.path.name, item.path, item.content_type)
     return graph.upload(f"/{page}/photos", {"source": source}, **_given(**params))
 
 

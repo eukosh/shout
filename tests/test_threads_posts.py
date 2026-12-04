@@ -21,8 +21,8 @@ CONTAINER = "18100000000000001"
 IMAGE_URL = "https://cdn.example/photo.jpg"
 VIDEO_URL = "https://cdn.example/clip.mp4"
 
-# The fake cloudflared, DNS over HTTPS and polling clock of the Instagram publishing tests.
-cloudflared, photo, clock = ig.cloudflared, ig.photo, ig.clock
+# The fake cloudflared and DNS over HTTPS of the Instagram publishing tests.
+cloudflared, photo = ig.cloudflared, ig.photo
 
 
 def run(capsys, *argv: str) -> tuple[int, dict]:
