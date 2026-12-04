@@ -54,6 +54,11 @@ class GroupedTool(Tool):
             raise _tool_error(
                 errors.InvalidRequest(f"{method} takes no {', '.join(stray)}. Its parameters: {', '.join(accepted)}.")
             )
+        # stdin carries the MCP protocol itself.
+        if piped := [name for name in given if name.endswith("_file") and given[name] == "-"]:
+            raise _tool_error(
+                errors.InvalidRequest(f"{piped[0]} can't be - over MCP: pass the text itself or a file path.")
+            )
         try:
             validated = _arguments(operation).model_validate(given)
         except ValidationError as e:

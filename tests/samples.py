@@ -1,15 +1,30 @@
-"""One sample call per MCP tool method, with the Graph responses it needs.
+"""Sample calls per MCP tool method (at least one each), with the Graph responses they need.
 
 The surface test runs each one and validates the output against the tool's published schema,
-so every new method needs an entry here.
+so every new method needs an entry here. A third key part names another sample of the same method.
 """
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from .fakes import IG_ID, FakeGraph, graph_page, ig_media, ig_user
+from .fakes import (
+    IG_ID,
+    FakeGraph,
+    account_insight,
+    graph_page,
+    ig_comment,
+    ig_media,
+    ig_user,
+    media_insight,
+    series_insight,
+)
 
-MEDIA = f"graph.facebook.com/v26.0/{IG_ID}/media"
+GRAPH = "graph.facebook.com/v26.0"
+MEDIA = f"{GRAPH}/{IG_ID}/media"
+COMMENT = "17950000000000001"
+HASHTAG_ID = "17843853986012965"
+POST = "17900000000000009"
+STORY = "17900000000000077"
 
 
 @dataclass(frozen=True)
@@ -18,8 +33,16 @@ class Sample:
     arguments: dict = field(default_factory=dict)
 
 
-SAMPLES: dict[tuple[str, str], Sample] = {
-    ("ig_profile_read", "get"): Sample(lambda graph: graph.on("GET", f"graph.facebook.com/v26.0/{IG_ID}", ig_user())),
+def _hashtag(graph: FakeGraph) -> None:
+    graph.on("GET", f"{GRAPH}/ig_hashtag_search", {"data": [{"id": HASHTAG_ID}]})
+    edge = f"{HASHTAG_ID}/recent_media"
+    other = ig_media("2", "B", media_type="VIDEO")
+    del other["shortcode"]
+    graph.on("GET", f"{GRAPH}/{edge}", graph_page([ig_media(), other], after="A", edge=edge))
+
+
+SAMPLES: dict[tuple[str, ...], Sample] = {
+    ("ig_profile_read", "get"): Sample(lambda graph: graph.on("GET", f"{GRAPH}/{IG_ID}", ig_user())),
     ("ig_post_read", "list"): Sample(
         lambda graph: graph.on("GET", MEDIA, graph_page([ig_media(), ig_media("2", "B", caption=None)], after="A")),
         {"limit": 2},
@@ -27,5 +50,115 @@ SAMPLES: dict[tuple[str, str], Sample] = {
     ("ig_post_read", "get"): Sample(
         lambda graph: graph.on("GET", MEDIA, graph_page([ig_media(media_type="CAROUSEL_ALBUM")])),
         {"post": "https://www.instagram.com/p/DA1bC2dE3fG/"},
+    ),
+    ("ig_profile_read", "insights"): Sample(
+        lambda graph: graph.on(
+            "GET",
+            f"{GRAPH}/{IG_ID}/insights",
+            {
+                "data": [
+                    account_insight("reach", 12),
+                    account_insight("views", 30, (["follow_type"], [(["FOLLOWER"], 9)])),
+                ]
+            },
+        ),
+        {"metric": ["reach", "views", "follows_and_unfollows"], "breakdown": ["follow_type"]},
+    ),
+    ("ig_profile_read", "insights", "daily"): Sample(
+        lambda graph: graph.on(
+            "GET", f"{GRAPH}/{IG_ID}/insights", {"data": [series_insight("reach", ("2026-11-03T08:00:00+0000", 4))]}
+        ),
+        {"metric": ["reach"], "daily": True, "since": "3d"},
+    ),
+    ("ig_post_read", "insights"): Sample(
+        lambda graph: graph.on(
+            "GET",
+            f"{GRAPH}/{POST}",
+            {
+                "media_product_type": "REELS",
+                "media_type": "VIDEO",
+                "insights": {"data": [media_insight(POST, "reach", 7)]},
+            },
+        ),
+        {"post": POST},
+    ),
+    ("ig_story_read", "insights"): Sample(
+        lambda graph: graph.on("GET", f"{GRAPH}/{STORY}/insights", {"data": [media_insight(STORY, "views", 3)]}),
+        {"story": STORY},
+    ),
+    ("ig_post_read", "tagged"): Sample(
+        lambda graph: graph.on(
+            "GET", f"{GRAPH}/{IG_ID}/tags", {"data": [ig_media(username="fan")], "paging": {"cursors": {}}}
+        )
+    ),
+    ("ig_post_read", "live"): Sample(
+        lambda graph: graph.on("GET", f"{GRAPH}/{IG_ID}/live_media", {"data": [{"id": "9", "username": "x"}]})
+    ),
+    ("ig_hashtag_read", "search"): Sample(
+        lambda graph: graph.on("GET", f"{GRAPH}/ig_hashtag_search", {"data": [{"id": HASHTAG_ID}]}), {"tag": "#ranch"}
+    ),
+    ("ig_hashtag_read", "posts"): Sample(_hashtag, {"tag": "ranch", "recent": True, "limit": 2}),
+    ("ig_hashtag_read", "searched"): Sample(
+        lambda graph: graph.on(
+            "GET",
+            f"{GRAPH}/{IG_ID}/recently_searched_hashtags",
+            {"data": [{"id": HASHTAG_ID, "name": "ranch"}, {"id": "2"}]},
+        )
+    ),
+    ("ig_collab_read", "list"): Sample(
+        lambda graph: graph.on(
+            "GET",
+            f"{GRAPH}/{IG_ID}/collaboration_invites",
+            {"data": [{"media_id": "1", "media_owner_username": "friend"}], "paging": {"cursors": {"after": "A"}}},
+        ),
+        {"limit": 1},
+    ),
+    ("ig_audio_read", "search"): Sample(
+        lambda graph: graph.on(
+            "GET",
+            f"{GRAPH}/ig_audio",
+            {"audio": [{"audio_id": "1", "audio_type": "music", "title": "Song", "download_url": None}]},
+        ),
+        {"query": "song"},
+    ),
+    ("ig_comment_read", "list"): Sample(
+        lambda graph: graph.on(
+            "GET",
+            f"{GRAPH}/1/ordered_comments",
+            graph_page([{"id": "5", "text": "Hi", "timestamp": "2026-11-30T11:00:00+0000"}], edge="1/ordered_comments"),
+        ),
+        {"post": "1", "order": "top"},
+    ),
+    ("ig_comment_read", "replies"): Sample(
+        lambda graph: graph.on("GET", f"{GRAPH}/{COMMENT}/replies", graph_page([ig_comment("2", parent_id=COMMENT)])),
+        {"comment": COMMENT},
+    ),
+    ("ig_comment_write", "create"): Sample(
+        lambda graph: (
+            graph.on("POST", f"{GRAPH}/{POST}/comments", {"id": "3"}),
+            graph.on("GET", f"{GRAPH}/3", ig_comment("3")),
+        ),
+        {"post": POST, "text": "Thanks!"},
+    ),
+    ("ig_comment_write", "reply"): Sample(
+        lambda graph: (
+            graph.on("POST", f"{GRAPH}/{COMMENT}/replies", {"id": "4"}),
+            graph.on("GET", f"{GRAPH}/4", {}, status=400),
+        ),
+        {"comment": COMMENT, "text": "Thank you"},
+    ),
+    ("ig_comment_write", "hide"): Sample(
+        lambda graph: (
+            graph.on("POST", f"{GRAPH}/{COMMENT}", {"success": True}),
+            graph.on("GET", f"{GRAPH}/{COMMENT}", ig_comment(hidden=True)),
+        ),
+        {"comment": COMMENT},
+    ),
+    ("ig_comment_write", "unhide"): Sample(
+        lambda graph: (
+            graph.on("POST", f"{GRAPH}/{COMMENT}", {"success": True}),
+            graph.on("GET", f"{GRAPH}/{COMMENT}", ig_comment()),
+        ),
+        {"comment": COMMENT},
     ),
 }

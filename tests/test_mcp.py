@@ -44,11 +44,31 @@ async def test_profile_get_returns_method_and_result(mcp, config_dir, fake_graph
     assert "website" not in result.structured_content["result"]
 
 
+async def test_a_write_is_marked_destructive_and_returns_its_pacing(mcp, config_dir, fake_graph):
+    write_login(config_dir)
+    fake_graph.on("POST", "graph.facebook.com/v26.0/1/comments", {"id": "4"})
+    fake_graph.on("GET", "graph.facebook.com/v26.0/4", {"id": "4", "text": "Thanks!"})
+    [tool] = [tool for tool in await mcp.list_tools() if tool.name == "ig_comment_write"]
+
+    result = await mcp.call_tool("ig_comment_write", {"method": "create", "post": "1", "text": "Thanks!"})
+
+    assert (tool.annotations.destructive_hint, tool.annotations.idempotent_hint) == (True, False)
+    assert result.structured_content["result"]["details"] == {"pacing": {"writes_last_hour": 0}}
+
+
+async def test_text_from_stdin_is_refused_as_stdin_carries_mcp(mcp, config_dir, fake_graph):
+    write_login(config_dir)
+
+    with pytest.raises(ToolError, match="text_file can't be -"):
+        await mcp.call_tool("ig_comment_write", {"method": "create", "post": "1", "text_file": "-"})
+    assert not fake_graph.calls
+
+
 async def test_read_tools_are_marked_read_only(mcp):
     [tool] = [tool for tool in await mcp.list_tools() if tool.name == "ig_profile_read"]
 
     assert tool.annotations.read_only_hint is True
-    assert tool.input_schema["properties"]["method"]["enum"] == ["get"]
+    assert tool.input_schema["properties"]["method"]["enum"] == ["get", "insights"]
     assert tool.input_schema["properties"]["asset"]["default"] is None
 
 
@@ -72,7 +92,7 @@ async def test_nulls_are_dropped_before_the_operation_sees_them(mcp, config_dir,
 
 
 async def test_a_stray_parameter_is_rejected_with_the_method_parameters(mcp, config_dir, fake_graph):
-    with pytest.raises(ToolError, match=r"get takes no limit\. Its parameters: asset"):
+    with pytest.raises(ToolError, match=r"get takes no limit\. Its parameters: user, asset"):
         await mcp.call_tool("ig_profile_read", {"method": "get", "limit": 3})
     assert not fake_graph.calls
 
@@ -131,7 +151,7 @@ async def test_output_schema_is_an_object_root_one_of_with_its_discriminator(mcp
     schema = tool.output_schema
     assert schema["type"] == "object"
     assert schema["discriminator"] == {"propertyName": "method"}
-    [branch] = schema["oneOf"]
+    branch = schema["oneOf"][0]
     assert branch["properties"]["method"] == {"const": "get"}
     assert branch["properties"]["result"]["properties"]["biography"] == {"type": "string"}
 
@@ -144,7 +164,9 @@ async def test_skit_mcp_serves_over_stdio_with_its_flags(isolated_env):
         env={**os.environ, "SKIT_CONFIG_DIR": str(isolated_env)},
     )
     async with Client(transport) as served:
-        assert sorted(tool.name for tool in await served.list_tools()) == ["ig_post_read", "ig_profile_read"]
+        names = {tool.name for tool in await served.list_tools()}
+    assert {"ig_post_read", "ig_profile_read", "ig_story_read"} <= names
+    assert all(name.startswith("ig_") and name.endswith("_read") for name in names)
 
 
 def test_skit_mcp_refuses_an_unknown_platform(capsys):

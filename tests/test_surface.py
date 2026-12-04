@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from typing import get_type_hints
 
 import jsonschema
 import pytest
@@ -19,6 +20,7 @@ from fastmcp import Client
 
 from social_kit import surface
 from social_kit.cli import app
+from social_kit.core.models import Written
 from social_kit.core.operation import info
 from social_kit.mcp_server import build_server
 
@@ -47,6 +49,14 @@ def test_every_operation_is_a_cli_command_under_its_platform_and_alias(operation
     for platform in (meta.platform.name, meta.platform.alias):
         command = app[platform][meta.noun][meta.verb].default_command
         assert command.__wrapped__ is operation
+
+
+@pytest.mark.parametrize(
+    "operation", [op for op in surface.OPERATIONS if info(op).safety == "write"], ids=lambda op: op.__name__
+)
+def test_write_operations_declare_pacing_and_return_a_result_that_carries_it(operation):
+    assert info(operation).pacing is not None
+    assert issubclass(get_type_hints(operation)["return"], Written)
 
 
 @pytest.mark.anyio
@@ -81,9 +91,9 @@ async def test_every_method_output_validates_against_its_tool_schema(mcp, config
     write_login(config_dir)
     tools = await mcp.list_tools()
     methods = {(tool.name, method) for tool in tools for method in tool.input_schema["properties"]["method"]["enum"]}
-    assert methods == set(SAMPLES), "add a sample for each new method in tests/samples.py"
+    assert methods == {key[:2] for key in SAMPLES}, "add a sample for each new method in tests/samples.py"
     schemas = {tool.name: tool.output_schema for tool in tools}
-    for (name, method), sample in SAMPLES.items():
+    for (name, method, *_), sample in SAMPLES.items():
         sample.answer(fake_graph)
         result = await mcp.call_tool(name, {"method": method, **sample.arguments})
         jsonschema.validate(result.structured_content, schemas[name])
