@@ -1,3 +1,4 @@
+import contextlib
 import functools
 import re
 from typing import Literal
@@ -13,10 +14,10 @@ from ...core.models import ActingAsset
 from ...core.operation import operation
 from ...meta import containers
 from ...meta import insights as meta_insights
-from ...meta.pages import edge
+from ...meta.pages import edge, stamped
 from .. import PLATFORM, deletes, discovery, extras, graph, publishing
 from .. import insights as ig_insights
-from ..models import Broadcast, Deleted, Like, Post, PublishQuota, WrittenPost
+from ..models import Broadcast, Deleted, Like, ListedPost, Post, PublishQuota, WrittenPost
 
 FIELDS = (
     "id,caption,media_type,media_product_type,media_url,thumbnail_url,permalink,shortcode,timestamp,"
@@ -46,6 +47,7 @@ CHECK = "skit ig post list --limit 3"
     scopes=SCOPES,
     paginated=True,
 )
+@insights.documented(ig_insights.POST)
 def list_posts(
     user: str | None = None,
     *,
@@ -54,10 +56,14 @@ def list_posts(
     cursor: str | None = None,
     since: str | None = None,
     until: str | None = None,
-) -> pages.Listing[Post]:
+    insights: bool = False,
+    metric: list[str] | None = None,
+) -> pages.Listing[ListedPost]:
     """Posts, newest first: photos, reels and carousels. Yours, another account's, or others' you collaborate on.
 
     Another account's posts come through business discovery: Business and Creator accounts only.
+    With insights or metric, each of your posts carries its lifetime insights, read in the same request
+    as the page; a metric that doesn't fit a post's kind is left out of that post's.
 
     Args:
         user: Another account's @username or profile link. Omit for your own posts.
@@ -66,12 +72,17 @@ def list_posts(
         cursor: The next_cursor of the previous page, to read on.
         since: Only posts published from then: ISO date or datetime (naive is local time), or a span back like 12h, 3d, 2w. Your own posts only.
         until: Only posts published before then, in the same forms as since. Your own posts only.
+        insights: Add each post's default insights: what `post insights` reads for its kind. Your own posts only.
+        metric: A metric to read instead of the default set; repeat for several. Sent as typed. Known: {metrics}.
     """
     asset = assets.current()
     if user is not None and collab:
         raise InvalidRequest("Pass a user or collab, not both.")
     if (user is not None or collab) and (since or until):
         raise InvalidRequest("since and until apply to your own posts only.")
+    names = _listed(insights, metric)
+    if (user is not None or collab) and names:
+        raise InvalidRequest("Insights are read for your own posts only. Leave out user and collab.")
     if user is not None:
         name = links.username(user, sites=SITES)
         fetch, listing = discovery.media(name, OTHERS_FIELDS), f"instagram post list @{name}"
@@ -85,13 +96,30 @@ def list_posts(
         fetch = edge(
             graph,
             f"/{asset.id}/media",
-            fields=FIELDS,
+            fields=f"{FIELDS},{meta_insights.expanded(names)}" if names else FIELDS,
             since=start and int(start.timestamp()),
             until=end and int(end.timestamp()),
         )
+        fetch = pages.back_to(fetch, start, stamped("timestamp"))
         listing = "instagram post list"
-    read = pages.read(fetch, listing=listing, limit=limit, cursor=cursor, cap=PAGE_CAP)
-    return pages.Listing(items=[to_post(item, asset) for item in read.items], next_cursor=read.next_cursor)
+    with ig_insights.refusals(names, ig_insights.POST, "ig post list") if names else contextlib.nullcontext():
+        read = pages.read(fetch, listing=listing, limit=limit, cursor=cursor, cap=PAGE_CAP)
+    items = [{**item, "insights": _item_insights(item, names, given=bool(metric))} for item in read.items]
+    return pages.Listing(items=[to_post(item, asset, ListedPost) for item in items], next_cursor=read.next_cursor)
+
+
+def _listed(wanted: bool, metric: list[str] | None) -> list[str]:
+    """The metrics `post list` reads on every post: all kinds' default sets, as Meta drops those not fitting."""
+    if not wanted and not metric:
+        return []
+    return insights.choose(metric, list(dict.fromkeys([*ig_insights.PHOTO_DEFAULT, *ig_insights.REEL_DEFAULT])), (), {})
+
+
+def _item_insights(item: dict, names: list[str], *, given: bool) -> dict | None:
+    if not names:
+        return None
+    found = ig_insights.totals((item.get("insights") or {}).get("data") or [], ())
+    return {name: found[name] for name in (names if given else _defaults(item)) if name in found}
 
 
 @operation(

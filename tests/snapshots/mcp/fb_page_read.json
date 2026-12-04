@@ -6,7 +6,7 @@
     "read_only_hint": true,
     "title": null
   },
-  "description": "method get: Your Page: name, about, category, followers and link.\n\nmethod settings: Your Page's settings, each with its value. `page settings set` changes one.\n\nmethod blocked: The people and Pages blocked from your Page.\n\nmethod insights: Your Page's insights, totalled over the last 30 days unless since and until say otherwise.\n\nMeta totals over at most 93 days. page_follows is the follower count on the last day. Daily values are\nread in 93-day windows and stitched. Earnings metrics (content_monetization_earnings,\nmonetization_approximate_earnings) pass through metric as Meta gives them, for Page admins.",
+  "description": "method get: Your Page: name, about, category, followers and link.\n\nmethod settings: Your Page's settings, each with its value. `page settings set` changes one.\n\nmethod blocked: The people and Pages blocked from your Page.\n\nmethod insights: Your Page's insights, totalled over the last 30 days unless since and until say otherwise.\n\nMeta totals over at most 93 days. page_follows is the follower count on the last day. Daily values are\nread in 93-day windows and stitched. Earnings metrics (content_monetization_earnings,\nmonetization_approximate_earnings) pass through metric as Meta gives them, for Page admins.\n\nmethod audience: Who follows your Page, by country and city, as of the latest day Meta has.\n\nOne request per breakdown. Meta gives only the top 45 values of each, nothing below 100 followers,\nand no age or gender for Pages since 2024.",
   "input_schema": {
     "additionalProperties": false,
     "properties": {
@@ -20,7 +20,7 @@
           }
         ],
         "default": null,
-        "description": "Which of your Facebook Pages to act as: id, @username or exact name. Omit for the default. Applies to: get, settings, blocked, insights."
+        "description": "Which of your Facebook Pages to act as: id, @username or exact name. Omit for the default. Applies to: get, settings, blocked, insights, audience."
       },
       "breakdown": {
         "anyOf": [
@@ -36,6 +36,27 @@
         ],
         "default": null,
         "description": "Split each total by this; repeat for several. With the default set, only the metrics that take it are read. Known: is_from_ads, is_from_followers. Applies to: insights."
+      },
+      "by": {
+        "anyOf": [
+          {
+            "items": {
+              "enum": [
+                "age",
+                "gender",
+                "country",
+                "city"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "A breakdown to read: country or city; repeat for both. Default: both. Applies to: audience."
       },
       "cursor": {
         "anyOf": [
@@ -78,7 +99,8 @@
           "get",
           "settings",
           "blocked",
-          "insights"
+          "insights",
+          "audience"
         ],
         "type": "string"
       },
@@ -388,6 +410,63 @@
             "required": [
               "asset",
               "metrics"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "method",
+          "result"
+        ],
+        "type": "object"
+      },
+      {
+        "properties": {
+          "method": {
+            "const": "audience"
+          },
+          "result": {
+            "properties": {
+              "asset": {
+                "description": "The asset that acted.",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "username": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id"
+                ],
+                "type": "object"
+              },
+              "audience": {
+                "additionalProperties": {
+                  "additionalProperties": {
+                    "type": "integer"
+                  },
+                  "type": "object"
+                },
+                "description": "Per breakdown, each value's count, e.g. {age: {'18-24': 120}}. Empty below Meta's threshold.",
+                "type": "object"
+              },
+              "kind": {
+                "enum": [
+                  "followers",
+                  "engaged"
+                ],
+                "type": "string"
+              },
+              "note": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "audience",
+              "kind",
+              "asset"
             ],
             "type": "object"
           }

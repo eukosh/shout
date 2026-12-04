@@ -93,7 +93,7 @@ async def test_read_tools_are_marked_read_only(mcp):
     [tool] = [tool for tool in await mcp.list_tools() if tool.name == "ig_profile_read"]
 
     assert tool.annotations.read_only_hint is True
-    assert tool.input_schema["properties"]["method"]["enum"] == ["get", "insights"]
+    assert tool.input_schema["properties"]["method"]["enum"] == ["get", "insights", "audience"]
     assert tool.input_schema["properties"]["asset"]["default"] is None
 
 

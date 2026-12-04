@@ -6,7 +6,7 @@
     "read_only_hint": true,
     "title": null
   },
-  "description": "method list: Posts and reposts, newest first: yours, your ghost posts, or another account's public posts.\nReplies are not posts: see `reply list`.\n\nAnother account's posts come through discovery: public profiles with 100 or more followers, 1,000 lookups\na day; until the app passes App Review, only @threads, @meta, @instagram and @facebook.\n\nmethod get: One post by id; your own also by link or shortcode, found by reading your posts newest first.\n\nmethod search: Public posts matching a keyword or topic, the most popular first; or, with history, your recent searches.\n\nUntil the app passes App Review, Threads searches only your own posts. 2,200 searches per 24 h; one that\nfinds nothing doesn't count.\n\nmethod quota: Posts, replies and deletes used and left in the rolling 24 h: 250 posts (a carousel is one),\n1,000 replies, 100 deletes. Meta updates the counts with a delay.\n\nReplies and deletes are read only when the login has threads_manage_replies and threads_delete.\n\nmethod insights: A post's insights over its lifetime. Takes a reply's id too: Meta doesn't tell them apart.\n\nreplies counts every reply under a post, but only the direct ones under a reply. clicks is\n{total, by_link: {url: n}}. A repost has no insights.",
+  "description": "method list: Posts and reposts, newest first: yours, your ghost posts, or another account's public posts.\nReplies are not posts: see `reply list`.\n\nAnother account's posts come through discovery: public profiles with 100 or more followers, 1,000 lookups\na day; until the app passes App Review, only @threads, @meta, @instagram and @facebook.\n\nWith insights or metric, each of your posts carries its lifetime insights, read in the same request as\nthe page. A repost has none.\n\nmethod get: One post by id; your own also by link or shortcode, found by reading your posts newest first.\n\nmethod search: Public posts matching a keyword or topic, the most popular first; or, with history, your recent searches.\n\nUntil the app passes App Review, Threads searches only your own posts. 2,200 searches per 24 h; one that\nfinds nothing doesn't count.\n\nmethod quota: Posts, replies and deletes used and left in the rolling 24 h: 250 posts (a carousel is one),\n1,000 replies, 100 deletes. Meta updates the counts with a delay.\n\nReplies and deletes are read only when the login has threads_manage_replies and threads_delete.\n\nmethod insights: A post's insights over its lifetime. Takes a reply's id too: Meta doesn't tell them apart.\n\nreplies counts every reply under a post, but only the direct ones under a reply. clicks is\n{total, by_link: {url: n}}. A repost has no insights.",
   "input_schema": {
     "additionalProperties": false,
     "properties": {
@@ -70,6 +70,18 @@
         "default": null,
         "description": "The keywords you searched recently, instead of searching. Takes no other option. Default: false. Applies to: search."
       },
+      "insights": {
+        "anyOf": [
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Add each post's default insights: what `post insights` reads. Your own posts only. Default: false. Applies to: list."
+      },
       "limit": {
         "anyOf": [
           {
@@ -105,7 +117,7 @@
           }
         ],
         "default": null,
-        "description": "A metric to read instead of the default set; repeat for several. Sent as typed. Known: views, likes, replies, reposts, quotes, shares, clicks. Applies to: insights."
+        "description": "A metric to read instead of the default set; repeat for several. Sent as typed. Known: views, likes, replies, reposts, quotes, shares, clicks. Applies to: list, insights."
       },
       "post": {
         "anyOf": [
@@ -263,6 +275,24 @@
                     },
                     "id": {
                       "type": "string"
+                    },
+                    "insights": {
+                      "additionalProperties": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "additionalProperties": true,
+                            "type": "object"
+                          }
+                        ]
+                      },
+                      "description": "`post list` with insights or metric: lifetime values by Meta's metric names. Metrics that don't apply to the post, or that Meta has no value for, are left out.",
+                      "type": "object"
                     },
                     "is_quote_post": {
                       "type": "boolean"

@@ -4,6 +4,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, BeforeValidator, Field
 
+from ..core.insights import LISTED_INSIGHTS, Lifetime
 from ..core.models import ActingAsset, Time, Written
 
 Kind = Literal["text", "image", "video", "carousel", "audio", "repost"]
@@ -69,6 +70,12 @@ class Post(BaseModel):
     )
     url: str
     asset: ActingAsset
+
+
+class ListedPost(Post):
+    """A text, image, video or carousel post, or a repost of someone else's."""
+
+    insights: dict[str, Lifetime] | None = Field(None, description=LISTED_INSIGHTS)
 
 
 class WrittenPost(Post, Written):

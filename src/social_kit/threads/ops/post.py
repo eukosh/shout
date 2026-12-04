@@ -1,5 +1,7 @@
+import contextlib
 import re
 from collections.abc import Sequence
+from datetime import UTC, datetime
 from typing import Literal
 
 from ...core import assets, insights, links, pages, times
@@ -10,10 +12,10 @@ from ...core.insights import Insights
 from ...core.models import ActingAsset
 from ...core.operation import operation
 from ...meta import insights as meta_insights
-from ...meta.pages import edge
+from ...meta.pages import edge, stamped
 from .. import PLATFORM, deletes, graph, reach
 from .. import insights as th_insights
-from ..models import Deleted, Post, Quota, Quotas, SearchedKeyword, Unreposted, WrittenPost
+from ..models import Deleted, ListedPost, Post, Quota, Quotas, SearchedKeyword, Unreposted, WrittenPost
 from ..publish import WhoCanReply, draft, publish
 
 FIELDS = (
@@ -53,6 +55,7 @@ EITHER: tuple[Mine, ...] = ("threads", "replies")
 
 
 @operation(platform=PLATFORM, noun="post", verb="list", safety="read", scopes=(*SCOPES, DISCOVERY), paginated=True)
+@insights.documented(th_insights.POST)
 def list_posts(
     user: str | None = None,
     *,
@@ -61,12 +64,17 @@ def list_posts(
     cursor: str | None = None,
     since: str | None = None,
     until: str | None = None,
-) -> pages.Listing[Post]:
+    insights: bool = False,
+    metric: list[str] | None = None,
+) -> pages.Listing[ListedPost]:
     """Posts and reposts, newest first: yours, your ghost posts, or another account's public posts.
     Replies are not posts: see `reply list`.
 
     Another account's posts come through discovery: public profiles with 100 or more followers, 1,000 lookups
     a day; until the app passes App Review, only @threads, @meta, @instagram and @facebook.
+
+    With insights or metric, each of your posts carries its lifetime insights, read in the same request as
+    the page. A repost has none.
 
     Args:
         user: Another account's @username or profile link. Omit for your own posts.
@@ -75,10 +83,15 @@ def list_posts(
         cursor: The next_cursor of the previous page, to read on.
         since: Only posts published from then: ISO date or datetime (naive is local time), or a span back like 12h, 3d, 2w.
         until: Only posts published before then, in the same forms as since.
+        insights: Add each post's default insights: what `post insights` reads. Your own posts only.
+        metric: A metric to read instead of the default set; repeat for several. Sent as typed. Known: {metrics}.
     """
     asset = assets.current()
     if user is not None and ghost:
         raise InvalidRequest("Ghost posts are listed for your own account only. Pass a user or ghost, not both.")
+    names = _listed(insights, metric)
+    if user is not None and names:
+        raise InvalidRequest("Insights are read for your own posts only. Leave out user.")
     start, end = span(since, until)
     if user is not None:
         name = links.username(user, sites=SITES)
@@ -92,14 +105,31 @@ def list_posts(
         path, fields, listing, params = f"/{asset.id}/ghost_posts", GHOST_FIELDS, "threads post list --ghost", {}
     else:
         path, fields, listing, params = f"/{asset.id}/threads", FIELDS, "threads post list", {}
+    if names:
+        fields = f"{fields},{meta_insights.expanded(names)}"
     fetch = edge(graph, path, fields=fields, since=start, until=end, **params)
+    if start is not None:
+        fetch = pages.back_to(fetch, datetime.fromtimestamp(start, UTC), stamped("timestamp"))
     try:
-        read = pages.read(fetch, listing=listing, limit=limit, cursor=cursor, cap=PAGE_CAP)
+        with meta_insights.refusals(names, th_insights.POST, "th post list") if names else contextlib.nullcontext():
+            read = pages.read(fetch, listing=listing, limit=limit, cursor=cursor, cap=PAGE_CAP)
     except SkitError as e:
         if user is None:
             raise
         raise reach.discovery(e) from e
-    return pages.Listing(items=[to_post(item, asset) for item in read.items], next_cursor=read.next_cursor)
+    items = [{**item, "insights": _item_insights(item, names)} for item in read.items]
+    return pages.Listing(items=[to_post(item, asset, ListedPost) for item in items], next_cursor=read.next_cursor)
+
+
+def _listed(wanted: bool, metric: list[str] | None) -> list[str]:
+    return insights.choose(metric, th_insights.POST_DEFAULT, (), {}) if wanted or metric else []
+
+
+def _item_insights(item: dict, names: list[str]) -> dict | None:
+    if not names:
+        return None
+    found = th_insights.read((item.get("insights") or {}).get("data") or [])
+    return {name: found[name] for name in names if name in found}
 
 
 def span(since: str | None, until: str | None) -> tuple[int | None, int | None]:

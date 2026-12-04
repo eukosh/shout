@@ -95,6 +95,21 @@ SAMPLES: dict[tuple[str, ...], Sample] = {
         ),
         {"metric": ["reach"], "daily": True, "since": "3d"},
     ),
+    ("ig_profile_read", "audience"): Sample(
+        lambda graph: graph.on("GET", f"{GRAPH}/{IG_ID}/insights", _demographics("engaged_audience_demographics")),
+        {"by": ["country"], "engaged": True, "timeframe": "this_week"},
+    ),
+    ("ig_profile_read", "audience", "below threshold"): Sample(
+        lambda graph: graph.on("GET", f"{GRAPH}/{IG_ID}/insights", {"data": []}),
+    ),
+    ("ig_post_read", "list", "insights"): Sample(
+        lambda graph: graph.on(
+            "GET",
+            MEDIA,
+            graph_page([{**ig_media(), "insights": {"data": [media_insight("1", "reach", 7)]}}]),
+        ),
+        {"insights": True, "since": "30d"},
+    ),
     ("ig_post_read", "insights"): Sample(
         lambda graph: graph.on(
             "GET",
@@ -241,6 +256,25 @@ SAMPLES: dict[tuple[str, ...], Sample] = {
             {"data": [fb_insight("page_media_view", {"0": 9, "1": 1}, end_time="2026-12-02T08:00:00+0000")]},
         ),
         {"metric": ["page_media_view", "page_views_total"], "breakdown": ["is_from_ads"]},
+    ),
+    ("fb_page_read", "audience"): Sample(
+        lambda graph: graph.on(
+            "GET",
+            f"{GRAPH}/{PAGE_ID}/insights",
+            {"data": [fb_insight("page_follows_country", {"DE": 3}, end_time="2026-12-02T08:00:00+0000")]},
+        ),
+        {"by": ["country"]},
+    ),
+    ("fb_post_read", "list", "metric"): Sample(
+        lambda graph: (
+            graph.on(
+                "GET",
+                f"{GRAPH}/{PAGE_ID}/published_posts",
+                graph_page([{**fb_post(), "insights": {"data": [fb_insight("post_clicks", 2, period="lifetime")]}}]),
+            ),
+            graph.on("GET", f"{GRAPH}/{PAGE_ID}/video_reels", graph_page([fb_reel()])),
+        ),
+        {"metric": ["post_clicks"]},
     ),
     ("fb_page_read", "insights", "daily"): Sample(
         lambda graph: graph.on(
@@ -739,6 +773,26 @@ SAMPLES: dict[tuple[str, ...], Sample] = {
         ),
         {"daily": True},
     ),
+    ("threads_profile_read", "audience"): Sample(
+        lambda graph: graph.on("GET", f"{THREADS}/{TH_ID}/threads_insights", _demographics("follower_demographics")),
+        {"by": ["age"]},
+    ),
+    ("threads_profile_read", "audience", "below threshold"): Sample(
+        lambda graph: graph.respond(
+            "GET", f"{THREADS}/{TH_ID}/threads_insights", meta_error(801, "Invalid parameter", subcode=4279032)
+        ),
+    ),
+    ("threads_post_read", "list", "insights"): Sample(
+        lambda graph: graph.on(
+            "GET",
+            f"{THREADS}/{TH_ID}/threads",
+            graph_page(
+                [{**th_post(), "insights": {"data": [fb_insight("views", 9, period="lifetime")]}}],
+                edge=f"{TH_ID}/threads",
+            ),
+        ),
+        {"metric": ["views"]},
+    ),
     ("threads_post_read", "insights"): Sample(
         lambda graph: graph.on(
             "GET", f"{THREADS}/{TH_POST}/insights", {"data": [fb_insight("likes", 3, period="lifetime")]}
@@ -905,6 +959,11 @@ def _mention_node(request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, json={"mentioned_media": mention, "id": IG_ID})
     media = {"data": [{"id": POST, "permalink": "https://www.instagram.com/p/DfARgC_sXEI/"}], "paging": {}}
     return httpx.Response(200, json={"business_discovery": {"media": media}, "id": IG_ID})
+
+
+def _demographics(name: str) -> dict:
+    """A demographics answer: one breakdown of a `total_value` entry (Instagram and Threads)."""
+    return {"data": [account_insight(name, 0, (["country"], [(["DE"], 9), (["US"], 4)]))]}
 
 
 def _threads_published(graph: FakeGraph, post: dict | None) -> None:

@@ -25,6 +25,21 @@ def bounds(data: dict) -> tuple[datetime | None, datetime | None]:
     return edge("previous", "until"), edge("next", "since")
 
 
+def expanded(names: Sequence[str], edge: str = "insights") -> str:
+    """The field expansion that reads `names` on every item of a list call, within its one request."""
+    return f"{edge}.metric({','.join(names)})"
+
+
+def demographics(entries: list[dict]) -> dict[str, int]:
+    """One breakdown's counts by value from a demographics answer (Instagram and Threads); empty when Meta gave none."""
+    counts: dict[str, int] = {}
+    for entry in entries:
+        for block in (entry.get("total_value") or {}).get("breakdowns") or []:
+            for row in block.get("results") or []:
+                counts[row["dimension_values"][-1]] = row["value"]
+    return counts
+
+
 def series(entries: list[dict]) -> dict[str, list[Point]]:
     """Each daily entry's values by metric name."""
     return {entry["name"]: [Point.model_validate(value) for value in entry.get("values") or []] for entry in entries}

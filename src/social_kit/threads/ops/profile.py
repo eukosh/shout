@@ -2,7 +2,8 @@ import sys
 import webbrowser
 from urllib.parse import urlencode
 
-from ...core import assets, insights, links
+from ...core import assets, audience, insights, links
+from ...core.audience import Audience, By
 from ...core.errors import SkitError
 from ...core.insights import Insights, unix
 from ...core.models import ActingAsset
@@ -103,3 +104,32 @@ def profile_insights(
         missing=missing or None,
         note=" ".join(notes) or None,
     )
+
+
+BELOW_THRESHOLD = (801, 4279032)
+"""Meta's code and subcode for a profile under 100 followers; its message comes in the account's language."""
+
+
+@operation(platform=PLATFORM, noun="profile", verb="audience", safety="read", scopes=th_insights.SCOPES)
+def profile_audience(*, by: list[By] | None = None) -> Audience:
+    """Who follows your profile, by age, gender, country and city.
+
+    One request per breakdown. Meta gives only the top 45 values of each, and nothing below 100 followers.
+
+    Args:
+        by: A breakdown to read: age, gender, country or city; repeat for several. Default: all four.
+    """
+    asset = assets.current()
+    threshold = "Meta shows the audience of profiles with at least 100 followers."
+    found = {}
+    for key in audience.chosen(by):
+        try:
+            with meta_insights.refusals(["follower_demographics"], th_insights.PROFILE, "th profile audience"):
+                data = graph.get(f"/{asset.id}/threads_insights", metric="follower_demographics", breakdown=key)
+        except SkitError as e:
+            meta = e.details.get("meta") or {}
+            if (meta.get("code"), meta.get("error_subcode")) != BELOW_THRESHOLD:
+                raise
+            return audience.audience(ActingAsset.of(asset), {}, "followers", threshold)
+        found[key] = meta_insights.demographics(data.get("data") or [])
+    return audience.audience(ActingAsset.of(asset), found, "followers", threshold)

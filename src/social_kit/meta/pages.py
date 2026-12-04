@@ -1,7 +1,8 @@
 """Graph edges as page readers for `core.pages`: Meta's `paging.next` link is where the next page resumes."""
 
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from contextlib import contextmanager
+from datetime import datetime
 from typing import Any
 
 import httpx
@@ -28,6 +29,15 @@ def edge(graph: Graph, path: str, *, cursors: bool = False, **params: Any) -> pa
         return pages.Page(data.get("data") or [], _resume(data) or (after(data) if cursors else None))
 
     return fetch
+
+
+def stamped(key: str) -> Callable[[dict], datetime | None]:
+    """Reads when an item was made from its `key`, in Meta's form (2026-11-30T10:00:00+0000)."""
+
+    def when(item: dict) -> datetime | None:
+        return datetime.strptime(item[key], "%Y-%m-%dT%H:%M:%S%z") if item.get(key) else None
+
+    return when
 
 
 def after(data: dict) -> pages.Resume | None:
