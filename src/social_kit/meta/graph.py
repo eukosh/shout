@@ -40,15 +40,18 @@ class Graph:
         if not secret:
             raise NotAuthorized("No Meta app credentials are set up. Run `skit auth login`.")
         params = {**params, "access_token": token, "appsecret_proof": appsecret_proof(secret, token)}
-        try:
-            response = _client().request(method, f"{self.base}{path}", params=params)
-        except httpx.TransportError as e:
-            raise NetworkError(
-                f"Could not reach Meta ({type(e).__name__}). Retry later.", reason="meta_unavailable"
-            ) from e
-        if response.is_error:
-            raise errors.from_response(response)
-        return response.json()
+        return send(method, f"{self.base}{path}", params)
+
+
+def send(method: str, url: str, params: dict[str, Any]) -> dict:
+    """One Graph request as given: no token or proof added."""
+    try:
+        response = _client().request(method, url, params=params)
+    except httpx.TransportError as e:
+        raise NetworkError(f"Could not reach Meta ({type(e).__name__}). Retry later.", reason="meta_unavailable") from e
+    if response.is_error:
+        raise errors.from_response(response)
+    return response.json()
 
 
 def appsecret_proof(secret: str, token: str) -> str:

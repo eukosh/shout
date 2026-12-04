@@ -16,6 +16,10 @@ class Platform:
     title: str
     asset_kind: str
     """What one asset is called in messages, e.g. "Instagram account"."""
+    provider: str
+    """Key of the provider's app credentials, e.g. "meta"."""
+    app_id_key: str
+    """The credential holding the id of the app that issues this platform's logins, e.g. "app_id"."""
 
 
 PLATFORMS: dict[str, Platform] = {}

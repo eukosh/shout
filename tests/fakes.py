@@ -17,13 +17,18 @@ APP_SECRET = "app-secret"
 class FakeGraph:
     """Answers Graph calls from responses keyed by (method, host, path) and records every request."""
 
-    responses: dict[tuple[str, str, str], httpx.Response] = field(default_factory=dict)
+    responses: dict[tuple[str, str, str], httpx.Response | list[httpx.Response]] = field(default_factory=dict)
     calls: list[httpx.Request] = field(default_factory=list)
 
     def on(self, method: str, url: str, json_body: dict | None = None, *, status: int = 200) -> None:
         """`url` is host plus path, e.g. "graph.facebook.com/v26.0/123"."""
         host, _, path = url.partition("/")
         self.responses[(method, host, f"/{path}")] = httpx.Response(status, json=json_body or {})
+
+    def on_each(self, method: str, url: str, *bodies: dict) -> None:
+        """Answer successive calls with `bodies` in order, the last one repeating."""
+        host, _, path = url.partition("/")
+        self.responses[(method, host, f"/{path}")] = [httpx.Response(200, json=body) for body in bodies]
 
     def error(self, method: str, url: str, *, code: int, message: str = "Meta says no.", subcode=None, status=400):
         body = {"error": {"message": message, "type": "OAuthException", "code": code, "fbtrace_id": "trace"}}
@@ -36,7 +41,10 @@ class FakeGraph:
         key = (request.method, request.url.host, request.url.path)
         if key not in self.responses:
             return httpx.Response(404, json={"error": {"message": f"FakeGraph has no {key}", "code": 803}})
-        return self.responses[key]
+        answer = self.responses[key]
+        if isinstance(answer, list):
+            return answer.pop(0) if len(answer) > 1 else answer[0]
+        return answer
 
     @property
     def params(self) -> dict[str, str]:

@@ -8,22 +8,26 @@ Contract:
 """
 
 import functools
+import getpass
 import inspect
 import io
 import json
 import sys
+import time
 from collections.abc import Callable, Sequence
+from datetime import UTC, datetime
 from importlib.metadata import version
-from typing import Annotated
+from typing import Annotated, Literal
 
 import cyclopts
 from cyclopts import CycloptsError
 from rich.console import Console
 
 from . import surface
-from .core import errors, platforms
+from .core import errors, logins, platforms
 from .core.operation import ASSET, info, publish_parameters
 from .core.output import jsonable
+from .meta import auth as meta_auth
 
 app = cyclopts.App(
     name="skit",
@@ -62,6 +66,128 @@ def _command(operation: Callable) -> Callable:
 
 
 _build_tree(surface.OPERATIONS)
+
+auth_app = app.command(cyclopts.App(name="auth", help="Log in, and manage the stored logins.", group=SETUP))
+PlatformName = Literal["instagram", "facebook", "threads", "ig", "fb", "th"]
+
+
+@auth_app.command(name="login")
+def auth_login(platform: PlatformName | None = None, /, *, token: bool = False) -> logins.Status:
+    """Connect your Instagram accounts, Facebook Pages or Threads account.
+
+    The first asset found on a platform becomes its default (`skit auth switch` changes it).
+
+    Args:
+        platform: Only this platform.
+        token: Paste a token instead of signing in through the browser: a system-user token (Facebook and
+            Instagram) or a long-lived Threads token. It is read from a hidden prompt or stdin, never an argument.
+    """
+    if not token:
+        raise errors.InvalidRequest(
+            "Signing in through the browser isn't available yet. "
+            "Run `skit auth login --token` and paste a system-user or Threads token."
+        )
+    return _login_with_token(platforms.named(platform).name if platform else None)
+
+
+def _login_with_token(platform: str | None) -> logins.Status:
+    interactive = _interactive()
+    if sys.stdin.isatty():
+        _say(meta_auth.THREADS_STEPS if platform == "threads" else meta_auth.SYSTEM_USER_STEPS)
+        text = getpass.getpass("Token (input hidden): ", stream=sys.stderr).strip()
+    else:
+        text = sys.stdin.read().strip()
+    if not text:
+        raise errors.InvalidRequest("No token was pasted. Pipe it on stdin or paste it at the prompt.")
+    kind = meta_auth.app_for_token(text)
+    if platform and (kind is meta_auth.THREADS) != (platform == "threads"):
+        raise errors.InvalidRequest(
+            f"That's a {kind.title} token, but you asked to log in to {platform}. "
+            "Run `skit auth login --token` without a platform to take it as it is."
+        )
+    credentials = None
+    if interactive and meta_auth.missing_credentials(kind):
+        _say(f"Your {kind.title} app ID and secret are on App settings > Basic in your app's dashboard.")
+        credentials = {
+            kind.id_key: input(f"{kind.title} app ID: ").strip(),
+            kind.secret_key: getpass.getpass(f"{kind.title} app secret (input hidden): ", stream=sys.stderr).strip(),
+        }
+    pasted = meta_auth.inspect(text, credentials)
+    note = None
+    if pasted.app is meta_auth.FACEBOOK and pasted.expires_at:
+        days = int((pasted.expires_at - time.time()) // 86400)
+        on = datetime.fromtimestamp(pasted.expires_at, UTC).strftime("%Y-%m-%d")
+        note = f"This token expires in {days} days, on {on}, and skit can't renew it. {meta_auth.KEEP_NEVER}"
+        if interactive:
+            _say(note)
+            if input("Keep it? [y/N] ").strip().lower() not in ("y", "yes"):
+                raise errors.SkitError("The token was not saved. Generate one with Expiration: Never and paste it.")
+    meta_auth.save(pasted)
+    return logins.status(note=note)
+
+
+@auth_app.command(name="status")
+def auth_status(*, check: bool = False) -> logins.Status:
+    """Logins, assets per platform with the default and serving login, and what each login is missing.
+
+    Local by default; never shows a token or secret.
+
+    Args:
+        check: Also ask Meta about each login (one debug_token each) and record the result.
+    """
+    if check:
+        for login_id, login in logins.load().items():
+            meta_auth.check(login_id, login)
+    return logins.status()
+
+
+@auth_app.command(name="switch")
+def auth_switch(platform: PlatformName, asset: str, /) -> logins.Status:
+    """Make a logged-in asset the default on its platform. Blocked while SKIT_INSTAGRAM (or its sibling) is set.
+
+    Args:
+        platform: The platform.
+        asset: Id, @username or exact name of a logged-in asset.
+    """
+    logins.switch(platforms.named(platform), asset)
+    return logins.status()
+
+
+@auth_app.command(name="logout")
+def auth_logout(
+    login: str | None = None, /, *, all_: Annotated[bool, cyclopts.Parameter(name="--all")] = False
+) -> logins.Status:
+    """Delete stored logins. Meta keeps the access until you revoke it there; the result says where.
+
+    Args:
+        login: Login id, username, Page name or id. Needed when several logins are stored.
+        all_: Delete every login.
+    """
+    logins.delete(logins.find_logins(login, everything=all_))
+    return logins.status(note=meta_auth.REVOKE)
+
+
+@auth_app.command(name="refresh")
+def auth_refresh() -> logins.Status:
+    """Read every login's Pages, Instagram accounts and Threads account again with its stored token."""
+    failed = []
+    for login_id, login in logins.load().items():
+        try:
+            meta_auth.rediscover(login_id, login)
+        except errors.NetworkError:
+            raise
+        except errors.SkitError as e:
+            failed.append(f"{login_id}: {e}")
+    return logins.status(note=f"Not refreshed: {' '.join(failed)}" if failed else None)
+
+
+def _interactive() -> bool:
+    """Questions run only when stdin and stderr are both terminals."""
+    return sys.stdin.isatty() and sys.stderr.isatty()
+
+
+def _say(text: str) -> None:
+    print(text, file=sys.stderr)
 
 
 @app.command(name="mcp", group=SETUP)
