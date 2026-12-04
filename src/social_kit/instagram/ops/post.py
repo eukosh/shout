@@ -13,9 +13,9 @@ from ...core.models import ActingAsset
 from ...core.operation import operation
 from ...meta import containers
 from ...meta.pages import edge
-from .. import PLATFORM, deletes, discovery, graph, publishing
+from .. import PLATFORM, deletes, discovery, extras, graph, publishing
 from .. import insights as ig_insights
-from ..models import Broadcast, Deleted, Post, PublishQuota, WrittenPost
+from ..models import Broadcast, Deleted, Like, Post, PublishQuota, WrittenPost
 
 FIELDS = (
     "id,caption,media_type,media_product_type,media_url,thumbnail_url,permalink,shortcode,timestamp,"
@@ -156,6 +156,14 @@ def create_post(
     thumb_offset: int | None = None,
     no_feed: bool = False,
     ai_generated: bool = False,
+    collaborator: list[str] | None = None,
+    tag: list[str] | None = None,
+    location: str | None = None,
+    audio: str | None = None,
+    trial: extras.Trial | None = None,
+    poll: str | None = None,
+    comment_prompt: bool = False,
+    sponsor: list[str] | None = None,
 ) -> WrittenPost:
     """Publish to your grid: one photo is a photo post, one video a reel, two or more items a carousel.
 
@@ -171,19 +179,42 @@ def create_post(
         thumb_offset: The reel frame to use as its cover, in milliseconds from the start; cover wins. Reels only.
         no_feed: Show the reel only in the Reels tab, not on your grid. Reels only.
         ai_generated: Label the post as made or edited with AI.
+        collaborator: Invite an account as a collaborator (@username); repeat for up to 3. The post shows on their profile once they accept.
+        tag: Tag an account: @username, or @username:x,y with x and y from 0 to 1 placing the tag from the photo's left and top edges (the middle when left out). Repeat for several. On a carousel the tags go on the first item.
+        location: The location's Facebook Page id (a Page with an address).
+        audio: Music or an original sound for the reel: an audio_id from `audio search`. Reels only.
+        trial: Publish a trial reel, shown to non-followers first: manual shares it with your followers when you choose in the app, auto when it performs well. Reels only.
+        poll: Add a poll: 2 to 4 options split by |, each 1 to 25 characters, e.g. "Yes|No". The caption is its question. Not with comment_prompt.
+        comment_prompt: Turn the caption into a prompt inviting comments. Not with poll.
+        sponsor: The brand that paid for the post (@username of a Business account); repeat for up to 2. Adds the Paid partnership label.
     """
     asset = assets.current()
     found = media_slot.items([*media, *([cover] if cover is not None else [])])
     items = found[: len(media)]
     kind = _publishing(items)
     _check_options(kind, found[len(media) :], alt_text=alt_text, thumb_offset=thumb_offset, no_feed=no_feed)
+    chosen = extras.checked(
+        kind,
+        caption=caption,
+        collaborator=collaborator,
+        tag=tag,
+        location=location,
+        audio=audio,
+        trial=trial,
+        poll=poll,
+        comment_prompt=comment_prompt,
+        sponsor=sponsor,
+    )
+    added = chosen.resolved()
     with Tunnel() as tunnel:
         urls = tunnel.urls(found)
-        labels = {"caption": caption, "is_ai_generated": "true" if ai_generated else None}
+        labels = {"caption": caption, "is_ai_generated": "true" if ai_generated else None, **added}
         create = functools.partial(containers.create, graph, f"/{asset.id}/media", tunnel=tunnel)
         wait = functools.partial(containers.wait, graph, tunnel=tunnel, check=CHECK)
         if kind == "photo":
-            container = create(urls=urls, image_url=urls[0], alt_text=alt_text, **labels)
+            container = create(
+                urls=urls, image_url=urls[0], alt_text=alt_text, user_tags=chosen.tags_param(image=True), **labels
+            )
         elif kind == "reel":
             container = create(
                 urls=urls,
@@ -192,11 +223,16 @@ def create_post(
                 cover_url=urls[1] if cover is not None else None,
                 thumb_offset=thumb_offset,
                 share_to_feed="false" if no_feed else None,
+                user_tags=chosen.tags_param(image=False),
                 **labels,
             )
         else:
             pairs = list(zip(items, urls, strict=True))
-            children = [create(urls=[url], is_carousel_item="true", **_source(item, url)) for item, url in pairs]
+            first = {"user_tags": chosen.tags_param(image=items[0].kind == "image")}
+            children = [
+                create(urls=[url], is_carousel_item="true", **_source(item, url), **(first if index == 0 else {}))
+                for index, (item, url) in enumerate(pairs)
+            ]
             # Meta processes the children side by side; each still gets its own full wait.
             for (item, url), child in zip(pairs, children, strict=True):
                 wait(child, kind=item.kind, urls=[url])
@@ -255,6 +291,38 @@ def update_post(post: str, *, comments: Literal["on", "off"]) -> WrittenPost:
     target = post_id(post)
     graph.post(f"/{target}", comment_enabled="true" if comments == "on" else "false")
     return to_post(graph.get(f"/{target}", fields=FIELDS), asset, WrittenPost)
+
+
+LIKE_SCOPES = ("instagram_basic", "instagram_manage_engagement")
+
+
+@operation(platform=PLATFORM, noun="post", verb="like", safety="write", pacing="reply", scopes=LIKE_SCOPES)
+def like_post(post: str) -> Like:
+    """Like a post: a photo, reel or carousel, not a story. Liking one you already like changes nothing.
+
+    Private accounts' posts can't be liked. Meta locks the account out for an hour past 50 likes in 5 seconds.
+
+    Args:
+        post: The post's id; your own posts also by link or shortcode.
+    """
+    return _like(post, True)
+
+
+@operation(platform=PLATFORM, noun="post", verb="unlike", safety="write", pacing="reply", scopes=LIKE_SCOPES)
+def unlike_post(post: str) -> Like:
+    """Take back your like on a post. Unliking one you don't like changes nothing.
+
+    Args:
+        post: The post's id; your own posts also by link or shortcode.
+    """
+    return _like(post, False)
+
+
+def _like(post: str, liked: bool) -> Like:
+    asset = assets.current()
+    target = post_id(post)
+    (graph.post if liked else graph.delete)(f"/{asset.id}/likes", media_id=target)
+    return Like(post_id=target, liked=liked, asset=ActingAsset.of(asset))
 
 
 def _publishing(items: list[media_slot.Media]) -> Literal["photo", "reel", "carousel"]:

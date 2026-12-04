@@ -57,8 +57,8 @@ class Graph:
         """Create a media container: the one write retried like a read, as nothing is public until it is published."""
         return self._call("POST", path, data, retry=True, timeout=CREATE_TIMEOUT)
 
-    def delete(self, path: str) -> dict:
-        return self._call("DELETE", path, {})
+    def delete(self, path: str, **params: Any) -> dict:
+        return self._call("DELETE", path, params)
 
     def _call(
         self, method: str, path: str, params: dict[str, Any], *, retry: bool = False, timeout: httpx.Timeout = TIMEOUT

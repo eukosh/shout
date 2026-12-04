@@ -7,6 +7,8 @@ so every new method needs an entry here. A third key part names another sample o
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
+import httpx
+
 from .fakes import (
     FB_COMMENT,
     FB_POST,
@@ -120,6 +122,33 @@ SAMPLES: dict[tuple[str, ...], Sample] = {
             {"data": [{"media_id": "1", "media_owner_username": "friend"}], "paging": {"cursors": {"after": "A"}}},
         ),
         {"limit": 1},
+    ),
+    ("ig_collab_write", "accept"): Sample(
+        lambda graph: graph.on("POST", f"{GRAPH}/{IG_ID}/collaboration_invites", {"success": True}),
+        {"invite": POST},
+    ),
+    ("ig_collab_write", "decline"): Sample(
+        lambda graph: graph.on("POST", f"{GRAPH}/{IG_ID}/collaboration_invites", {"success": True}),
+        {"invite": POST},
+    ),
+    ("ig_post_write", "like"): Sample(
+        lambda graph: graph.on("POST", f"{GRAPH}/{IG_ID}/likes", {"success": True}),
+        {"post": POST},
+    ),
+    ("ig_post_write", "unlike"): Sample(
+        lambda graph: graph.on("DELETE", f"{GRAPH}/{IG_ID}/likes", {"success": True}),
+        {"post": POST},
+    ),
+    ("ig_mention_read", "get"): Sample(
+        lambda graph: graph.respond("GET", f"{GRAPH}/{IG_ID}", _mention_node),
+        {"link": "https://www.instagram.com/p/DfARgC_sXEI/", "from_": "@uncle_sams_donuts"},
+    ),
+    ("ig_mention_write", "reply"): Sample(
+        lambda graph: (
+            graph.respond("GET", f"{GRAPH}/{IG_ID}", _mention_node),
+            graph.on("POST", f"{GRAPH}/{IG_ID}/mentions", {"id": COMMENT}),
+        ),
+        {"link": "DfARgC_sXEI", "text": "Thanks!", "from_": "uncle_sams_donuts", "comment": COMMENT},
     ),
     ("ig_audio_read", "search"): Sample(
         lambda graph: graph.on(
@@ -274,6 +303,19 @@ SAMPLES: dict[tuple[str, ...], Sample] = {
         lambda graph: _published(graph, ig_media(POST, media_type="VIDEO", media_product_type="REELS")),
         {"media": ["https://cdn.example/clip.mp4"], "cover": "https://cdn.example/cover.jpg", "no_feed": True},
     ),
+    ("ig_post_write", "create", "extras"): Sample(
+        lambda graph: _published(graph, ig_media(POST, media_type="VIDEO", media_product_type="REELS")),
+        {
+            "media": ["https://cdn.example/clip.mp4"],
+            "caption": "Which?",
+            "collaborator": ["@friend"],
+            "tag": ["@rider:0.2,0.3"],
+            "location": "110843418940484",
+            "audio": "587784541076604",
+            "trial": "auto",
+            "poll": "A|B",
+        },
+    ),
     ("ig_post_write", "create", "carousel"): Sample(
         lambda graph: _published(graph, ig_media(POST, media_type="CAROUSEL_ALBUM")),
         {"media": ["https://cdn.example/photo.jpg", "https://cdn.example/clip.mp4"]},
@@ -312,6 +354,18 @@ SAMPLES: dict[tuple[str, ...], Sample] = {
         {"id": STORY, "confirm": STORY},
     ),
 }
+
+
+def _mention_node(request: httpx.Request) -> httpx.Response:
+    """GET /{ig-user-id}: the author's posts through business discovery, or the mentioned post."""
+    if request.url.params["fields"].startswith("mentioned_media"):
+        comment = ig_comment(COMMENT)
+        mention = {**ig_media(POST, username="uncle_sams_donuts"), "comments": {"data": [comment]}}
+        for key in ("permalink", "shortcode", "is_comment_enabled", "media_product_type"):
+            mention.pop(key)
+        return httpx.Response(200, json={"mentioned_media": mention, "id": IG_ID})
+    media = {"data": [{"id": POST, "permalink": "https://www.instagram.com/p/DfARgC_sXEI/"}], "paging": {}}
+    return httpx.Response(200, json={"business_discovery": {"media": media}, "id": IG_ID})
 
 
 def _published(graph: FakeGraph, post: dict | None) -> None:
