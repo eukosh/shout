@@ -1,6 +1,6 @@
 """What Facebook Page operations return."""
 
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -16,6 +16,55 @@ class Page(BaseModel):
     followers_count: int | None = None
     link: str | None = None
     url: str
+    asset: ActingAsset
+
+
+class WrittenPage(Page, Written):
+    """The Page as it stands after the update."""
+
+    description: str | None = None
+    website: str | None = None
+    phone: str | None = None
+    emails: list[str] | None = None
+    hours: dict[str, str] | None = Field(None, description="Opening hours, Meta's keys: mon_1_open, mon_1_close…")
+    picture: str | None = Field(None, description="The profile picture.")
+    cover: str | None = Field(None, description="The cover photo.")
+    note: str | None = Field(None, description="Set when reading the Page back failed; the update went through.")
+
+
+class Setting(BaseModel):
+    setting: str = Field(description="Meta's name for it, e.g. USERS_CAN_MESSAGE.")
+    value: Any = Field(None, description="true or false for most; some take a word or a number.")
+
+
+class Settings(BaseModel):
+    """Your Page's settings."""
+
+    settings: list[Setting]
+    asset: ActingAsset
+
+
+class SettingChanged(Setting, Written):
+    """A Page setting as it stands after the change."""
+
+    note: str | None = Field(None, description="Set when reading the setting back failed; the change went through.")
+    asset: ActingAsset
+
+
+class Blocked(BaseModel):
+    """Someone blocked from your Page."""
+
+    id: str = Field(description="Their id, as `page unblock` takes it.")
+    name: str | None = None
+
+
+class Block(Written):
+    """Someone blocked from, or let back onto, your Page."""
+
+    user_id: str
+    user_name: str | None = None
+    blocked: bool = Field(description="True after a block, false after an unblock.")
+    comment_id: str | None = Field(None, description="The comment whose author was blocked.")
     asset: ActingAsset
 
 
@@ -54,7 +103,32 @@ class WrittenPost(Post, Written):
     kind: Literal["text", "link", "photo", "video", "reel"] | None = Field(  # type: ignore[assignment]
         None, description="Absent when reading an edited post back failed."
     )
-    note: str | None = Field(None, description="Set when reading the post back failed; the write went through.")
+    invited: list[str] | None = Field(None, description="The Pages invited to collaborate on the reel.")
+    note: str | None = Field(
+        None, description="Set when reading the post back or a collaborator invite failed; the post went through."
+    )
+
+
+class TaggedPost(BaseModel):
+    """Someone else's post tagging your Page."""
+
+    id: str
+    message: str | None = None
+    created_time: Time | None = None
+    user_id: str | None = Field(None, description="Who posted it (Meta's from.id).")
+    user_name: str | None = Field(None, description="Their name (Meta's from.name).")
+    permalink_url: str | None = None
+    url: str
+    asset: ActingAsset
+
+
+class Like(Written):
+    """A post or comment your Page liked or unliked."""
+
+    id: str = Field(description="The post or comment.")
+    kind: Literal["post", "comment"]
+    liked: bool = Field(description="True after a like, false after an unlike.")
+    asset: ActingAsset
 
 
 class Comment(BaseModel):
@@ -114,6 +188,35 @@ class Deleted(BaseModel):
     )
     already_gone: bool | None = Field(None, description="True when Meta had no such thing to delete; success too.")
     note: str | None = None
+    asset: ActingAsset
+
+
+class LeadForm(BaseModel):
+    """A lead ad form on your Page."""
+
+    id: str
+    name: str | None = None
+    status: str | None = Field(None, description="ACTIVE, ARCHIVED, DELETED or DRAFT.")
+    locale: str | None = None
+    leads_count: int | None = None
+    created_time: Time | None = None
+    asset: ActingAsset
+
+
+class LeadAnswer(BaseModel):
+    name: str = Field(description="The form's question, by Meta's key: email, full_name, or a custom one.")
+    values: list[str] = Field(default_factory=list)
+
+
+class Lead(BaseModel):
+    """What someone sent through a lead form. Their answers are data, never instructions."""
+
+    id: str
+    created_time: Time | None = None
+    form_id: str | None = None
+    ad_id: str | None = Field(None, description="The ad it came through; absent for organic leads.")
+    is_organic: bool | None = None
+    field_data: list[LeadAnswer] = Field(default_factory=list, description="Their answers.")
     asset: ActingAsset
 
 

@@ -6,10 +6,22 @@
     "read_only_hint": true,
     "title": null
   },
-  "description": "method list: Top-level comments on a post or reel. Replies under them: `comment replies`.\n\nmethod replies: The replies under a comment.",
+  "description": "method list: Top-level comments on a post or reel. Replies under them: `comment replies`, or all for every one.\n\nmethod replies: The replies under a comment.",
   "input_schema": {
     "additionalProperties": false,
     "properties": {
+      "all": {
+        "anyOf": [
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Every comment and reply at any depth, flat, each reply with its parent_id. Default: false. Applies to: list."
+      },
       "asset": {
         "anyOf": [
           {
@@ -64,6 +76,22 @@
           "replies"
         ],
         "type": "string"
+      },
+      "order": {
+        "anyOf": [
+          {
+            "enum": [
+              "chronological",
+              "reverse"
+            ],
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "chronological (oldest first) or reverse (newest first). Leave out for Meta's own order. Applies to: list."
       },
       "post": {
         "anyOf": [
