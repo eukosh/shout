@@ -40,6 +40,12 @@ class Post(BaseModel):
     asset: ActingAsset
 
 
+class WrittenPost(Post, Written):
+    """The post as published."""
+
+    note: str | None = None
+
+
 class Broadcast(BaseModel):
     """A live video being broadcast now."""
 

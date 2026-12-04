@@ -8,9 +8,15 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from .fakes import (
+    FB_COMMENT,
+    FB_POST,
     IG_ID,
+    PAGE_ID,
     FakeGraph,
     account_insight,
+    fb_comment,
+    fb_post,
+    fb_reel,
     graph_page,
     ig_comment,
     ig_media,
@@ -180,4 +186,94 @@ SAMPLES: dict[tuple[str, ...], Sample] = {
         ),
         {"comment": COMMENT},
     ),
+    ("fb_page_read", "get"): Sample(
+        lambda graph: graph.on("GET", f"{GRAPH}/{PAGE_ID}", {"id": PAGE_ID, "name": "Language Ranch", "link": None})
+    ),
+    ("fb_post_read", "list"): Sample(
+        lambda graph: (
+            graph.on("GET", f"{GRAPH}/{PAGE_ID}/published_posts", graph_page([fb_post()], after="A")),
+            graph.on("GET", f"{GRAPH}/{PAGE_ID}/video_reels", graph_page([fb_reel(permalink_url=None)])),
+        ),
+        {"limit": 1},
+    ),
+    ("fb_post_read", "list", "scheduled"): Sample(
+        lambda graph: graph.on(
+            "GET",
+            f"{GRAPH}/{PAGE_ID}/scheduled_posts",
+            graph_page([fb_post(is_published=False, scheduled_publish_time=1796000000)]),
+        ),
+        {"scheduled": True},
+    ),
+    ("fb_post_read", "get"): Sample(
+        lambda graph: graph.on(
+            "GET",
+            f"{GRAPH}/{FB_POST}",
+            {**fb_post(), "reactions_like": {"data": [], "summary": {"total_count": 2}}},
+        ),
+        {"post": FB_POST},
+    ),
+    ("fb_comment_read", "list"): Sample(
+        lambda graph: graph.on("GET", f"{GRAPH}/{FB_POST}/comments", graph_page([fb_comment()], after="A")),
+        {"post": FB_POST, "limit": 1},
+    ),
+    ("fb_comment_read", "replies"): Sample(
+        lambda graph: graph.on(
+            "GET", f"{GRAPH}/{FB_COMMENT}/comments", graph_page([fb_comment("2_3", parent={"id": FB_COMMENT})])
+        ),
+        {"comment": FB_COMMENT},
+    ),
+    ("fb_comment_write", "create"): Sample(
+        lambda graph: (
+            graph.on("POST", f"{GRAPH}/{FB_POST}/comments", {"id": "2_4"}),
+            graph.on("GET", f"{GRAPH}/2_4", fb_comment("2_4")),
+        ),
+        {"post": FB_POST, "text": "Thanks!"},
+    ),
+    ("fb_comment_write", "reply"): Sample(
+        lambda graph: (
+            graph.on("POST", f"{GRAPH}/{FB_COMMENT}/comments", {"id": "2_5"}),
+            graph.on("GET", f"{GRAPH}/2_5", {}, status=400),
+        ),
+        {"comment": FB_COMMENT, "text": "Thank you"},
+    ),
+    ("fb_comment_write", "hide"): Sample(
+        lambda graph: (
+            graph.on("POST", f"{GRAPH}/{FB_COMMENT}", {"success": True}),
+            graph.on("GET", f"{GRAPH}/{FB_COMMENT}", fb_comment(is_hidden=True)),
+        ),
+        {"comment": FB_COMMENT},
+    ),
+    ("fb_comment_write", "unhide"): Sample(
+        lambda graph: (
+            graph.on("POST", f"{GRAPH}/{FB_COMMENT}", {"success": True}),
+            graph.on("GET", f"{GRAPH}/{FB_COMMENT}", fb_comment()),
+        ),
+        {"comment": FB_COMMENT},
+    ),
+    ("fb_delete", "comment"): Sample(
+        lambda graph: (
+            graph.on("GET", f"{GRAPH}/{FB_COMMENT}", fb_comment()),
+            graph.on("DELETE", f"{GRAPH}/{FB_COMMENT}", {"success": True}),
+        ),
+        {"id": FB_COMMENT, "confirm": FB_COMMENT},
+    ),
+    ("fb_delete", "comment", "already gone"): Sample(
+        lambda graph: graph.respond("GET", f"{GRAPH}/2_9", meta_error(100, subcode=33)),
+        {"id": "2_9", "confirm": "2_9"},
+    ),
+    ("ig_post_write", "create"): Sample(
+        lambda graph: _published(graph, ig_media(POST, caption="Ranch day")),
+        {"media": ["https://cdn.example/photo.jpg"], "caption": "Ranch day", "ai_generated": True},
+    ),
+    ("ig_post_write", "create", "read-back-failed"): Sample(
+        lambda graph: _published(graph, None),
+        {"media": ["https://cdn.example/photo.jpg"]},
+    ),
 }
+
+
+def _published(graph: FakeGraph, post: dict | None) -> None:
+    graph.on("POST", MEDIA, {"id": "C1"})
+    graph.on("GET", f"{GRAPH}/C1", {"status_code": "FINISHED"})
+    graph.on("POST", f"{MEDIA}_publish", {"id": POST})
+    graph.on("GET", f"{GRAPH}/{POST}", post or {}, status=200 if post else 500)

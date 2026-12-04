@@ -16,7 +16,7 @@ from social_kit.core.operation import operation
 from social_kit.instagram import PLATFORM
 from social_kit.mcp_server import build_server
 
-from .fakes import IG_ID, ig_media, ig_user, instagram, page, write_login
+from .fakes import FB_COMMENT, IG_ID, fb_comment, ig_media, ig_user, instagram, page, write_login
 
 pytestmark = pytest.mark.anyio
 PROFILE_URL = f"graph.facebook.com/v26.0/{IG_ID}"
@@ -54,6 +54,20 @@ async def test_a_write_is_marked_destructive_and_returns_its_pacing(mcp, config_
 
     assert (tool.annotations.destructive_hint, tool.annotations.idempotent_hint) == (True, False)
     assert result.structured_content["result"]["details"] == {"pacing": {"writes_last_hour": 0}}
+
+
+FB_COMMENT_URL = f"graph.facebook.com/v26.0/{FB_COMMENT}"
+
+
+async def test_fb_delete_deletes_a_comment_once_confirmed(mcp, config_dir, fake_graph):
+    write_login(config_dir)
+    fake_graph.on("GET", FB_COMMENT_URL, fb_comment())
+    fake_graph.on("DELETE", FB_COMMENT_URL, {"success": True})
+
+    result = await mcp.call_tool("fb_delete", {"kind": "comment", "id": FB_COMMENT, "confirm": FB_COMMENT})
+
+    assert (result.structured_content["kind"], result.structured_content["result"]["id"]) == ("comment", FB_COMMENT)
+    assert [call.method for call in fake_graph.calls] == ["GET", "DELETE"]
 
 
 async def test_text_from_stdin_is_refused_as_stdin_carries_mcp(mcp, config_dir, fake_graph):
