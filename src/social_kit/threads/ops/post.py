@@ -2,14 +2,17 @@ import re
 from collections.abc import Sequence
 from typing import Literal
 
-from ...core import assets, links, pages, times
+from ...core import assets, insights, links, pages, times
 from ...core import deletes as core_deletes
 from ...core.assets import Asset
 from ...core.errors import Forbidden, InvalidRequest, NotFound, SkitError
+from ...core.insights import Insights
 from ...core.models import ActingAsset
 from ...core.operation import operation
+from ...meta import insights as meta_insights
 from ...meta.pages import edge
 from .. import PLATFORM, deletes, graph, reach
+from .. import insights as th_insights
 from ..models import Deleted, Post, Quota, Quotas, WrittenPost
 from ..publish import WhoCanReply, draft, publish
 
@@ -232,6 +235,36 @@ def post_quota() -> Quotas:
         else None
     )
     return Quotas(**quotas, note=note, asset=ActingAsset.of(asset))
+
+
+@operation(platform=PLATFORM, noun="post", verb="insights", safety="read", scopes=th_insights.SCOPES)
+@insights.documented(th_insights.POST)
+def post_insights(post: str, *, metric: list[str] | None = None) -> Insights:
+    """A post's insights over its lifetime. Takes a reply's id too: Meta doesn't tell them apart.
+
+    replies counts every reply under a post, but only the direct ones under a reply. clicks is
+    {total, by_link: {url: n}}. A repost has no insights.
+
+    Args:
+        post: The post's id, its link, or the shortcode from its link.
+        metric: A metric to read instead of the default set; repeat for several. Sent as typed. Known: {metrics}.
+    """
+    return lifetime_insights(post_id(post), metric, "th post insights")
+
+
+def lifetime_insights(media: str, metric: list[str] | None, command: str) -> Insights:
+    """A post's or reply's lifetime insights."""
+    names = insights.choose(metric, th_insights.POST_DEFAULT, (), th_insights.POST)
+    with meta_insights.refusals(names, th_insights.POST, command):
+        data = graph.get(f"/{media}/insights", metric=",".join(names))
+    found = th_insights.read(data.get("data") or [])
+    missing = [name for name in names if name not in found]
+    return Insights(
+        asset=ActingAsset.of(assets.current()),
+        metrics={name: found[name] for name in names if name in found},
+        missing=missing or None,
+        note=th_insights.LEFT_OUT if missing else None,
+    )
 
 
 def _granted(asset: Asset, scope: str) -> bool:

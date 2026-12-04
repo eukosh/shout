@@ -1,13 +1,15 @@
-from ...core import assets, pages
+from ...core import assets, insights, pages
 from ...core.errors import Forbidden, InvalidRequest, NetworkError, NotFound, SkitError
+from ...core.insights import Insights
 from ...core.models import ActingAsset
 from ...core.operation import operation
 from ...meta.pages import edge
 from .. import PLATFORM, deletes, graph, reach
+from .. import insights as th_insights
 from ..models import Deleted, Reply, WrittenReply
 from ..publish import WhoCanReply, draft, publish
 from .post import FIELDS as POST_FIELDS
-from .post import PAGE_CAP, deleted, post_id, shortcode, to_post
+from .post import PAGE_CAP, deleted, lifetime_insights, post_id, shortcode, to_post
 
 FIELDS = f"{POST_FIELDS},root_post,replied_to,is_reply_owned_by_me,hide_status,has_replies"
 SCOPES = ("threads_basic", "threads_read_replies")
@@ -45,6 +47,20 @@ def list_replies(
         listing = f"threads reply list {path} {on}"
     read = pages.read(fetch, listing=listing, limit=limit, cursor=cursor, cap=PAGE_CAP)
     return pages.Listing(items=[to_post(item, asset, Reply) for item in read.items], next_cursor=read.next_cursor)
+
+
+@operation(platform=PLATFORM, noun="reply", verb="insights", safety="read", scopes=th_insights.SCOPES)
+@insights.documented(th_insights.POST)
+def reply_insights(reply: str, *, metric: list[str] | None = None) -> Insights:
+    """A reply's insights over its lifetime, the same metrics as a post's.
+
+    replies counts only the direct replies under it. clicks is {total, by_link: {url: n}}.
+
+    Args:
+        reply: The reply's id, or your own reply's link or shortcode, found by reading your replies.
+        metric: A metric to read instead of the default set; repeat for several. Sent as typed. Known: {metrics}.
+    """
+    return lifetime_insights(post_id(reply, ("replies",)), metric, "th reply insights")
 
 
 @operation(

@@ -6,7 +6,7 @@
     "read_only_hint": true,
     "title": null
   },
-  "description": "method list: Your posts and reposts, newest first. Replies are not posts: see `reply list`.\n\nmethod get: One post by id; your own also by link or shortcode, found by reading your posts newest first.\n\nmethod quota: Posts, replies and deletes used and left in the rolling 24 h: 250 posts (a carousel is one),\n1,000 replies, 100 deletes. Meta updates the counts with a delay.\n\nReplies and deletes are read only when the login has threads_manage_replies and threads_delete.",
+  "description": "method list: Your posts and reposts, newest first. Replies are not posts: see `reply list`.\n\nmethod get: One post by id; your own also by link or shortcode, found by reading your posts newest first.\n\nmethod quota: Posts, replies and deletes used and left in the rolling 24 h: 250 posts (a carousel is one),\n1,000 replies, 100 deletes. Meta updates the counts with a delay.\n\nReplies and deletes are read only when the login has threads_manage_replies and threads_delete.\n\nmethod insights: A post's insights over its lifetime. Takes a reply's id too: Meta doesn't tell them apart.\n\nreplies counts every reply under a post, but only the direct ones under a reply. clicks is\n{total, by_link: {url: n}}. A repost has no insights.",
   "input_schema": {
     "additionalProperties": false,
     "properties": {
@@ -20,7 +20,7 @@
           }
         ],
         "default": null,
-        "description": "Which of your Threads accounts to act as: id, @username or exact name. Omit for the default. Applies to: list, get, quota."
+        "description": "Which of your Threads accounts to act as: id, @username or exact name. Omit for the default. Applies to: list, get, quota, insights."
       },
       "cursor": {
         "anyOf": [
@@ -50,9 +50,25 @@
         "enum": [
           "list",
           "get",
-          "quota"
+          "quota",
+          "insights"
         ],
         "type": "string"
+      },
+      "metric": {
+        "anyOf": [
+          {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "A metric to read instead of the default set; repeat for several. Sent as typed. Known: views, likes, replies, reposts, quotes, shares, clicks. Applies to: insights."
       },
       "post": {
         "anyOf": [
@@ -64,7 +80,7 @@
           }
         ],
         "default": null,
-        "description": "The post's id; your own posts also by link (threads.com or threads.net) or shortcode. Applies to: get."
+        "description": "get: The post's id; your own posts also by link (threads.com or threads.net) or shortcode. insights: The post's id, its link, or the shortcode from its link. Applies to: get, insights."
       },
       "since": {
         "anyOf": [
@@ -394,6 +410,111 @@
             },
             "required": [
               "asset"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "method",
+          "result"
+        ],
+        "type": "object"
+      },
+      {
+        "properties": {
+          "method": {
+            "const": "insights"
+          },
+          "result": {
+            "properties": {
+              "asset": {
+                "description": "The asset that acted.",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "username": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id"
+                ],
+                "type": "object"
+              },
+              "metrics": {
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "items": {
+                        "properties": {
+                          "end_time": {
+                            "description": "End of the day this value covers.",
+                            "format": "date-time",
+                            "type": "string"
+                          },
+                          "value": {
+                            "anyOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "additionalProperties": true,
+                                "type": "object"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "end_time",
+                          "value"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    {
+                      "additionalProperties": true,
+                      "type": "object"
+                    }
+                  ]
+                },
+                "description": "Meta's metric names as keys. A number; with breakdowns {total, by_<breakdown>: {value: n}}; with daily a list of {end_time, value}.",
+                "type": "object"
+              },
+              "missing": {
+                "description": "Metrics asked for that Meta left out of its answer.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "note": {
+                "type": "string"
+              },
+              "since": {
+                "description": "Start of the range Meta used. Absent for lifetime metrics.",
+                "format": "date-time",
+                "type": "string"
+              },
+              "until": {
+                "description": "End of the range Meta used. Absent for lifetime metrics.",
+                "format": "date-time",
+                "type": "string"
+              }
+            },
+            "required": [
+              "asset",
+              "metrics"
             ],
             "type": "object"
           }
