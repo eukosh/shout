@@ -19,6 +19,7 @@ INSTAGRAM_DM_NOTE = (
     "Unless your app passed App Review, this shows only conversations with people who hold a role on your app. "
     "See the Instagram app for the rest."
 )
+WINDOW_HINT = "The reply window has closed; within 7 days of their last message, send with --human-agent."
 FINAL_HINT = "Retrying through another login, --as or the MCP server won't get around it."
 FINAL_REASONS = {"blocked_by_meta", "rate_limit", "publish_limit", "account_checkpoint", "role_required"}
 # Unpinned: Meta documents no code or text for the Threads publishing quota. Pin it from a recorded refusal.
@@ -63,7 +64,7 @@ TABLE = [
     Row(
         Forbidden,
         "reply_window_closed",
-        "The reply window has closed; within 7 days of their last message, send with --human-agent.",
+        WINDOW_HINT,
         subcodes=(2018278, 2534022),
     ),
     Row(Forbidden, "blocked_by_meta", "Meta flagged the action as spam. Stop for now.", subcodes=(2207051,)),

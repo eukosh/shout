@@ -15,6 +15,7 @@ from ..core import assets, downloads, pages
 from ..core.deletes import preview
 from ..core.errors import InvalidRequest, NotFound, SkitError
 from ..core.media import Media
+from .errors import WINDOW_HINT
 from .graph import Graph
 from .pages import edge
 
@@ -158,31 +159,92 @@ def read(inbox: Inbox, target: str, *, every: bool = False, save: str | None = N
     return found
 
 
-def send(inbox: Inbox, target: str, text: str | None, items: list[Media]) -> dict:
+def send(
+    inbox: Inbox,
+    target: str,
+    text: str | None,
+    items: list[Media],
+    *,
+    reply_to: str | None = None,
+    human_agent: bool = False,
+) -> dict:
     """The text as one message, then the media: images together (up to 10 a message), each video alone.
 
-    Local files are uploaded as bytes before anything is sent.
+    Local files are uploaded as bytes before anything is sent. `reply_to` makes the first message answer that
+    one; `human_agent` sends under Meta's HUMAN_AGENT tag, open 7 days after their last message.
     """
     if not text and not items:
         raise InvalidRequest("Nothing to send: give --text (MCP: text), --text-file or MEDIA.")
     recipient, conversation_id = _recipient(inbox, target)
     attachments = [_attachment_payload(inbox, item) for item in items]
     bodies = ([{"text": text}] if text else []) + _bundled(attachments)
+    kind = {"messaging_type": "MESSAGE_TAG", "tag": "HUMAN_AGENT"} if human_agent else {"messaging_type": "RESPONSE"}
     sent: list[str] = []
     for body in bodies:
+        answering = {"reply_to": json.dumps({"mid": reply_to})} if reply_to and not sent else {}
         try:
             answer = inbox.graph.post(
-                "/me/messages",
-                recipient=json.dumps({"id": recipient}),
-                messaging_type="RESPONSE",
-                message=json.dumps(body),
+                "/me/messages", recipient=json.dumps({"id": recipient}), **kind, message=json.dumps(body), **answering
             )
         except SkitError as e:
+            details = {**e.details, "sent": sent} if sent else e.details
+            if human_agent and WINDOW_HINT in str(e):
+                # Pointing back at --human-agent is no help: Meta's refusal stands as is.
+                raise type(e)(str(e).replace(f" {WINDOW_HINT}", ""), details=details) from e
             if not sent:
                 raise
-            raise type(e)(str(e), details={**e.details, "sent": sent}) from e
+            raise type(e)(str(e), details=details) from e
         sent.append(answer.get("message_id"))
     return {"recipient_id": recipient, "conversation_id": conversation_id, "message_ids": sent}
+
+
+def react(inbox: Inbox, message_id: str, reaction: str | None) -> dict:
+    """React to a message, or with no `reaction` take yours back. The other person comes from the message."""
+    raw = inbox.graph.get(f"/{message_id}", fields="from,to")
+    asset = assets.current()
+    sender = raw.get("from") or {}
+    people = [sender] if not _mine(sender, asset) else (raw.get("to") or {}).get("data") or []
+    person = next((person for person in people if person.get("id") and not _mine(person, asset)), None)
+    if person is None:
+        raise NotFound(f"Message {message_id} has no one else on it to react for.")
+    payload = {"message_id": message_id, **({"reaction": reaction} if reaction else {})}
+    _sender_action(inbox, person["id"], "react" if reaction else "unreact", payload=payload)
+    return {
+        "action": "react" if reaction else "unreact",
+        "recipient_id": person["id"],
+        "message_id": message_id,
+        "reaction": reaction,
+    }
+
+
+def mark_seen(inbox: Inbox, target: str) -> dict:
+    """Mark their messages seen, the one thing that does: reading never marks anything."""
+    recipient, conversation_id = _recipient(inbox, target)
+    _sender_action(inbox, recipient, "mark_seen")
+    return {"action": "seen", "recipient_id": recipient, "conversation_id": conversation_id}
+
+
+MODERATIONS = {"block": "block_user", "unblock": "unblock_user", "spam": "move_to_spam"}
+"""skit's verb -> Meta's action on `moderate_conversations`."""
+
+
+def moderate(inbox: Inbox, target: str, action: str) -> dict:
+    """Block, unblock, or move to spam the person on the other side of a conversation."""
+    recipient, conversation_id = _recipient(inbox, target)
+    answer = inbox.graph.post(
+        "/me/moderate_conversations",
+        user_ids=json.dumps([{"id": recipient}]),
+        actions=json.dumps([MODERATIONS[action]]),
+    )
+    # Meta's docs give `success` as the string "true" or "false".
+    if str(answer.get("success")).lower() != "true":
+        raise SkitError(f"Meta did not take {MODERATIONS[action]} for {recipient}; it answered {answer}.")
+    return {"action": action, "recipient_id": recipient, "conversation_id": conversation_id}
+
+
+def _sender_action(inbox: Inbox, recipient: str, action: str, *, payload: dict | None = None) -> None:
+    body = {"payload": json.dumps(payload)} if payload else {}
+    inbox.graph.post("/me/messages", recipient=json.dumps({"id": recipient}), sender_action=action, **body)
 
 
 def private_reply(graph: Graph, comment: str, text: str) -> dict:

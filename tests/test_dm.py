@@ -334,7 +334,7 @@ def test_get_save_downloads_the_attachments(capsys, logged_in, fake_graph, monke
 def form(request: httpx.Request) -> dict:
     """A form-encoded POST's fields, JSON values decoded."""
     fields = dict(httpx.QueryParams(request.content.decode()))
-    return {name: json.loads(value) if value.startswith("{") else value for name, value in fields.items()}
+    return {name: json.loads(value) if value[:1] in "{[" else value for name, value in fields.items()}
 
 
 def sends(fake_graph) -> list[dict]:
@@ -506,3 +506,115 @@ def test_fb_comment_dm_takes_a_comment_link_and_points_at_dm_list(capsys, logged
     assert code == 0
     assert sends(fake_graph)[0]["recipient"] == {"comment_id": FB_COMMENT}
     assert "fb dm list" in result["note"]
+
+
+def test_send_reply_to_answers_a_message(capsys, logged_in, fake_graph):
+    fake_graph.on("POST", f"{GRAPH}/me/messages", {"recipient_id": PERSON, "message_id": "m_new"})
+
+    code, _ = run(capsys, "fb", "dm", "send", PERSON, "--text", "Yes!", "--reply-to", "m_1")
+
+    assert code == 0
+    [send] = sends(fake_graph)
+    assert (send["message"], send["reply_to"]) == ({"text": "Yes!"}, {"mid": "m_1"})
+
+
+def test_send_human_agent_sends_under_the_tag(capsys, logged_in, fake_graph):
+    fake_graph.on("POST", f"{GRAPH}/me/messages", {"recipient_id": THEM, "message_id": "m_new"})
+
+    code, result = run(capsys, "ig", "dm", "send", THEM, "--text", "Sorry for the wait", "--human-agent")
+
+    assert code == 0
+    [send] = sends(fake_graph)
+    assert (send["messaging_type"], send["tag"]) == ("MESSAGE_TAG", "HUMAN_AGENT")
+    assert result["message_ids"] == ["m_new"]
+
+
+def test_a_refused_human_agent_send_shows_metas_error_without_pointing_back(capsys, logged_in, fake_graph):
+    fake_graph.error("POST", f"{GRAPH}/me/messages", code=10, subcode=2534022, message="Outside of allowed window.")
+
+    code, result = run(capsys, "fb", "dm", "send", PERSON, "--text", "Late", "--human-agent")
+
+    assert (code, result["error"]["details"]["reason"]) == (6, "reply_window_closed")
+    assert result["error"]["message"] == "Outside of allowed window."
+
+
+def test_ig_react_loves_a_message_sent_to_its_author(capsys, logged_in, fake_graph):
+    fake_graph.on("GET", f"{GRAPH}/m_1", {"id": "m_1", "from": {"username": "visitor", "id": THEM}})
+    fake_graph.on("POST", f"{GRAPH}/me/messages", {"recipient_id": THEM})
+
+    code, result = run(capsys, "ig", "dm", "react", "m_1")
+
+    assert code == 0
+    assert sends(fake_graph) == [
+        {"recipient": {"id": THEM}, "sender_action": "react", "payload": {"message_id": "m_1", "reaction": "love"}}
+    ]
+    assert (result["action"], result["message_id"], result["recipient_id"]) == ("react", "m_1", THEM)
+    assert result["reaction"] == "love"
+
+
+def test_fb_unreact_on_your_own_message_goes_to_the_other_person(capsys, logged_in, fake_graph):
+    own = {
+        "id": "m_2",
+        "from": {"name": "Language Ranch", "id": PAGE_ID},
+        "to": {"data": [{"name": "Ann Visitor", "id": PERSON}]},
+    }
+    fake_graph.on("GET", f"{GRAPH}/m_2", own)
+    fake_graph.on("POST", f"{GRAPH}/me/messages", {"recipient_id": PERSON})
+
+    code, result = run(capsys, "fb", "dm", "unreact", "m_2")
+
+    assert code == 0
+    assert sends(fake_graph) == [
+        {"recipient": {"id": PERSON}, "sender_action": "unreact", "payload": {"message_id": "m_2"}}
+    ]
+    assert "reaction" not in result
+
+
+def test_ig_seen_marks_a_conversation_seen_and_reads_alone_never_do(capsys, logged_in, fake_graph):
+    fake_graph.on("GET", f"{GRAPH}/{IG_CONVERSATION}", ig_conversation())
+    run(capsys, "ig", "dm", "get", IG_CONVERSATION)
+    assert not sends(fake_graph)
+
+    fake_graph.on("POST", f"{GRAPH}/me/messages", {"recipient_id": THEM})
+
+    code, result = run(capsys, "ig", "dm", "seen", IG_CONVERSATION)
+
+    assert code == 0
+    assert sends(fake_graph) == [{"recipient": {"id": THEM}, "sender_action": "mark_seen"}]
+    assert (result["action"], result["recipient_id"], result["conversation_id"]) == ("seen", THEM, IG_CONVERSATION)
+
+
+def moderations(fake_graph) -> list[dict]:
+    return [form(call) for call in fake_graph.calls if call.url.path.endswith("/me/moderate_conversations")]
+
+
+def test_ig_block_finds_the_person_and_blocks_them(capsys, logged_in, fake_graph):
+    fake_graph.on("GET", f"{GRAPH}/me/conversations", listing(ig_conversation()))
+    fake_graph.on("GET", f"{GRAPH}/{IG_CONVERSATION}", ig_conversation())
+    fake_graph.on("POST", f"{GRAPH}/me/moderate_conversations", {"success": True})
+
+    code, result = run(capsys, "ig", "dm", "block", "@visitor")
+
+    assert code == 0
+    assert moderations(fake_graph) == [{"user_ids": [{"id": THEM}], "actions": ["block_user"]}]
+    assert (result["action"], result["recipient_id"], result["conversation_id"]) == ("block", THEM, IG_CONVERSATION)
+
+
+@pytest.mark.parametrize(("verb", "action"), [("unblock", "unblock_user"), ("spam", "move_to_spam")])
+def test_fb_unblock_and_spam_moderate_the_person(capsys, logged_in, fake_graph, verb, action):
+    fake_graph.on("POST", f"{GRAPH}/me/moderate_conversations", {"success": "true"})
+
+    code, result = run(capsys, "fb", "dm", verb, PERSON)
+
+    assert code == 0
+    assert moderations(fake_graph) == [{"user_ids": [{"id": PERSON}], "actions": [action]}]
+    assert (result["action"], result["recipient_id"]) == (verb, PERSON)
+
+
+def test_moderation_meta_answers_unsuccessful_is_an_error(capsys, logged_in, fake_graph):
+    fake_graph.on("POST", f"{GRAPH}/me/moderate_conversations", {"success": "false"})
+
+    code, result = run(capsys, "fb", "dm", "block", PERSON)
+
+    assert code == 1
+    assert "block" in result["error"]["message"]

@@ -347,9 +347,76 @@ SAMPLES: dict[tuple[str, ...], Sample] = {
         lambda graph: graph.on("GET", f"{GRAPH}/{FB_CONVERSATION}", _conversation(FB_CONVERSATION)),
         {"conversation": FB_CONVERSATION},
     ),
+    ("ig_dm_write", "send", "reply as a human agent"): Sample(
+        lambda graph: graph.on("POST", f"{GRAPH}/me/messages", {"recipient_id": "9", "message_id": "m_9"}),
+        {"target": "9", "text": "Sorry for the wait", "reply_to": "m_1", "human_agent": True},
+    ),
+    ("ig_dm_write", "react"): Sample(
+        lambda graph: (
+            graph.on("GET", f"{GRAPH}/m_1", {"id": "m_1", "from": {"username": "visitor", "id": "9"}}),
+            graph.on("POST", f"{GRAPH}/me/messages", {"recipient_id": "9"}),
+        ),
+        {"message": "m_1"},
+    ),
+    ("ig_dm_write", "unreact"): Sample(
+        lambda graph: (
+            graph.on("GET", f"{GRAPH}/m_1", {"id": "m_1", "from": {"username": "visitor", "id": "9"}}),
+            graph.on("POST", f"{GRAPH}/me/messages", {"recipient_id": "9"}),
+        ),
+        {"message": "m_1"},
+    ),
+    ("ig_dm_write", "seen"): Sample(
+        lambda graph: (
+            graph.on("GET", f"{GRAPH}/{IG_CONVERSATION}", _conversation(IG_CONVERSATION)),
+            graph.on("POST", f"{GRAPH}/me/messages", {"recipient_id": "9"}),
+        ),
+        {"target": IG_CONVERSATION},
+    ),
+    ("ig_dm_write", "block"): Sample(
+        lambda graph: graph.on("POST", f"{GRAPH}/me/moderate_conversations", {"success": True}),
+        {"target": "9"},
+    ),
+    ("ig_dm_write", "unblock"): Sample(
+        lambda graph: graph.on("POST", f"{GRAPH}/me/moderate_conversations", {"success": True}),
+        {"target": "9"},
+    ),
+    ("ig_dm_write", "spam"): Sample(
+        lambda graph: graph.on("POST", f"{GRAPH}/me/moderate_conversations", {"success": "true"}),
+        {"target": "9"},
+    ),
     ("fb_dm_write", "send"): Sample(
         lambda graph: graph.on("POST", f"{GRAPH}/me/messages", {"recipient_id": "9", "message_id": "m_9"}),
         {"target": "9", "text": "Hello"},
+    ),
+    ("fb_dm_write", "react"): Sample(
+        lambda graph: (
+            graph.on("GET", f"{GRAPH}/m_1", {"id": "m_1", "from": {"name": "Ann Visitor", "id": "9"}}),
+            graph.on("POST", f"{GRAPH}/me/messages", {"recipient_id": "9"}),
+        ),
+        {"message": "m_1", "reaction": "😍"},
+    ),
+    ("fb_dm_write", "unreact"): Sample(
+        lambda graph: (
+            graph.on("GET", f"{GRAPH}/m_1", {"id": "m_1", "from": {"name": "Ann Visitor", "id": "9"}}),
+            graph.on("POST", f"{GRAPH}/me/messages", {"recipient_id": "9"}),
+        ),
+        {"message": "m_1"},
+    ),
+    ("fb_dm_write", "seen"): Sample(
+        lambda graph: graph.on("POST", f"{GRAPH}/me/messages", {"recipient_id": "9"}),
+        {"target": "9"},
+    ),
+    ("fb_dm_write", "block"): Sample(
+        lambda graph: graph.on("POST", f"{GRAPH}/me/moderate_conversations", {"success": True}),
+        {"target": "9"},
+    ),
+    ("fb_dm_write", "unblock"): Sample(
+        lambda graph: graph.on("POST", f"{GRAPH}/me/moderate_conversations", {"success": True}),
+        {"target": "9"},
+    ),
+    ("fb_dm_write", "spam"): Sample(
+        lambda graph: graph.on("POST", f"{GRAPH}/me/moderate_conversations", {"success": True}),
+        {"target": "9"},
     ),
     ("fb_comment_write", "dm"): Sample(
         lambda graph: graph.on("POST", f"{GRAPH}/me/messages", {"recipient_id": "9", "message_id": "m_9"}),
