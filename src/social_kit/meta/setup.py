@@ -32,6 +32,19 @@ FACEBOOK_SCOPES = (
     "instagram_manage_engagement",
 )
 """What Facebook Login asks for. The live check signed in with exactly these."""
+THREADS_SCOPES = (
+    "threads_basic",
+    "threads_content_publish",
+    "threads_delete",
+    "threads_keyword_search",
+    "threads_location_tagging",
+    "threads_manage_insights",
+    "threads_manage_mentions",
+    "threads_manage_replies",
+    "threads_profile_discovery",
+    "threads_read_replies",
+)
+"""What Threads' sign-in asks for: every permission the Threads use case offers."""
 
 FB, IG, TH = "facebook", "instagram", "threads"
 PAGES_FIX = "Manage everything on your Page → Customize → Permissions: add every permission offered."
@@ -109,7 +122,16 @@ def dashboard(platforms: set[str]) -> str:
 
 def facebook_steps() -> str:
     """The Facebook Login steps of the dashboard pass alone: the "check the app" list before a first sign-in."""
-    steps = [step.text for step in STEPS if step.sign_in == FB]
+    return _steps(FB)
+
+
+def threads_steps() -> str:
+    """The Threads steps of the dashboard pass alone: the "check the app" list before a first Threads sign-in."""
+    return _steps(TH)
+
+
+def _steps(sign_in: str) -> str:
+    steps = [step.text for step in STEPS if step.sign_in == sign_in]
     return "\n".join(f"  {number}. {text}" for number, text in enumerate(steps, 1))
 
 

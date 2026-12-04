@@ -1,11 +1,15 @@
+import contextlib
 import os
 import sys
+import webbrowser
+from dataclasses import dataclass, field
+from urllib.parse import parse_qs, urlsplit
 
 import httpx
 import pytest
 
 from social_kit.core import updates
-from social_kit.meta import graph
+from social_kit.meta import callback, graph
 
 from .fakes import FakeGraph, write_app
 
@@ -56,6 +60,28 @@ def at_terminal(monkeypatch) -> list[str]:
     monkeypatch.setattr("builtins.input", lambda prompt="": answers.pop(0))
     monkeypatch.setattr("getpass.getpass", lambda prompt="", stream=None: answers.pop(0))
     return answers
+
+
+@dataclass
+class Browser:
+    """Stands in for the user's browser and the localhost listener: each wait gives the next outcome
+    (a callback query, or None for Enter on the waiting prompt)."""
+
+    outcomes: list[dict | None] = field(default_factory=list)
+    opened: list[str] = field(default_factory=list)
+
+    def query(self, index: int = -1) -> dict[str, list[str]]:
+        return parse_qs(urlsplit(self.opened[index]).query)
+
+
+@pytest.fixture
+def browser(monkeypatch) -> Browser:
+    fake = Browser()
+    monkeypatch.setattr("secrets.token_urlsafe", lambda nbytes=None: "STATE")
+    monkeypatch.setattr(webbrowser, "open", lambda url, *args, **kwargs: fake.opened.append(url) or True)
+    monkeypatch.setattr(callback, "listening", lambda port=callback.PORT: contextlib.nullcontext(None))
+    monkeypatch.setattr(callback, "wait", lambda listener: fake.outcomes.pop(0))
+    return fake
 
 
 @pytest.fixture

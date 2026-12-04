@@ -200,10 +200,12 @@ def auth_logout(
 
 @auth_app.command(name="refresh")
 def auth_refresh() -> logins.Status:
-    """Read every login's Pages, Instagram accounts and Threads account again with its stored token."""
+    """Renew each Threads token, then read every login's Pages, Instagram accounts and Threads account again."""
     failed = []
     for login_id, login in logins.load().items():
         try:
+            if login.get("kind") == "threads":
+                login = meta_auth.refresh_threads(login_id, login)
             meta_auth.rediscover(login_id, login)
         except errors.NetworkError:
             raise
