@@ -6,7 +6,7 @@
     "read_only_hint": false,
     "title": null
   },
-  "description": "method create: Publish a photo to your grid.\n\nA local file reaches Meta through a temporary Cloudflare Quick Tunnel that lasts only this command\n(needs cloudflared installed); a URL must be public. HEIC is refused: convert it to JPEG first.",
+  "description": "method create: Publish to your grid: one photo is a photo post, one video a reel, two or more items a carousel.\n\nA local file reaches Meta through a temporary Cloudflare Quick Tunnel that lasts only this command\n(needs cloudflared installed); a URL must be public. HEIC is refused: convert it to JPEG first.\nMeta may process a video for up to 15 minutes before skit publishes it.\n\nmethod update: Turn comments on or off on one of your posts. The API can't edit a caption: this is the only edit.",
   "input_schema": {
     "additionalProperties": false,
     "properties": {
@@ -32,7 +32,7 @@
           }
         ],
         "default": null,
-        "description": "Text describing the photo for people using screen readers. Applies to: create."
+        "description": "Text describing the photo for people using screen readers. A single photo only. Applies to: create."
       },
       "asset": {
         "anyOf": [
@@ -44,7 +44,7 @@
           }
         ],
         "default": null,
-        "description": "Which of your Instagram accounts to act as: id, @username or exact name. Omit for the default. Applies to: create."
+        "description": "Which of your Instagram accounts to act as: id, @username or exact name. Omit for the default. Applies to: create, update."
       },
       "caption": {
         "anyOf": [
@@ -57,6 +57,34 @@
         ],
         "default": null,
         "description": "The caption: up to 2,200 characters, 30 hashtags and 20 @mentions. Applies to: create."
+      },
+      "comments": {
+        "anyOf": [
+          {
+            "enum": [
+              "on",
+              "off"
+            ],
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "on lets people comment, off stops them. Applies to: update."
+      },
+      "cover": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "A reel's cover image: a local file or a URL. Reels only. Applies to: create."
       },
       "media": {
         "anyOf": [
@@ -71,13 +99,50 @@
           }
         ],
         "default": null,
-        "description": "The photo: a local file, or a URL starting with http:// or https://. Applies to: create."
+        "description": "The photos and videos, in order: local files, or URLs starting with http:// or https://. Applies to: create."
       },
       "method": {
         "enum": [
-          "create"
+          "create",
+          "update"
         ],
         "type": "string"
+      },
+      "no_feed": {
+        "anyOf": [
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Show the reel only in the Reels tab, not on your grid. Reels only. Default: false. Applies to: create."
+      },
+      "post": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "The post's id, its link, or the shortcode from its link. Applies to: update."
+      },
+      "thumb_offset": {
+        "anyOf": [
+          {
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "The reel frame to use as its cover, in milliseconds from the start; cover wins. Reels only. Applies to: create."
       }
     },
     "required": [
@@ -96,7 +161,131 @@
             "const": "create"
           },
           "result": {
-            "description": "The post as published.",
+            "description": "The post as it stands after the write.",
+            "properties": {
+              "asset": {
+                "description": "The asset that acted.",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "username": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id"
+                ],
+                "type": "object"
+              },
+              "caption": {
+                "type": "string"
+              },
+              "comments_count": {
+                "type": "integer"
+              },
+              "details": {
+                "properties": {
+                  "pacing": {
+                    "description": "How fast this asset was being written to before this write, from every skit process on this machine.",
+                    "properties": {
+                      "last_write": {
+                        "description": "When the latest of them was.",
+                        "format": "date-time",
+                        "type": "string"
+                      },
+                      "limit": {
+                        "description": "Meta's block or limit on this asset still in effect, as its reason.",
+                        "type": "string"
+                      },
+                      "limit_until": {
+                        "description": "When that limit should end.",
+                        "format": "date-time",
+                        "type": "string"
+                      },
+                      "writes_last_hour": {
+                        "description": "Earlier writes on this asset in the past hour.",
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "writes_last_hour"
+                    ],
+                    "type": "object"
+                  }
+                },
+                "type": "object"
+              },
+              "id": {
+                "type": "string"
+              },
+              "is_comment_enabled": {
+                "type": "boolean"
+              },
+              "kind": {
+                "enum": [
+                  "photo",
+                  "reel",
+                  "carousel"
+                ],
+                "type": "string"
+              },
+              "like_count": {
+                "description": "Absent when the owner hides likes.",
+                "type": "integer"
+              },
+              "media_url": {
+                "description": "The photo or video file. Meta leaves it out for some reels.",
+                "type": "string"
+              },
+              "note": {
+                "type": "string"
+              },
+              "permalink": {
+                "type": "string"
+              },
+              "shortcode": {
+                "type": "string"
+              },
+              "thumbnail_url": {
+                "description": "A reel's cover image.",
+                "type": "string"
+              },
+              "timestamp": {
+                "description": "When it was published.",
+                "format": "date-time",
+                "type": "string"
+              },
+              "url": {
+                "type": "string"
+              },
+              "username": {
+                "description": "The author, on posts read from other accounts.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "kind",
+              "url",
+              "asset"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "method",
+          "result"
+        ],
+        "type": "object"
+      },
+      {
+        "properties": {
+          "method": {
+            "const": "update"
+          },
+          "result": {
+            "description": "The post as it stands after the write.",
             "properties": {
               "asset": {
                 "description": "The asset that acted.",

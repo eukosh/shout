@@ -176,7 +176,8 @@ def _grouped_tool(name: str, operations: list[Callable]) -> GroupedTool:
 
 
 def _delete_tool(name: str, operations: list[Callable]) -> DeleteTool:
-    kinds = " or ".join(info(op).noun for op in operations)
+    *rest, last = [info(op).noun for op in operations]
+    kinds = f"{', '.join(rest)} or {last}" if rest else last
     protocol = (
         f"Delete a {kinds}: the only way to delete, in two calls. First without confirm: it deletes nothing and"
         " answers confirmation_required with what it would delete and, in details.rerun, the call that deletes"
