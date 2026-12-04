@@ -1,0 +1,290 @@
+"""MCP adapter: grouped tools with a `method`, flat null-default parameters, `{method, result}` output."""
+
+import json
+import os
+import sys
+from typing import Literal
+
+import pytest
+from fastmcp import Client
+from fastmcp.client.transports import StdioTransport
+from fastmcp.exceptions import ToolError
+from pydantic import BaseModel
+
+from social_kit.cli import main
+from social_kit.core.operation import operation
+from social_kit.instagram import PLATFORM
+from social_kit.mcp_server import build_server
+
+from .fakes import IG_ID, ig_user, instagram, page, write_login
+
+pytestmark = pytest.mark.anyio
+PROFILE_URL = f"graph.facebook.com/v26.0/{IG_ID}"
+
+
+@pytest.fixture
+def anyio_backend():
+    return "asyncio"
+
+
+@pytest.fixture
+async def mcp():
+    async with Client(build_server()) as connected:
+        yield connected
+
+
+async def test_profile_get_returns_method_and_result(mcp, config_dir, fake_graph):
+    write_login(config_dir)
+    fake_graph.on("GET", PROFILE_URL, ig_user(website=None))
+
+    result = await mcp.call_tool("ig_profile_read", {"method": "get"})
+
+    assert result.structured_content["method"] == "get"
+    assert result.structured_content["result"]["username"] == "language_ranch"
+    assert "website" not in result.structured_content["result"]
+
+
+async def test_read_tools_are_marked_read_only(mcp):
+    [tool] = [tool for tool in await mcp.list_tools() if tool.name == "ig_profile_read"]
+
+    assert tool.annotations.read_only_hint is True
+    assert tool.input_schema["properties"]["method"]["enum"] == ["get"]
+    assert tool.input_schema["properties"]["asset"]["default"] is None
+
+
+async def test_asset_picks_the_asset_per_call(mcp, config_dir, fake_graph):
+    write_login(config_dir)
+    write_login(config_dir, page("200"), instagram("17841400000000002", "other", via="200"), login_id="facebook-2")
+    fake_graph.on("GET", "graph.facebook.com/v26.0/17841400000000002", ig_user(id="17841400000000002"))
+
+    await mcp.call_tool("ig_profile_read", {"method": "get", "asset": "@other"})
+
+    assert fake_graph.calls[-1].url.path == "/v26.0/17841400000000002"
+
+
+async def test_nulls_are_dropped_before_the_operation_sees_them(mcp, config_dir, fake_graph):
+    write_login(config_dir)
+    fake_graph.on("GET", PROFILE_URL, ig_user())
+
+    result = await mcp.call_tool("ig_profile_read", {"method": "get", "asset": None})
+
+    assert result.structured_content["method"] == "get"
+
+
+async def test_a_stray_parameter_is_rejected_with_the_method_parameters(mcp, config_dir, fake_graph):
+    with pytest.raises(ToolError, match=r"get takes no limit\. Its parameters: asset"):
+        await mcp.call_tool("ig_profile_read", {"method": "get", "limit": 3})
+    assert not fake_graph.calls
+
+
+async def test_an_unknown_method_is_rejected(mcp):
+    with pytest.raises(ToolError, match="Methods: get"):
+        await mcp.call_tool("ig_profile_read", {"method": "list"})
+
+
+async def test_errors_carry_type_reason_and_details(mcp, config_dir, fake_graph):
+    write_login(config_dir)
+    fake_graph.on("GET", PROFILE_URL, {}, status=503)
+
+    with pytest.raises(ToolError) as caught:
+        await mcp.call_tool("ig_profile_read", {"method": "get"})
+
+    message, _, details = str(caught.value).partition(" Details: ")
+    assert message == "Meta is unavailable (HTTP 503). Retry later. (network, meta_unavailable)"
+    assert json.loads(details) == {"reason": "meta_unavailable"}
+
+
+async def test_unexpected_errors_are_masked(mcp, config_dir, fake_graph):
+    write_login(config_dir)
+    fake_graph.on("GET", PROFILE_URL, {"unexpected": "shape"})
+
+    with pytest.raises(ToolError) as caught:
+        await mcp.call_tool("ig_profile_read", {"method": "get"})
+
+    assert "username" not in str(caught.value)
+
+
+async def test_platform_and_read_only_flags_fix_the_tool_list():
+    async with Client(build_server({"instagram"}, read_only=True)) as only_ig:
+        assert "ig_profile_read" in {tool.name for tool in await only_ig.list_tools()}
+    async with Client(build_server(set())) as none:
+        assert await none.list_tools() == []
+
+
+async def test_output_schema_is_an_object_root_one_of_with_its_discriminator(mcp):
+    [tool] = [tool for tool in await mcp.list_tools() if tool.name == "ig_profile_read"]
+
+    schema = tool.output_schema
+    assert schema["type"] == "object"
+    assert schema["discriminator"] == {"propertyName": "method"}
+    [branch] = schema["oneOf"]
+    assert branch["properties"]["method"] == {"const": "get"}
+    assert branch["properties"]["result"]["properties"]["biography"] == {"type": "string"}
+
+
+async def test_skit_mcp_serves_over_stdio_with_its_flags(isolated_env):
+    code = "import sys; from social_kit.cli import main; sys.exit(main(sys.argv[1:]))"
+    transport = StdioTransport(
+        sys.executable,
+        ["-c", code, "mcp", "--platform", "ig", "--read-only"],
+        env={**os.environ, "SKIT_CONFIG_DIR": str(isolated_env)},
+    )
+    async with Client(transport) as served:
+        assert [tool.name for tool in await served.list_tools()] == ["ig_profile_read"]
+
+
+def test_skit_mcp_refuses_an_unknown_platform(capsys):
+    assert main(["mcp", "--platform", "ig,tiktok"]) == 2
+    assert "No platform 'tiktok'" in json.loads(capsys.readouterr().err)["error"]["message"]
+
+
+async def test_a_method_that_is_not_a_string_is_rejected(mcp):
+    with pytest.raises(ToolError, match="Methods: get"):
+        await mcp.call_tool("ig_profile_read", {"method": ["get"]})
+
+
+class Counted(BaseModel):
+    value: int | None
+
+
+def register_test_tool(**limits) -> None:
+    """Two methods of one ig_test_read tool sharing `limit`, typed and defaulted as given."""
+    for verb, (annotation, default) in limits.items():
+
+        def method(limit: annotation = default) -> Counted:  # type: ignore
+            """Count things.
+
+            Args:
+                limit: How many.
+
+            Returns:
+                The count.
+            """
+            return Counted(value=None)
+
+        method.__name__ = verb
+        operation(platform=PLATFORM, noun="test", verb=verb, safety="read")(method)
+
+
+async def test_shared_parameters_with_different_types_fail_the_build(registry):
+    register_test_tool(one=(int, 5), two=(str, "a"))
+
+    with pytest.raises(TypeError, match="limit"):
+        build_server()
+
+
+async def test_shared_parameters_document_their_defaults_per_method(registry):
+    register_test_tool(one=(int, 5), two=(int, 10))
+
+    async with Client(build_server()) as served:
+        [tool] = [tool for tool in await served.list_tools() if tool.name == "ig_test_read"]
+
+    description = tool.input_schema["properties"]["limit"]["description"]
+    assert "Default: 5 (one), 10 (two)." in description
+
+
+async def test_operations_with_later_docstring_sections_still_describe_asset(registry):
+    register_test_tool(one=(int, 5))
+
+    async with Client(build_server()) as served:
+        [tool] = [tool for tool in await served.list_tools() if tool.name == "ig_test_read"]
+
+    assert tool.input_schema["properties"]["asset"]["description"].startswith("Which of your Instagram accounts")
+
+
+async def test_a_nullable_field_left_out_of_the_result_still_validates(registry, config_dir):
+    write_login(config_dir)
+    register_test_tool(one=(int, 5))
+
+    async with Client(build_server()) as served:
+        result = await served.call_tool("ig_test_read", {"method": "one"})
+
+    assert result.structured_content == {"method": "one", "result": {}}
+
+
+def test_an_empty_platform_list_is_refused(capsys):
+    assert main(["mcp", "--platform", ""]) == 2
+
+
+async def listed(served: Client, name: str = "ig_test_read"):
+    return next(tool for tool in await served.list_tools() if tool.name == name)
+
+
+def register(verb: str, fn) -> None:
+    fn.__name__ = verb
+    operation(platform=PLATFORM, noun="test", verb=verb, safety="read")(fn)
+
+
+@pytest.mark.parametrize(
+    ("one", "two"), [(int | str, str | int), (Literal["a", "b"], Literal["b", "a"])], ids=["union", "literal"]
+)
+async def test_shared_parameters_spelled_in_another_order_have_one_type(registry, one, two):
+    register_test_tool(one=(one, "a"), two=(two, "a"))
+
+    build_server()
+
+
+class Job(BaseModel):
+    status: Literal["pending", "finished", None]  # noqa: PYI061  -- the spelling under test
+
+
+async def test_a_nullable_choice_left_out_of_the_result_still_validates(registry, config_dir):
+    write_login(config_dir)
+
+    def job() -> Job:
+        """Get a job."""
+        return Job(status=None)
+
+    register("job", job)
+
+    async with Client(build_server()) as served:
+        result = await served.call_tool("ig_test_read", {"method": "job"})
+
+    assert result.structured_content == {"method": "job", "result": {}}
+
+
+async def test_a_method_that_finds_nothing_returns_a_null_result(registry, config_dir):
+    write_login(config_dir)
+
+    def find() -> Counted | None:
+        """Find a count."""
+        return None
+
+    register("find", find)
+
+    async with Client(build_server()) as served:
+        result = await served.call_tool("ig_test_read", {"method": "find"})
+
+    assert result.structured_content == {"method": "find", "result": None}
+
+
+async def test_a_shared_parameter_keeps_each_methods_description(registry):
+    for noun in ("posts", "replies"):
+
+        def count(limit: int = 5) -> Counted:
+            return Counted(value=None)
+
+        count.__doc__ = f"Count {noun}.\n\nArgs:\n    limit: How many {noun}.\n"
+        register(noun, count)
+
+    async with Client(build_server()) as served:
+        description = (await listed(served)).input_schema["properties"]["limit"]["description"]
+
+    assert "posts: How many posts." in description
+    assert "replies: How many replies." in description
+
+
+@pytest.mark.parametrize("indent", ["  ", "        "], ids=["two", "eight"])
+async def test_the_asset_line_follows_the_args_indentation(registry, indent):
+    def count(limit: int = 5, cursor: str | None = None) -> Counted:
+        return Counted(value=None)
+
+    count.__doc__ = f"Count things.\n\nArgs:\n{indent}limit: How many.\n{indent}cursor: Where to start.\n"
+    register("count", count)
+
+    async with Client(build_server()) as served:
+        properties = (await listed(served)).input_schema["properties"]
+
+    assert properties["limit"]["description"].startswith("How many.")
+    assert properties["cursor"]["description"].startswith("Where to start.")
+    assert "How many" not in properties["asset"]["description"]

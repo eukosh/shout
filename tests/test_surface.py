@@ -1,0 +1,166 @@
+"""Both adapters expose every operation, the MCP surface is pinned, and core stays platform-neutral.
+
+Regenerate the MCP snapshots deliberately with UPDATE_SNAPSHOTS=1 after an intended change or a
+FastMCP upgrade, and review the diff.
+"""
+
+import ast
+import importlib.util
+import json
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import jsonschema
+import pytest
+from fastmcp import Client
+
+from social_kit import surface
+from social_kit.cli import app
+from social_kit.core.operation import info
+from social_kit.mcp_server import build_server
+
+from .fakes import write_login
+from .samples import SAMPLES
+
+SNAPSHOTS = Path(__file__).parent / "snapshots" / "mcp"
+PACKAGE = Path(surface.__file__).parent
+CORE = PACKAGE / "core"
+
+
+@pytest.fixture
+def anyio_backend():
+    return "asyncio"
+
+
+@pytest.fixture
+async def mcp():
+    async with Client(build_server()) as connected:
+        yield connected
+
+
+@pytest.mark.parametrize("operation", surface.OPERATIONS, ids=lambda op: op.__name__)
+def test_every_operation_is_a_cli_command_under_its_platform_and_alias(operation):
+    meta = info(operation)
+    for platform in (meta.platform.name, meta.platform.alias):
+        command = app[platform][meta.noun][meta.verb].default_command
+        assert command.__wrapped__ is operation
+
+
+@pytest.mark.anyio
+async def test_every_operation_is_one_method_of_exactly_one_tool_of_its_class():
+    tools = await build_server().list_tools()
+    for operation in surface.OPERATIONS:
+        meta = info(operation)
+        [tool] = [tool for tool in tools if operation in tool.operations.values()]
+        assert tool.name == f"{meta.platform.tool_prefix}_{meta.noun}_{meta.safety}"
+        assert tool.operations[meta.verb] is operation
+        assert tool.annotations.read_only_hint is (meta.safety == "read")
+
+
+@pytest.mark.anyio
+async def test_tool_surface_matches_snapshots(mcp):
+    fields = {"description", "input_schema", "output_schema", "annotations"}
+    tools = {tool.name: tool.model_dump(mode="json", include=fields) for tool in await mcp.list_tools()}
+    if os.environ.get("UPDATE_SNAPSHOTS"):
+        shutil.rmtree(SNAPSHOTS, ignore_errors=True)
+        SNAPSHOTS.mkdir(parents=True)
+        for name, tool in tools.items():
+            text = json.dumps(tool, indent=2, sort_keys=True, ensure_ascii=False)
+            (SNAPSHOTS / f"{name}.json").write_text(text + "\n")
+    snapshots = {path.stem: json.loads(path.read_text()) for path in SNAPSHOTS.glob("*.json")}
+    assert sorted(tools) == sorted(snapshots)
+    for name, tool in tools.items():
+        assert tool == snapshots[name], f"{name} differs from its snapshot"
+
+
+@pytest.mark.anyio
+async def test_every_method_output_validates_against_its_tool_schema(mcp, config_dir, fake_graph):
+    write_login(config_dir)
+    tools = await mcp.list_tools()
+    methods = {(tool.name, method) for tool in tools for method in tool.input_schema["properties"]["method"]["enum"]}
+    assert methods == set(SAMPLES), "add a sample for each new method in tests/samples.py"
+    schemas = {tool.name: tool.output_schema for tool in tools}
+    for (name, method), sample in SAMPLES.items():
+        sample.answer(fake_graph)
+        result = await mcp.call_tool(name, {"method": method, **sample.arguments})
+        jsonschema.validate(result.structured_content, schemas[name])
+
+
+def test_cli_startup_does_not_import_fastmcp():
+    code = "import sys, social_kit.cli; sys.exit('fastmcp' in sys.modules)"
+    assert subprocess.run([sys.executable, "-c", code], check=False).returncode == 0
+
+
+def _imported(path: Path, tree: ast.AST) -> list[str]:
+    """Every name the file imports as a dotted path (`from a import b` is `a.b`), relative ones resolved."""
+    parts = path.relative_to(PACKAGE.parent).with_suffix("").parts
+    package = ".".join(parts if path.name == "__init__.py" else parts[:-1]).removesuffix(".__init__")
+    names = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            names += [alias.name for alias in node.names]
+        elif isinstance(node, ast.ImportFrom):
+            module = importlib.util.resolve_name("." * node.level + (node.module or ""), package)
+            names += [f"{module}.{alias.name}" for alias in node.names]
+    return names
+
+
+def _outside_core(name: str) -> bool:
+    top = name.split(".")[0]
+    in_package = name == "social_kit" or name.startswith("social_kit.")
+    in_core = name == "social_kit.core" or name.startswith("social_kit.core.")
+    return top in ("cyclopts", "fastmcp") or (in_package and not in_core)
+
+
+@pytest.mark.parametrize("path", sorted(CORE.rglob("*.py")), ids=lambda path: path.name)
+def test_core_imports_only_core_and_never_prints_or_exits(path):
+    tree = ast.parse(path.read_text())
+    assert not [name for name in _imported(path, tree) if _outside_core(name)], path.name
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+            assert node.func.id not in ("print", "exit"), f"{path.name} calls {node.func.id}"
+        if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name):
+            assert (node.value.id, node.attr) != ("sys", "exit"), f"{path.name} exits"
+
+
+@pytest.mark.parametrize(
+    ("file", "source"),
+    [
+        ("core/media/tunnel.py", "from ...meta import graph"),
+        ("core/media/tunnel.py", "from ... import instagram"),
+        ("core/assets.py", "from social_kit.tiktok import client"),
+        ("core/__init__.py", "from .. import meta"),
+        ("core/assets.py", "import social_kit.coretools"),
+    ],
+)
+def test_the_core_import_check_catches_nested_and_future_packages(file, source):
+    assert any(_outside_core(name) for name in _imported(CORE.parent / file, ast.parse(source)))
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "from social_kit import core",
+        "from social_kit.core import errors",
+        "from .. import core",
+        "from . import config",
+    ],
+)
+def test_the_core_import_check_allows_core_however_it_is_spelled(source):
+    assert not [name for name in _imported(CORE / "assets.py", ast.parse(source)) if _outside_core(name)]
+
+
+def test_every_operations_module_is_loaded_by_the_surface():
+    on_disk = {
+        ".".join(path.relative_to(PACKAGE.parent).with_suffix("").parts)
+        for path in PACKAGE.glob("*/ops/*.py")
+        if path.name != "__init__.py"
+    }
+    # A fresh interpreter, so modules this test session imported for other reasons don't count.
+    code = "import sys, social_kit.surface; print('\\n'.join(sys.modules))"
+    loaded = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True).stdout.split()
+    assert on_disk
+    assert on_disk <= set(loaded), "import every ops module in its package's ops/__init__.py"

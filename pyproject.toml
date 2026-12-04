@@ -1,0 +1,42 @@
+[project]
+name = "social-kit"
+version = "0.0.0"
+description = "CLI and MCP server for Instagram, Facebook Pages and Threads, built on Meta's official APIs."
+requires-python = ">=3.12"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Eugene Kosharnyi" }]
+dependencies = [
+    "cyclopts>=4.22,<5",
+    "fastmcp>=4.1,<5",
+    "httpx>=0.28",
+    "platformdirs>=4.11",
+    "pydantic>=2.13,<3",
+    "rich>=14",
+]
+
+[project.scripts]
+skit = "social_kit.cli:main"
+# Lets `uvx social-kit mcp` work, the command MCP Registry clients build from the package name.
+social-kit = "social_kit.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.9.5,<0.10"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "jsonschema>=4.26",
+    "pytest>=9.1.1",
+    "ruff>=0.17.1",
+]
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+extend-select = ["I", "UP", "B", "SIM", "RUF"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["-ra", "--strict-markers"]

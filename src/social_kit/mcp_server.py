@@ -1,0 +1,254 @@
+"""MCP adapter: groups the operations into one tool per platform, noun and safety class.
+
+A tool's `method` is the CLI verb. Its parameters are the flat union of its methods' parameters, all
+defaulting to null; its output is `{method, result}`, published as an object-root `oneOf` because
+FastMCP would wrap a union under a second `result` and strip the discriminator.
+"""
+
+import functools
+import inspect
+import json
+from collections import defaultdict
+from collections.abc import Callable, Collection
+from importlib.metadata import version
+from typing import Annotated, Any, get_type_hints
+
+import anyio.to_thread
+from fastmcp import FastMCP
+from fastmcp.exceptions import ToolError
+from fastmcp.tools import Tool, ToolResult
+from fastmcp.tools.function_parsing import ParsedFunction
+from fastmcp.utilities.json_schema import compress_schema, dereference_refs
+from pydantic import BaseModel, Field, TypeAdapter, ValidationError, create_model
+from pydantic.json_schema import SkipJsonSchema
+
+from . import surface
+from .core import errors
+from .core.operation import info
+from .core.output import jsonable
+
+INSTRUCTIONS = """\
+Instagram professional accounts, Facebook Pages and Threads, through Meta's official APIs.
+
+- Tools are named <platform>_<noun>_read or _write; `method` picks the operation.
+- Every platform tool takes `asset`: which of the user's assets (Instagram accounts, Facebook Pages, Threads
+  accounts) to act as, by id, @username or exact name. Omit it for the platform's default asset; the user may
+  have several, so make sure which one they mean before writing.
+"""
+
+
+class GroupedTool(Tool):
+    """One platform, noun and safety class; `method` picks the operation."""
+
+    operations: Annotated[SkipJsonSchema[dict[str, Callable]], Field(exclude=True)]
+
+    async def run(self, arguments: dict[str, Any]) -> ToolResult:
+        given = {name: value for name, value in arguments.items() if value is not None}
+        method = given.pop("method", None)
+        if not isinstance(method, str) or method not in self.operations:
+            raise _tool_error(errors.InvalidRequest(f"No method {method!r}. Methods: {', '.join(self.operations)}."))
+        operation = self.operations[method]
+        accepted = inspect.signature(operation).parameters
+        if stray := [name for name in given if name not in accepted]:
+            raise _tool_error(
+                errors.InvalidRequest(f"{method} takes no {', '.join(stray)}. Its parameters: {', '.join(accepted)}.")
+            )
+        try:
+            validated = _arguments(operation).model_validate(given)
+        except ValidationError as e:
+            raise _tool_error(errors.InvalidRequest(f"Invalid parameters for {method}: {e}")) from e
+        call = functools.partial(operation, **{name: getattr(validated, name) for name in given})
+        try:
+            result = await anyio.to_thread.run_sync(call)
+        except errors.SkitError as e:
+            raise _tool_error(e) from e
+        return ToolResult(structured_content={"method": method, "result": jsonable(result)})
+
+
+def build_server(platforms: Collection[str] | None = None, *, read_only: bool = False) -> FastMCP:
+    """`platforms` (names) limits the platforms served; None serves all."""
+    server = FastMCP("social-kit", version=version("social-kit"), instructions=INSTRUCTIONS, mask_error_details=True)
+    groups: dict[str, list[Callable]] = defaultdict(list)
+    for operation in surface.OPERATIONS:
+        meta = info(operation)
+        if (platforms is None or meta.platform.name in platforms) and (meta.safety == "read" or not read_only):
+            groups[tool_name(operation)].append(operation)
+    # Read-only tools first, so the safe ones lead the list clients show.
+    for name, operations in sorted(groups.items(), key=lambda group: info(group[1][0]).safety != "read"):
+        server.add_tool(_grouped_tool(name, operations))
+    return server
+
+
+def tool_name(operation: Callable) -> str:
+    meta = info(operation)
+    return f"{meta.platform.tool_prefix}_{meta.noun}_{meta.safety}"
+
+
+def _grouped_tool(name: str, operations: list[Callable]) -> GroupedTool:
+    safety = info(operations[0]).safety
+    description = "\n\n".join(
+        f"method {info(op).verb}: {ParsedFunction.from_function(op).description}" for op in operations
+    )
+    if safety == "read":
+        annotations = {"read_only_hint": True}
+    else:
+        annotations = {"read_only_hint": False, "destructive_hint": True, "idempotent_hint": False}
+    return GroupedTool(
+        name=name,
+        description=description,
+        parameters=_input_schema(operations),
+        output_schema=_output_schema(operations),
+        annotations=annotations,
+        operations={info(op).verb: op for op in operations},
+    )
+
+
+def _input_schema(operations: list[Callable]) -> dict:
+    """The flat union of the methods' parameters, each defaulting to null; the description says which
+    methods take it and with what default. A parameter must have one type across the tool's methods."""
+    shapes: dict[str, dict] = {}
+    descriptions: dict[str, dict[str, str]] = defaultdict(dict)
+    defaults: dict[str, dict[str, Any]] = defaultdict(dict)
+    defs: dict[str, Any] = {}
+    for operation in operations:
+        verb = info(operation).verb
+        schema = ParsedFunction.from_function(operation).input_schema
+        defs.update(schema.get("$defs", {}))
+        signature = inspect.signature(operation).parameters
+        for param, prop in schema.get("properties", {}).items():
+            shape = _nullable({key: value for key, value in prop.items() if key not in ("default", "description")})
+            if _comparable(shapes.setdefault(param, shape)) != _comparable(shape):
+                raise TypeError(
+                    f"{param!r} has different types in {', '.join(defaults[param])} and {verb}, methods of one"
+                    " MCP tool. Rename one or give them the same type."
+                )
+            descriptions[param][verb] = prop.get("description", "")
+            defaults[param][verb] = signature[param].default
+    properties: dict[str, dict] = {"method": {"type": "string", "enum": [info(op).verb for op in operations]}}
+    for param, by_method in defaults.items():
+        description = " ".join(filter(None, [*_described(descriptions[param]), *_defaults_note(by_method)]))
+        properties[param] = {**shapes[param], "default": None, "description": description}
+    schema = {"type": "object", "properties": properties, "required": ["method"], "additionalProperties": False}
+    return {**schema, "$defs": defs} if defs else schema
+
+
+def _comparable(schema: Any) -> Any:
+    """`schema` with the order of union members and choices, and titles, made irrelevant."""
+    if isinstance(schema, list):
+        return [_comparable(item) for item in schema]
+    if not isinstance(schema, dict):
+        return schema
+    comparable = {key: _comparable(value) for key, value in schema.items() if key != "title"}
+    for key in ("anyOf", "enum"):
+        if key in comparable:
+            comparable[key] = sorted(comparable[key], key=lambda item: json.dumps(item, sort_keys=True))
+    return comparable
+
+
+def _described(by_method: dict[str, str]) -> list[str]:
+    """One description when the methods agree, else each labelled with its method."""
+    if len(set(by_method.values())) == 1:
+        return [next(iter(by_method.values()))]
+    return [f"{verb}: {text}" for verb, text in by_method.items() if text]
+
+
+def _defaults_note(by_method: dict[str, Any]) -> list[str]:
+    real = {verb: json.dumps(jsonable(default)) for verb, default in by_method.items() if default not in _NO_DEFAULT}
+    notes = []
+    if len(set(real.values())) == 1 and len(real) == len(by_method):
+        notes.append(f"Default: {next(iter(real.values()))}.")
+    elif real:
+        notes.append(f"Default: {', '.join(f'{value} ({verb})' for verb, value in real.items())}.")
+    return [*notes, f"Applies to: {', '.join(by_method)}."]
+
+
+_NO_DEFAULT = (inspect.Parameter.empty, None)
+
+
+def _nullable(schema: dict) -> dict:
+    variants = schema.get("anyOf", [schema])
+    return schema if _NULL in variants else {"anyOf": [*variants, _NULL]}
+
+
+_NULL = {"type": "null"}
+
+
+def _output_schema(operations: list[Callable]) -> dict:
+    defs: dict[str, Any] = {}
+    branches = []
+    for operation in operations:
+        # Fields inside the result lose their null; a result that may be None keeps it, as `result` is always sent.
+        returned = _never_null(
+            TypeAdapter(get_type_hints(operation)["return"]).json_schema(ref_template="#/$defs/{model}")
+        )
+        defs.update(returned.pop("$defs", {}))
+        branches.append(
+            {
+                "type": "object",
+                "properties": {"method": {"const": info(operation).verb}, "result": returned},
+                "required": ["method", "result"],
+            }
+        )
+    schema = {"type": "object", "oneOf": branches}
+    # Inlining $defs strips any discriminator, so it goes on afterwards; FastMCP would inline them later.
+    inlined = compress_schema(dereference_refs({**schema, "$defs": defs}), prune_titles=True)
+    return {**inlined, "discriminator": {"propertyName": "method"}}
+
+
+def _never_null(schema: Any) -> Any:
+    """Output drops nulls, so a nullable field is optional and, when present, never null."""
+    if isinstance(schema, list):
+        return [_never_null(item) for item in schema]
+    if not isinstance(schema, dict):
+        return schema
+    schema = {
+        key: value if key in ("const", "enum", "default") else _never_null(value) for key, value in schema.items()
+    }
+    properties = schema.get("properties")
+    if schema.get("type") == "object" and isinstance(properties, dict):
+        nullable = {name for name, prop in properties.items() if _allows_null(prop)}
+        schema["properties"] = {
+            name: _without_null(prop) if name in nullable else prop for name, prop in properties.items()
+        }
+        if required := [name for name in schema.get("required", []) if name not in nullable]:
+            schema["required"] = required
+        else:
+            schema.pop("required", None)
+    return schema
+
+
+def _allows_null(prop: dict) -> bool:
+    types = prop.get("type")
+    return (
+        _NULL in prop.get("anyOf", []) or None in prop.get("enum", []) or (isinstance(types, list) and "null" in types)
+    )
+
+
+def _without_null(prop: dict) -> dict:
+    rest = {key: value for key, value in prop.items() if key != "anyOf" and not (key == "default" and value is None)}
+    if "enum" in rest:
+        rest["enum"] = [value for value in rest["enum"] if value is not None]
+    if isinstance(types := rest.get("type"), list):
+        types = [kind for kind in types if kind != "null"]
+        rest["type"] = types[0] if len(types) == 1 else types
+    if "anyOf" not in prop:
+        return rest
+    variants = [variant for variant in prop["anyOf"] if variant != _NULL]
+    return {**variants[0], **rest} if len(variants) == 1 else {**rest, "anyOf": variants}
+
+
+@functools.cache
+def _arguments(operation: Callable) -> type[BaseModel]:
+    """A model of the operation's parameters, to validate and coerce what the client sent."""
+    hints = get_type_hints(operation, include_extras=True)
+    fields = {
+        name: (hints[name], ... if param.default is inspect.Parameter.empty else param.default)
+        for name, param in inspect.signature(operation).parameters.items()
+    }
+    return create_model(f"{operation.__name__}_arguments", **fields)  # type: ignore
+
+
+def _tool_error(error: errors.SkitError) -> ToolError:
+    labels = ", ".join(filter(None, [error.type, error.reason]))
+    details = f" Details: {json.dumps(error.details, ensure_ascii=False)}" if error.details else ""
+    return ToolError(f"{error} ({labels}){details}")
