@@ -12,6 +12,7 @@ from ...core.media.tunnel import Tunnel
 from ...core.models import ActingAsset
 from ...core.operation import operation
 from ...meta import containers
+from ...meta import insights as meta_insights
 from ...meta.pages import edge
 from .. import PLATFORM, deletes, discovery, extras, graph, publishing
 from .. import insights as ig_insights
@@ -435,7 +436,7 @@ def post_insights(post: str, *, metric: list[str] | None = None, breakdown: list
             entries = (data.get("insights") or {}).get("data") or []
         except SkitError as e:
             # Expansion drops metrics that don't fit the kind on a list; on one post Meta may refuse instead.
-            if metric or ig_insights.meta_code(e) != 100 or "media product type" not in str(e):
+            if metric or meta_insights.meta_code(e) != 100 or "media product type" not in str(e):
                 raise
             data = graph.get(f"/{media_id}", fields=KIND_FIELDS)
             names = insights.choose(None, _defaults(data), breakdowns, ig_insights.POST)

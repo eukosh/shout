@@ -2,16 +2,19 @@ import re
 from collections.abc import Sequence
 from typing import Literal
 
-from ...core import assets, links, pages, times
+from ...core import assets, insights, links, pages, times
 from ...core import deletes as core_deletes
 from ...core.assets import Asset
 from ...core.errors import Forbidden, InvalidRequest, NetworkError, NotFound, SkitError
+from ...core.insights import Insights
 from ...core.models import ActingAsset
 from ...core.operation import operation
+from ...meta import insights as meta_insights
 from ...meta.pages import edge
 from .. import PLATFORM, deletes, graph, reach
+from .. import insights as th_insights
 from ..models import Deleted, Post, Quota, Quotas, SearchedKeyword, Unreposted, WrittenPost
-from ..publish import WhoCanReply, publish
+from ..publish import WhoCanReply, draft, publish
 
 FIELDS = (
     "id,media_type,media_url,thumbnail_url,alt_text,link_attachment_url,topic_tag,permalink,shortcode,text,"
@@ -208,6 +211,17 @@ def create_post(
     topic: str | None = None,
     link: str | None = None,
     who_can_reply: WhoCanReply | None = None,
+    quote: str | None = None,
+    poll: str | None = None,
+    ghost: bool = False,
+    spoiler: bool = False,
+    long_text: str | None = None,
+    long_text_file: str | None = None,
+    long_text_link: str | None = None,
+    gif: str | None = None,
+    reply_approval: bool = False,
+    countries: str | None = None,
+    raw: bool = False,
 ) -> WrittenPost:
     """Publish a post: no media is a text post, one image or video an image or video post, 2 to 20 a carousel.
 
@@ -216,17 +230,36 @@ def create_post(
     up to 5 min and 1 GB. Text: up to 500 characters, emoji counting as their UTF-8 bytes; Meta checks it.
     At most 5 unique links per post. 250 posts per 24 h (`post quota`).
 
+    Markup: ||text|| in the text is a spoiler. In the long text **bold**, *italic*, ==highlight==,
+    ++underline++, ~~strike~~ and ***bold italic*** style the words between them; styles may nest but not
+    partly overlap. A backslash before a marker keeps it as written.
+
+    Refused before any call: long text (long_text or long_text_file) with poll; long_text with long_text_file;
+    long_text_link with link, or without long text; ghost with any option but the text; link, gif, poll and
+    long text with media; alt_text and spoiler without media.
+
     Args:
         media: Images and videos, in order: local files, or URLs starting with http:// or https://.
-        text: What to say. Needed without media.
+        text: What to say. Needed without media or a GIF.
         text_file: Read the text from this file instead (on the command line, - reads standard input).
         alt_text: Text describing a media item for screen readers; repeat for each item, in order.
         topic: One topic tag: 1 to 50 characters, without . or &.
         link: A URL shown as a link card. Text posts only.
         who_can_reply: Who may reply: everyone (default), following (accounts you follow), followers, mentioned (accounts mentioned in the text) or author (only you).
+        quote: Quote a post: its id, or your own post's or reply's link or shortcode. In development mode only your own posts, the replies under them and Threads Testers' posts.
+        poll: Add a poll: 2 to 4 options split by |, each 1 to 25 characters, e.g. "Yes|No". Text posts only; it can't be closed.
+        ghost: Publish a ghost post: text only, archived after 24 h.
+        spoiler: Blur the media as a spoiler (on a carousel, every item).
+        long_text: Text up to 10,000 characters attached below the text, with styling. Text posts only.
+        long_text_file: Read the long text from this file instead (on the command line, - reads standard input).
+        long_text_link: A URL shown at the end of the long text. Not with link.
+        gif: Add a GIF by its GIPHY id. Text posts only.
+        reply_approval: Hold replies until you approve them.
+        countries: Show the post only in these countries: two-letter codes split by commas, e.g. DE,AT. Accounts Meta made eligible only.
+        raw: Send the text and long text as written: no spoilers, no styling, backslashes kept.
     """
     asset = assets.current()
-    done = publish(
+    ready = draft(
         media,
         text=text,
         text_file=text_file,
@@ -234,8 +267,23 @@ def create_post(
         topic=topic,
         link=link,
         who_can_reply=who_can_reply,
-        check=CHECK,
+        quote=quote,
+        poll=poll,
+        ghost=ghost,
+        spoiler=spoiler,
+        long_text=long_text,
+        long_text_file=long_text_file,
+        long_text_link=long_text_link,
+        gif=gif,
+        reply_approval=reply_approval,
+        countries=countries,
+        raw=raw,
     )
+    quoted = post_id(quote, ("threads", "replies")) if quote is not None else None
+    try:
+        done = publish(ready, check=CHECK, quote_post_id=quoted)
+    except (NotFound, Forbidden) as e:
+        raise (reach.beyond(e) if quoted else e) from e
     try:
         return to_post(graph.get(f"/{done.id}", fields=FIELDS), asset, WrittenPost)
     except SkitError:
@@ -374,6 +422,36 @@ def post_quota() -> Quotas:
         else None
     )
     return Quotas(**quotas, note=note, asset=ActingAsset.of(asset))
+
+
+@operation(platform=PLATFORM, noun="post", verb="insights", safety="read", scopes=th_insights.SCOPES)
+@insights.documented(th_insights.POST)
+def post_insights(post: str, *, metric: list[str] | None = None) -> Insights:
+    """A post's insights over its lifetime. Takes a reply's id too: Meta doesn't tell them apart.
+
+    replies counts every reply under a post, but only the direct ones under a reply. clicks is
+    {total, by_link: {url: n}}. A repost has no insights.
+
+    Args:
+        post: The post's id, its link, or the shortcode from its link.
+        metric: A metric to read instead of the default set; repeat for several. Sent as typed. Known: {metrics}.
+    """
+    return lifetime_insights(post_id(post), metric, "th post insights")
+
+
+def lifetime_insights(media: str, metric: list[str] | None, command: str) -> Insights:
+    """A post's or reply's lifetime insights."""
+    names = insights.choose(metric, th_insights.POST_DEFAULT, (), th_insights.POST)
+    with meta_insights.refusals(names, th_insights.POST, command):
+        data = graph.get(f"/{media}/insights", metric=",".join(names))
+    found = th_insights.read(data.get("data") or [])
+    missing = [name for name in names if name not in found]
+    return Insights(
+        asset=ActingAsset.of(assets.current()),
+        metrics={name: found[name] for name in names if name in found},
+        missing=missing or None,
+        note=th_insights.LEFT_OUT if missing else None,
+    )
 
 
 def _granted(asset: Asset, scope: str) -> bool:

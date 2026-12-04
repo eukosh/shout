@@ -12,14 +12,18 @@ import httpx
 from .fakes import (
     FB_COMMENT,
     FB_POST,
+    FB_STORY,
+    FB_VIDEO,
     IG_ID,
     PAGE_ID,
     TH_ID,
     FakeGraph,
     account_insight,
     fb_comment,
+    fb_insight,
     fb_post,
     fb_reel,
+    fb_story,
     graph_page,
     ig_comment,
     ig_media,
@@ -230,6 +234,34 @@ SAMPLES: dict[tuple[str, ...], Sample] = {
     ("fb_page_read", "get"): Sample(
         lambda graph: graph.on("GET", f"{GRAPH}/{PAGE_ID}", {"id": PAGE_ID, "name": "Language Ranch", "link": None})
     ),
+    ("fb_page_read", "insights"): Sample(
+        lambda graph: graph.on(
+            "GET",
+            f"{GRAPH}/{PAGE_ID}/insights",
+            {"data": [fb_insight("page_media_view", {"0": 9, "1": 1}, end_time="2026-12-02T08:00:00+0000")]},
+        ),
+        {"metric": ["page_media_view", "page_views_total"], "breakdown": ["is_from_ads"]},
+    ),
+    ("fb_page_read", "insights", "daily"): Sample(
+        lambda graph: graph.on(
+            "GET",
+            f"{GRAPH}/{PAGE_ID}/insights",
+            {"data": [fb_insight("page_follows", 42, end_time="2026-12-02T08:00:00+0000")]},
+        ),
+        {"metric": ["page_follows"], "daily": True, "since": "3d"},
+    ),
+    ("fb_post_read", "insights"): Sample(
+        lambda graph: graph.on(
+            "GET",
+            f"{GRAPH}/{FB_POST}",
+            {
+                "id": FB_POST,
+                "status_type": "added_photos",
+                "insights": {"data": [fb_insight("post_reactions_by_type_total", {"like": 3}, period="lifetime")]},
+            },
+        ),
+        {"post": FB_POST},
+    ),
     ("fb_post_read", "list"): Sample(
         lambda graph: (
             graph.on("GET", f"{GRAPH}/{PAGE_ID}/published_posts", graph_page([fb_post()], after="A")),
@@ -336,6 +368,44 @@ SAMPLES: dict[tuple[str, ...], Sample] = {
             graph.on("DELETE", f"{GRAPH}/{FB_POST}", {"success": True}),
         ),
         {"id": FB_POST, "confirm": FB_POST},
+    ),
+    ("fb_post_write", "create", "reel"): Sample(
+        lambda graph: (
+            graph.respond(
+                "POST",
+                f"{GRAPH}/{PAGE_ID}/video_reels",
+                httpx.Response(200, json={"video_id": FB_VIDEO}),
+                httpx.Response(200, json={"success": True}),
+            ),
+            graph.on("POST", f"rupload.facebook.com/video-upload/v26.0/{FB_VIDEO}", {"success": True}),
+            graph.respond(
+                "GET",
+                f"{GRAPH}/{FB_VIDEO}",
+                httpx.Response(200, json={"status": {"video_status": "ready"}}),
+                httpx.Response(200, json=fb_reel(FB_VIDEO)),
+            ),
+        ),
+        {"media": ["https://cdn.example/clip.mp4"], "reel": True, "title": "Day one", "ai_generated": True},
+    ),
+    ("fb_story_read", "list"): Sample(
+        lambda graph: graph.on("GET", f"{GRAPH}/{PAGE_ID}/stories", graph_page([fb_story()], after="A")),
+        {"limit": 1},
+    ),
+    ("fb_story_write", "create"): Sample(
+        lambda graph: (
+            graph.on("POST", f"{GRAPH}/{PAGE_ID}/photos", {"id": "501"}),
+            graph.on("POST", f"{GRAPH}/{PAGE_ID}/photo_stories", {"success": True, "post_id": FB_STORY}),
+            graph.on("GET", f"{GRAPH}/{PAGE_ID}/stories", graph_page([])),
+        ),
+        {"media": "https://cdn.example/photo.jpg"},
+    ),
+    ("fb_delete", "story"): Sample(
+        lambda graph: (
+            graph.on("GET", f"{GRAPH}/{PAGE_ID}/stories", graph_page([fb_story()])),
+            graph.on("GET", f"{GRAPH}/{FB_VIDEO}", fb_reel(FB_VIDEO)),
+            graph.on("DELETE", f"{GRAPH}/{FB_VIDEO}", {"success": True}),
+        ),
+        {"id": FB_STORY, "confirm": FB_STORY},
     ),
     ("ig_post_write", "create"): Sample(
         lambda graph: _published(graph, ig_media(POST, caption="Ranch day")),
@@ -558,6 +628,32 @@ SAMPLES: dict[tuple[str, ...], Sample] = {
     ("threads_post_read", "get"): Sample(
         lambda graph: graph.on("GET", f"{THREADS}/{TH_POST}", th_post(TH_POST, media_type="CAROUSEL_ALBUM")),
         {"post": TH_POST},
+    ),
+    ("threads_profile_read", "insights"): Sample(
+        lambda graph: graph.on(
+            "GET",
+            f"{THREADS}/{TH_ID}/threads_insights",
+            {
+                "data": [
+                    fb_insight("views", 4, end_time="2026-12-01T08:00:00+0000"),
+                    {"name": "likes", "period": "day", "total_value": {"value": 2}},
+                    {"name": "clicks", "period": "day", "link_total_values": [{"value": 1, "link_url": "https://x"}]},
+                ]
+            },
+        ),
+        {"daily": True},
+    ),
+    ("threads_post_read", "insights"): Sample(
+        lambda graph: graph.on(
+            "GET", f"{THREADS}/{TH_POST}/insights", {"data": [fb_insight("likes", 3, period="lifetime")]}
+        ),
+        {"post": TH_POST},
+    ),
+    ("threads_reply_read", "insights"): Sample(
+        lambda graph: graph.on(
+            "GET", f"{THREADS}/{TH_REPLY}/insights", {"data": [fb_insight("views", 5, period="lifetime")]}
+        ),
+        {"reply": TH_REPLY, "metric": ["views"]},
     ),
     ("threads_post_read", "quota"): Sample(
         lambda graph: graph.on(

@@ -211,6 +211,12 @@ def media_insight(media_id: str, name: str, value: int) -> dict:
     }
 
 
+def fb_insight(name: str, value, *, period: str = "day", end_time: str | None = None) -> dict:
+    """One insights entry with a `values` list, as Facebook (and Threads for lifetime and daily metrics) gives it."""
+    point = {"value": value} if end_time is None else {"value": value, "end_time": end_time}
+    return {"name": name, "period": period, "values": [point], "title": name.title(), "id": f"x/insights/{name}"}
+
+
 def ig_comment(comment_id: str = "17950000000000001", **overrides) -> dict:
     """One Instagram comment as Graph returns it, on the default post."""
     return {
@@ -251,6 +257,23 @@ def fb_reel(video_id: str = "300000000000001", created: str = "2026-11-29T10:00:
         "permalink_url": f"/reel/{video_id}/",
         "picture": "https://scontent.example/reel.jpg",
         "length": 12.5,
+        **overrides,
+    }
+
+
+FB_VIDEO = "300000000000009"
+FB_STORY = f"{PAGE_ID}_700000000000001"
+
+
+def fb_story(post_id: str = FB_STORY, media_id: str = FB_VIDEO, media_type: str = "video", **overrides) -> dict:
+    """One Page story as the stories edge returns it."""
+    return {
+        "post_id": post_id,
+        "status": "PUBLISHED",
+        "creation_time": "1796000000",
+        "media_type": media_type,
+        "media_id": media_id,
+        "url": f"https://www.facebook.com/stories/{PAGE_ID}/{post_id}/",
         **overrides,
     }
 

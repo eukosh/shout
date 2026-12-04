@@ -6,6 +6,7 @@ from ...core.errors import InvalidRequest
 from ...core.insights import Insights, Point, unix
 from ...core.models import ActingAsset
 from ...core.operation import operation
+from ...meta import insights as meta_insights
 from .. import PLATFORM, graph
 from .. import insights as ig_insights
 from ..discovery import discover
@@ -72,7 +73,7 @@ def profile_insights(
         metrics, used, notes, dropped = _daily(asset.id, names, start, end)
     else:
         data = _read(asset.id, names, start, end, "total_value", breakdowns)
-        metrics, used = ig_insights.totals(data.get("data") or [], breakdowns), ig_insights.bounds(data)
+        metrics, used = ig_insights.totals(data.get("data") or [], breakdowns), meta_insights.bounds(data)
         notes, dropped = [], []
     missing = [name for name in names if name not in metrics and name not in dropped]
     if missing:
@@ -100,9 +101,9 @@ def _daily(
     spans: list[Bounds] = []
     for first, last in insights.windows(start, end, ig_insights.RANGE_CAP) if in_series else ():
         data = _read(asset_id, in_series, first, last, "time_series", ())
-        for name, points in ig_insights.series(data.get("data") or []).items():
+        for name, points in meta_insights.series(data.get("data") or []).items():
             parts.setdefault(name, []).append(points)
-        spans.append(ig_insights.bounds(data))
+        spans.append(meta_insights.bounds(data))
     used: Bounds = (spans[0][0], spans[-1][1]) if spans else (None, None)
     metrics: dict = {name: insights.stitch(found) for name, found in parts.items()}
     if not as_totals:
@@ -119,7 +120,7 @@ def _daily(
         return metrics, used, [note], as_totals
     metrics.update(ig_insights.totals(data.get("data") or [], ()))
     if not in_series:
-        used = ig_insights.bounds(data)
+        used = meta_insights.bounds(data)
     return metrics, used, [f"Meta has no daily series of {', '.join(as_totals)}; they are totals over the range."], []
 
 

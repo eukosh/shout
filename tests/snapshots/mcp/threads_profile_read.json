@@ -6,7 +6,7 @@
     "read_only_hint": true,
     "title": null
   },
-  "description": "method get: A Threads profile: name, bio, picture and whether it is verified.\n\nYours, or with a user another account's, with its follower, like, quote, reply, repost and view counts\n(discovery: public profiles with 100 or more followers, 1,000 lookups a day; until the app passes\nApp Review, only @threads, @meta, @instagram and @facebook).\n\nmethod follow: Threads' page for following an account: its address, opened in the browser when run at a terminal.\nYou click Follow there: the API has no follow call and skit follows no one.",
+  "description": "method get: A Threads profile: name, bio, picture and whether it is verified.\n\nYours, or with a user another account's, with its follower, like, quote, reply, repost and view counts\n(discovery: public profiles with 100 or more followers, 1,000 lookups a day; until the app passes\nApp Review, only @threads, @meta, @instagram and @facebook).\n\nmethod follow: Threads' page for following an account: its address, opened in the browser when run at a terminal.\nYou click Follow there: the API has no follow call and skit follows no one.\n\nmethod insights: Your account's insights, totalled over the last 30 days unless since and until say otherwise.\n\nviews (profile views) comes daily and is summed; followers_count is the latest count; clicks is\n{total, by_link: {url: n}}. With daily, only views is a daily series; the rest stay totals.",
   "input_schema": {
     "additionalProperties": false,
     "properties": {
@@ -20,14 +20,42 @@
           }
         ],
         "default": null,
-        "description": "Which of your Threads accounts to act as: id, @username or exact name. Omit for the default. Applies to: get, follow."
+        "description": "Which of your Threads accounts to act as: id, @username or exact name. Omit for the default. Applies to: get, follow, insights."
+      },
+      "daily": {
+        "anyOf": [
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "One value per day instead of totals, for the metrics Meta has a daily series of. Default: false. Applies to: insights."
       },
       "method": {
         "enum": [
           "get",
-          "follow"
+          "follow",
+          "insights"
         ],
         "type": "string"
+      },
+      "metric": {
+        "anyOf": [
+          {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "A metric to read instead of the default set; repeat for several. Sent as typed. Known: views, likes, replies, reposts, quotes, clicks, followers_count. Applies to: insights."
       },
       "no_browser": {
         "anyOf": [
@@ -40,6 +68,30 @@
         ],
         "default": null,
         "description": "Only give the page's address, even at a terminal. Default: false. Applies to: follow."
+      },
+      "since": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Start of the range: ISO date or datetime (naive is local time), or a span back like 12h, 3d, 2w. Default: 30d. Applies to: insights."
+      },
+      "until": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "End of the range, in the same forms as since. Default: now. Applies to: insights."
       },
       "user": {
         "anyOf": [
@@ -185,6 +237,111 @@
               "opened",
               "note",
               "asset"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "method",
+          "result"
+        ],
+        "type": "object"
+      },
+      {
+        "properties": {
+          "method": {
+            "const": "insights"
+          },
+          "result": {
+            "properties": {
+              "asset": {
+                "description": "The asset that acted.",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "username": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id"
+                ],
+                "type": "object"
+              },
+              "metrics": {
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "items": {
+                        "properties": {
+                          "end_time": {
+                            "description": "End of the day this value covers.",
+                            "format": "date-time",
+                            "type": "string"
+                          },
+                          "value": {
+                            "anyOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "additionalProperties": true,
+                                "type": "object"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "end_time",
+                          "value"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    {
+                      "additionalProperties": true,
+                      "type": "object"
+                    }
+                  ]
+                },
+                "description": "Meta's metric names as keys. A number; with breakdowns {total, by_<breakdown>: {value: n}}; with daily a list of {end_time, value}.",
+                "type": "object"
+              },
+              "missing": {
+                "description": "Metrics asked for that Meta left out of its answer.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "note": {
+                "type": "string"
+              },
+              "since": {
+                "description": "Start of the range Meta used. Absent for lifetime metrics.",
+                "format": "date-time",
+                "type": "string"
+              },
+              "until": {
+                "description": "End of the range Meta used. Absent for lifetime metrics.",
+                "format": "date-time",
+                "type": "string"
+              }
+            },
+            "required": [
+              "asset",
+              "metrics"
             ],
             "type": "object"
           }
