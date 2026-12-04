@@ -288,9 +288,8 @@ def test_an_ambiguous_platform_variable_is_named_in_the_error(capsys, config_dir
 
 def test_an_error_with_a_broken_character_still_prints_the_envelope(config_dir, fake_graph, monkeypatch):
     write_login(config_dir)
-    host, _, path = PROFILE_URL.partition("/")
     broken = rb'{"error": {"message": "Cut \ud83d", "code": 100}}'
-    fake_graph.responses[("GET", host, f"/{path}")] = httpx.Response(400, content=broken)
+    fake_graph.respond("GET", PROFILE_URL, httpx.Response(400, content=broken))
     stderr = io.TextIOWrapper(io.BytesIO(), encoding="cp1252")
     monkeypatch.setattr(sys, "stderr", stderr)
 
