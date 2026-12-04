@@ -104,6 +104,20 @@ class WrittenComment(Comment, Written):
     """The comment as it stands after the write."""
 
 
+class MentionedPost(Post):
+    """Another account's post whose caption mentions you, with its comments."""
+
+    comments: list[Comment] = Field(default_factory=list, description="As Meta returns them with the post.")
+
+
+class Like(Written):
+    """A post you liked or unliked."""
+
+    post_id: str
+    liked: bool = Field(description="True after a like, false after an unlike.")
+    asset: ActingAsset
+
+
 class Deleted(BaseModel):
     """A post, story or comment deleted, as it stood just before."""
 
@@ -143,6 +157,14 @@ class CollabInvite(BaseModel):
     media_owner_username: str | None = None
     caption: str | None = None
     media_url: str | None = Field(None, description="Meta leaves it out for some videos.")
+    asset: ActingAsset
+
+
+class CollabAnswer(Written):
+    """An invite you accepted or declined."""
+
+    media_id: str = Field(description="The post the invite was for.")
+    accepted: bool = Field(description="True when you accepted, false when you declined.")
     asset: ActingAsset
 
 

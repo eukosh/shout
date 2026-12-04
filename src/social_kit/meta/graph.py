@@ -62,8 +62,8 @@ class Graph:
         """A write sending `files` as multipart bytes, each (filename, content, content type)."""
         return self._call("POST", path, data, files=files, timeout=CREATE_TIMEOUT)
 
-    def delete(self, path: str) -> dict:
-        return self._call("DELETE", path, {})
+    def delete(self, path: str, **params: Any) -> dict:
+        return self._call("DELETE", path, params)
 
     def _call(
         self,
