@@ -53,6 +53,9 @@ jobs:
         run: test "${TAG#v}" = "$(uv version --short)"
         env:
           TAG: ${{ steps.tag.outputs.tag }}
+      # Every operation passed the live suite on this exact source tree, or is waived with a reason.
+      - name: Check the live acceptance
+        run: uv run --locked python -m tests.live.acceptance
       # Offline: every Graph request goes to FakeGraph.
       - run: uv run --locked pytest
       - run: uv build

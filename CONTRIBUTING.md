@@ -85,6 +85,41 @@ publishes.
 If publishing fails, rerun the failed jobs, or run the Release workflow by hand with the
 release's tag.
 
+### The live suite and the release gate
+
+The Release workflow fails unless `.github/live-acceptance.json` shows every operation
+passed live on the exact source tree being released (a hash of `src/social_kit`), or
+waived with a reason. Check it locally with `uv run python -m tests.live.acceptance`.
+
+`tests/live/` calls Meta for real, as your own test assets, and writes that file. It
+never runs in CI. Name a test asset per platform; a platform left out is not run:
+
+```sh
+export SKIT_LIVE_IG=@your_test_ig SKIT_LIVE_FB="Your Test Page" SKIT_LIVE_TH=@your_test_threads
+SKIT_LIVE=1 uv run pytest tests/live -rs                       # reads only
+SKIT_LIVE=1 SKIT_LIVE_WRITES=1 uv run pytest tests/live -rs    # reads, then paced writes
+```
+
+- Reads run every read operation once per platform, plus variants (paging, business
+  discovery, insights in listings, breakdowns) that reach the Meta shapes earlier work
+  had to guess.
+- Writes post about 3 times per platform, spaced like the skill says (publishes about 15
+  minutes apart per account, everything else about 30 s), and delete everything they
+  made. Before the first write the suite states the count and spacing and asks; it needs
+  a terminal and a yes. A full run takes about 45 minutes.
+- Media writes need `SKIT_LIVE_IMAGE` (a JPEG path or https URL; Instagram post and story,
+  Facebook story) and `SKIT_LIVE_VIDEO` (an MP4 for the Instagram reel).
+- Optional: `SKIT_LIVE_IG_OTHER` and `SKIT_LIVE_TH_OTHER` (another account to read,
+  default `instagram` and `threads`), `SKIT_LIVE_IG_HASHTAG` (default `coffee`),
+  `SKIT_LIVE_IG_AUDIO` (default `piano`), `SKIT_LIVE_IG_MENTION` (`LINK @author` of a post
+  that mentions your test account).
+
+An operation the run can't cover (no story up, no lead form) is written under `waived`
+with the reason; so are the fixed waivers in `tests/live/plan.py` (DMs to real people,
+Page settings). To waive an operation that fails for a reason of your own, add it to
+`waived` by hand with the reason; a later pass removes the waiver. Commit the file with
+the release.
+
 ### Repository settings
 
 - Settings → General → Pull Requests: allow only squash merging, with "Pull request title"
