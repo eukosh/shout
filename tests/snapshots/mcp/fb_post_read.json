@@ -6,7 +6,7 @@
     "read_only_hint": true,
     "title": null
   },
-  "description": "method list: Your Page's posts and reels, newest first.\n\nmethod get: One of your Page's posts or reels, with its reaction counts by type.\n\nmethod insights: A post's or reel's insights over its lifetime.\n\nBy default posts get post_media_view, post_total_media_view_unique, post_clicks and\npost_reactions_by_type_total; a video post adds total_video_views, total_video_avg_time_watched and\ntotal_video_view_total_time. A reel or video given by its video id gets its video insights:\nblue_reels_play_count and post_video_avg_time_watched for a reel, the video set for a video. There,\nmetric names go to Meta's video insights.",
+  "description": "method list: Your Page's posts and reels, newest first.\n\nWith insights, each post carries post_media_view, post_total_media_view_unique, post_clicks and\npost_reactions_by_type_total, and each reel blue_reels_play_count and post_video_avg_time_watched, read in\nthe same requests as the page. Metrics named with metric go to posts only; reels then carry none, and one\nMeta doesn't know fails the whole list.\n\nmethod get: One of your Page's posts or reels, with its reaction counts by type.\n\nmethod insights: A post's or reel's insights over its lifetime.\n\nBy default posts get post_media_view, post_total_media_view_unique, post_clicks and\npost_reactions_by_type_total; a video post adds total_video_views, total_video_avg_time_watched and\ntotal_video_view_total_time. A reel or video given by its video id gets its video insights:\nblue_reels_play_count and post_video_avg_time_watched for a reel, the video set for a video. There,\nmetric names go to Meta's video insights.",
   "input_schema": {
     "additionalProperties": false,
     "properties": {
@@ -49,6 +49,18 @@
         "default": null,
         "description": "The next_cursor of the previous page, to read on. Applies to: list."
       },
+      "insights": {
+        "anyOf": [
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Add each post's and reel's default lifetime insights. Default: false. Applies to: list."
+      },
       "limit": {
         "anyOf": [
           {
@@ -82,7 +94,7 @@
           }
         ],
         "default": null,
-        "description": "A metric to read instead of the default set; repeat for several. Sent as typed. Known: post_media_view, post_total_media_view_unique, post_clicks, post_reactions_by_type_total, post_clicks_by_type, post_activity_by_action_type, post_video_views, total_video_views, total_video_avg_time_watched, total_video_view_total_time, total_video_complete_views, total_video_10s_views, total_video_reactions_by_type_total, blue_reels_play_count, post_video_avg_time_watched, fb_reels_total_plays, fb_reels_replay_count, post_video_view_time, post_video_followers, post_video_social_actions. Applies to: insights."
+        "description": "A metric to read instead of the default set; repeat for several. Sent as typed. Known: post_media_view, post_total_media_view_unique, post_clicks, post_reactions_by_type_total, post_clicks_by_type, post_activity_by_action_type, post_video_views, total_video_views, total_video_avg_time_watched, total_video_view_total_time, total_video_complete_views, total_video_10s_views, total_video_reactions_by_type_total, blue_reels_play_count, post_video_avg_time_watched, fb_reels_total_plays, fb_reels_replay_count, post_video_view_time, post_video_followers, post_video_social_actions. Applies to: list, insights."
       },
       "post": {
         "anyOf": [
@@ -177,6 +189,24 @@
                       "description": "PAGEID_POSTID for posts; the video id for reels and videos read by video id.",
                       "type": "string"
                     },
+                    "insights": {
+                      "additionalProperties": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "additionalProperties": true,
+                            "type": "object"
+                          }
+                        ]
+                      },
+                      "description": "`post list` with insights or metric: lifetime values by Meta's metric names. Metrics that don't apply to the post, or that Meta has no value for, are left out.",
+                      "type": "object"
+                    },
                     "is_published": {
                       "type": "boolean"
                     },
@@ -254,6 +284,10 @@
               },
               "next_cursor": {
                 "description": "Pass as `cursor` to read on. Absent when nothing is left.",
+                "type": "string"
+              },
+              "note": {
+                "description": "Set when reels carry no insights: metric names go to posts only.",
                 "type": "string"
               }
             },

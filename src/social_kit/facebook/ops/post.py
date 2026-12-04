@@ -1,3 +1,4 @@
+import contextlib
 import json
 import re
 from datetime import UTC, datetime, timedelta
@@ -16,7 +17,7 @@ from ...meta import insights as meta_insights
 from ...meta.pages import edge
 from .. import PLATFORM, deletes, graph, videos
 from .. import insights as fb_insights
-from ..models import Deleted, Post, Reactions, WrittenPost
+from ..models import Deleted, ListedPost, Post, PostListing, Reactions, WrittenPost
 
 POST_FIELDS = "id,message,created_time,permalink_url,status_type,full_picture,is_published,scheduled_publish_time"
 VIDEO_FIELDS = "id,description,title,created_time,permalink_url,picture,length"
@@ -49,6 +50,7 @@ NO_ID = (
 
 
 @operation(platform=PLATFORM, noun="post", verb="list", safety="read", scopes=SCOPES, paginated=True)
+@insights.documented(fb_insights.POST)
 def list_posts(
     *,
     scheduled: bool = False,
@@ -56,8 +58,15 @@ def list_posts(
     cursor: str | None = None,
     since: str | None = None,
     until: str | None = None,
-) -> pages.Listing[Post]:
+    insights: bool = False,
+    metric: list[str] | None = None,
+) -> PostListing:
     """Your Page's posts and reels, newest first.
+
+    With insights, each post carries post_media_view, post_total_media_view_unique, post_clicks and
+    post_reactions_by_type_total, and each reel blue_reels_play_count and post_video_avg_time_watched, read in
+    the same requests as the page. Metrics named with metric go to posts only; reels then carry none, and one
+    Meta doesn't know fails the whole list.
 
     Args:
         scheduled: Your scheduled posts instead, which are not out yet.
@@ -65,33 +74,67 @@ def list_posts(
         cursor: The next_cursor of the previous page, to read on.
         since: Only posts published from then: ISO date or datetime (naive is local time), or a span back like 12h, 3d, 2w.
         until: Only posts published before then, in the same forms as since.
+        insights: Add each post's and reel's default lifetime insights.
+        metric: A metric to read instead of the default set; repeat for several. Sent as typed. Known: {metrics}.
     """
     asset = assets.current()
+    expansions = _expansions(insights, metric)
     if scheduled:
         if since or until:
             raise InvalidRequest("since and until apply to published posts only. Leave them out with scheduled.")
+        if expansions:
+            raise InvalidRequest("Scheduled posts have no insights yet. Leave out insights and metric.")
         fetch = edge(graph, f"/{asset.id}/scheduled_posts", fields=POST_FIELDS)
         listing = "facebook post list --scheduled"
     else:
         start, end = (None if value is None else times.parse(value) for value in (since, until))
         if start and end and start >= end:
             raise InvalidRequest("since must be before until.")
-        fetch = _published(asset.id, start, end)
+        fetch = pages.back_to(_published(asset.id, start, end, expansions), start, _created)
         listing = "facebook post list"
-    read = pages.read(fetch, listing=listing, limit=limit, cursor=cursor, cap=PAGE_CAP)
-    return pages.Listing(items=[to_post(item, asset) for item in read.items], next_cursor=read.next_cursor)
+    names = [name for _, group in expansions.values() for name in group]
+    with meta_insights.refusals(names, fb_insights.POST, "fb post list") if names else contextlib.nullcontext():
+        read = pages.read(fetch, listing=listing, limit=limit, cursor=cursor, cap=PAGE_CAP)
+    items = [to_post({**item, "insights": _item_insights(item, expansions)}, asset, ListedPost) for item in read.items]
+    bare = metric and any(item.kind in ("reel", "video") for item in items)
+    note = "Metrics named with metric are read on posts only. For a reel's, run `fb post insights REEL_ID`."
+    return PostListing(items=items, next_cursor=read.next_cursor, note=note if bare else None)
 
 
 SOURCES = {"posts": ("published_posts", POST_FIELDS), "reels": ("video_reels", VIDEO_FIELDS)}
+REEL_EDGE = "video_insights"
+"""Where a video node keeps its insights. Unverified live as a field expansion on `video_reels`."""
+Expansions = dict[str, tuple[str, list[str]]]
+"""Per source: the insights edge each item is expanded with, and the metrics read on it."""
 
 
-def _published(page_id: str, since: datetime | None, until: datetime | None) -> pages.Fetch:
+def _expansions(wanted: bool, metric: list[str] | None) -> Expansions:
+    if metric and (names := insights.choose(metric, (), (), {})):
+        return {"posts": ("insights", names)}
+    if not wanted:
+        return {}
+    return {"posts": ("insights", list(fb_insights.POST_DEFAULT)), "reels": (REEL_EDGE, list(fb_insights.REEL_DEFAULT))}
+
+
+def _item_insights(item: dict, expansions: Expansions) -> dict | None:
+    source = "posts" if "_" in item["id"] else "reels"
+    if source not in expansions:
+        return None
+    key, names = expansions[source]
+    found = fb_insights.read((item.get(key) or {}).get("data") or [])
+    return {name: found[name] for name in names if name in found}
+
+
+def _published(page_id: str, since: datetime | None, until: datetime | None, expansions: Expansions) -> pages.Fetch:
     """Posts and reels merged newest first.
 
     Meta pages each edge on its own, so the merge pages by time instead: a page resumes `until` the time of
     the oldest item it returned, skipping the ids already returned at that time. An edge is done once it has
     nothing further and every item it gave was returned.
     """
+    fields_of = {source: fields for source, (_, fields) in SOURCES.items()}
+    for source, (key, names) in expansions.items():
+        fields_of[source] += f",{meta_insights.expanded(names, key)}"
 
     def fetch(resume: pages.Resume | None, count: int) -> pages.Page[dict]:
         resume = resume or {}
@@ -99,12 +142,12 @@ def _published(page_id: str, since: datetime | None, until: datetime | None) -> 
         skip, done = set(resume.get("skip", [])), set(resume.get("done", []))
         found: list[tuple[str, dict]] = []
         more: dict[str, bool] = {}
-        for source, (path, fields) in SOURCES.items():
+        for source, (path, _) in SOURCES.items():
             if source in done:
                 continue
             data = graph.get(
                 f"/{page_id}/{path}",
-                fields=fields,
+                fields=fields_of[source],
                 limit=min(count + len(skip), PAGE_CAP),
                 **({"since": int(since.timestamp())} if since else {}),
                 **({"until": before} if before is not None else {}),

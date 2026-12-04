@@ -42,6 +42,14 @@ class Point(BaseModel):
 
 
 Value = int | float | list[Point] | dict[str, Any]
+Lifetime = int | float | dict[str, Any]
+"""A post's value over its lifetime: no daily series."""
+
+
+LISTED_INSIGHTS = (
+    "`post list` with insights or metric: lifetime values by Meta's metric names. Metrics that don't apply to"
+    " the post, or that Meta has no value for, are left out."
+)
 
 
 class Insights(BaseModel):

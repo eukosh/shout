@@ -4,6 +4,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from ..core.insights import LISTED_INSIGHTS, Lifetime
 from ..core.models import ActingAsset, Time, Written
 
 
@@ -38,6 +39,12 @@ class Post(BaseModel):
     is_comment_enabled: bool | None = None
     url: str
     asset: ActingAsset
+
+
+class ListedPost(Post):
+    """A photo, reel or carousel."""
+
+    insights: dict[str, Lifetime] | None = Field(None, description=LISTED_INSIGHTS)
 
 
 class WrittenPost(Post, Written):

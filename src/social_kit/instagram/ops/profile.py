@@ -1,7 +1,9 @@
 from collections.abc import Sequence
 from datetime import datetime
+from typing import Literal
 
-from ...core import assets, insights, links
+from ...core import assets, audience, insights, links
+from ...core.audience import Audience, By
 from ...core.errors import InvalidRequest
 from ...core.insights import Insights, Point, unix
 from ...core.models import ActingAsset
@@ -86,6 +88,45 @@ def profile_insights(
         missing=missing or None,
         note=" ".join(notes) or None,
     )
+
+
+@operation(platform=PLATFORM, noun="profile", verb="audience", safety="read", scopes=ig_insights.SCOPES)
+def profile_audience(
+    *, by: list[By] | None = None, engaged: bool = False, timeframe: Literal["this_week", "this_month"] | None = None
+) -> Audience:
+    """Who follows your account, or with engaged who engaged with it, by age, gender, country and city.
+
+    One request per breakdown. Meta gives only the top 45 values of each, and nothing below 100 followers
+    (or 100 engaged accounts in the timeframe).
+
+    Args:
+        by: A breakdown to read: age, gender, country or city; repeat for several. Default: all four.
+        engaged: The accounts that engaged with your posts in the timeframe, instead of your followers.
+        timeframe: With engaged: this_week or this_month (default). Meta refuses the others since v20.
+    """
+    asset = assets.current()
+    if timeframe and not engaged:
+        raise InvalidRequest("timeframe applies to the engaged audience only. Add engaged or leave timeframe out.")
+    metric = "engaged_audience_demographics" if engaged else "follower_demographics"
+    extra = {"timeframe": timeframe or "this_month"} if engaged else {}
+    found = {}
+    for key in audience.chosen(by):
+        with ig_insights.refusals([metric], ig_insights.PROFILE, "ig profile audience"):
+            data = graph.get(
+                f"/{asset.id}/insights",
+                metric=metric,
+                period="lifetime",
+                metric_type="total_value",
+                breakdown=key,
+                **extra,
+            )
+        found[key] = meta_insights.demographics(data.get("data") or [])
+    threshold = (
+        "Meta shows the engaged audience once at least 100 accounts engaged in the timeframe."
+        if engaged
+        else "Meta shows the audience of accounts with at least 100 followers."
+    )
+    return audience.audience(ActingAsset.of(asset), found, "engaged" if engaged else "followers", threshold)
 
 
 Bounds = tuple[datetime | None, datetime | None]

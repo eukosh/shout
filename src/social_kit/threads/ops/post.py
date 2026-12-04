@@ -1,3 +1,4 @@
+import contextlib
 import re
 from collections.abc import Sequence
 from typing import Literal
@@ -10,10 +11,10 @@ from ...core.insights import Insights
 from ...core.models import ActingAsset
 from ...core.operation import operation
 from ...meta import insights as meta_insights
-from ...meta.pages import edge
+from ...meta.pages import edge, stamped
 from .. import PLATFORM, deletes, graph, reach
 from .. import insights as th_insights
-from ..models import Deleted, Post, Quota, Quotas, WrittenPost
+from ..models import Deleted, ListedPost, Post, Quota, Quotas, WrittenPost
 from ..publish import WhoCanReply, draft, publish
 
 FIELDS = (
@@ -47,30 +48,57 @@ MINE: dict[Mine, str] = {"threads": "posts", "replies": "replies"}
 
 
 @operation(platform=PLATFORM, noun="post", verb="list", safety="read", scopes=SCOPES, paginated=True)
+@insights.documented(th_insights.POST)
 def list_posts(
-    *, limit: int = 25, cursor: str | None = None, since: str | None = None, until: str | None = None
-) -> pages.Listing[Post]:
+    *,
+    limit: int = 25,
+    cursor: str | None = None,
+    since: str | None = None,
+    until: str | None = None,
+    insights: bool = False,
+    metric: list[str] | None = None,
+) -> pages.Listing[ListedPost]:
     """Your posts and reposts, newest first. Replies are not posts: see `reply list`.
+
+    With insights or metric, each post carries its lifetime insights, read in the same request as the
+    page. A repost has none.
 
     Args:
         limit: How many posts, 1 to 500.
         cursor: The next_cursor of the previous page, to read on.
         since: Only posts published from then: ISO date or datetime (naive is local time), or a span back like 12h, 3d, 2w.
         until: Only posts published before then, in the same forms as since.
+        insights: Add each post's default insights: what `post insights` reads.
+        metric: A metric to read instead of the default set; repeat for several. Sent as typed. Known: {metrics}.
     """
     asset = assets.current()
     start, end = (None if value is None else times.parse(value) for value in (since, until))
     if start and end and start >= end:
         raise InvalidRequest("since must be before until.")
+    names = _listed(insights, metric)
     fetch = edge(
         graph,
         f"/{asset.id}/threads",
-        fields=FIELDS,
+        fields=f"{FIELDS},{meta_insights.expanded(names)}" if names else FIELDS,
         since=start and int(start.timestamp()),
         until=end and int(end.timestamp()),
     )
-    read = pages.read(fetch, listing="threads post list", limit=limit, cursor=cursor, cap=PAGE_CAP)
-    return pages.Listing(items=[to_post(item, asset) for item in read.items], next_cursor=read.next_cursor)
+    fetch = pages.back_to(fetch, start, stamped("timestamp"))
+    with meta_insights.refusals(names, th_insights.POST, "th post list") if names else contextlib.nullcontext():
+        read = pages.read(fetch, listing="threads post list", limit=limit, cursor=cursor, cap=PAGE_CAP)
+    items = [{**item, "insights": _item_insights(item, names)} for item in read.items]
+    return pages.Listing(items=[to_post(item, asset, ListedPost) for item in items], next_cursor=read.next_cursor)
+
+
+def _listed(wanted: bool, metric: list[str] | None) -> list[str]:
+    return insights.choose(metric, th_insights.POST_DEFAULT, (), {}) if wanted or metric else []
+
+
+def _item_insights(item: dict, names: list[str]) -> dict | None:
+    if not names:
+        return None
+    found = th_insights.read((item.get("insights") or {}).get("data") or [])
+    return {name: found[name] for name in names if name in found}
 
 
 @operation(platform=PLATFORM, noun="post", verb="get", safety="read", scopes=SCOPES)

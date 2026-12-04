@@ -10,6 +10,7 @@ import binascii
 import json
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 
 from pydantic import BaseModel, Field
@@ -65,6 +66,25 @@ def every(fetch: Fetch, *, cap: int) -> Iterator:
         if _ended(page, resume):
             return
         resume = page.resume
+
+
+def back_to(fetch: Fetch, since: datetime | None, when: Callable[[Any], datetime | None]) -> Fetch:
+    """`fetch` of a newest-first listing, ending at the first item `when` puts before `since`.
+
+    For edges that may not honour `since` themselves; on one that does, nothing changes.
+    """
+    if since is None:
+        return fetch
+
+    def bounded(resume: Resume | None, count: int) -> Page:
+        page = fetch(resume, count)
+        for index, item in enumerate(page.items):
+            moment = when(item)
+            if moment is not None and moment < since:
+                return Page(page.items[:index], None)
+        return page
+
+    return bounded
 
 
 def _ended(page: Page, resume: Resume | None) -> bool:

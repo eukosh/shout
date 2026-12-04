@@ -1,6 +1,7 @@
 from datetime import datetime
 
-from ...core import assets, insights
+from ...core import assets, audience, insights
+from ...core.audience import Audience, By
 from ...core.errors import InvalidRequest
 from ...core.insights import Insights, Point, unix
 from ...core.models import ActingAsset
@@ -80,6 +81,33 @@ def page_insights(
         missing=missing or None,
         note="Meta left out metrics it has no value for." if missing else None,
     )
+
+
+@operation(platform=PLATFORM, noun="page", verb="audience", safety="read", scopes=fb_insights.SCOPES)
+def page_audience(*, by: list[By] | None = None) -> Audience:
+    """Who follows your Page, by country and city, as of the latest day Meta has.
+
+    One request per breakdown. Meta gives only the top 45 values of each, nothing below 100 followers,
+    and no age or gender for Pages since 2024.
+
+    Args:
+        by: A breakdown to read: country or city; repeat for both. Default: both.
+    """
+    asset = assets.current()
+    keys = audience.chosen(by, ("country", "city"))
+    if gone := [key for key in keys if key in ("age", "gender")]:
+        raise InvalidRequest(
+            f"Meta removed Page age and gender data in 2024. Leave out {' and '.join(gone)}; country and city remain."
+        )
+    found = {}
+    for key in keys:
+        metric = f"page_follows_{key}"
+        with meta_insights.refusals([metric], fb_insights.PAGE, "fb page audience"):
+            data = graph.get(f"/{asset.id}/insights", metric=metric, period="day")
+        value = fb_insights.read(data.get("data") or []).get(metric)
+        found[key] = value if isinstance(value, dict) else {}
+    threshold = "Meta shows a Page's audience from 100 followers."
+    return audience.audience(ActingAsset.of(asset), found, "followers", threshold)
 
 
 def _read(page: str, names: list[str], first: datetime, last: datetime, period: str, breakdowns: list) -> dict:

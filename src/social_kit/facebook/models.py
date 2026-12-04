@@ -4,7 +4,9 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from ..core.insights import LISTED_INSIGHTS, Lifetime
 from ..core.models import ActingAsset, Time, Written
+from ..core.pages import Listing
 
 
 class Page(BaseModel):
@@ -46,6 +48,16 @@ class Post(BaseModel):
     reactions: Reactions | None = Field(None, description="`post get` only.")
     url: str
     asset: ActingAsset
+
+
+class ListedPost(Post):
+    """A text, link, photo, video or reel post."""
+
+    insights: dict[str, Lifetime] | None = Field(None, description=LISTED_INSIGHTS)
+
+
+class PostListing(Listing[ListedPost]):
+    note: str | None = Field(None, description="Set when reels carry no insights: metric names go to posts only.")
 
 
 class WrittenPost(Post, Written):
