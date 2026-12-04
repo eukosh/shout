@@ -24,6 +24,7 @@ from social_kit import surface
 from social_kit.cli import app
 from social_kit.core.models import Written
 from social_kit.core.operation import info
+from social_kit.core.platforms import PLATFORMS
 from social_kit.mcp_server import LocalTool, build_server
 
 from .fakes import write_login, write_threads_login
@@ -232,6 +233,46 @@ def test_core_imports_only_core_and_never_prints_or_exits(path):
             assert node.func.id not in ("print", "exit"), f"{path.name} calls {node.func.id}"
         if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name):
             assert (node.value.id, node.attr) != ("sys", "exit"), f"{path.name} exits"
+
+
+def _platform_words() -> re.Pattern:
+    names = {word for p in PLATFORMS.values() for word in (p.name, p.alias, p.tool_prefix, *p.title.split())}
+    names -= {"Pages"}
+    return re.compile(rf"(?<![a-z0-9])(?:{'|'.join(sorted(map(re.escape, names)))})(?![a-z0-9])", re.IGNORECASE)
+
+
+def _platform_names_in(tree: ast.AST) -> list[str]:
+    """Platform names and aliases in the code's strings; docstrings may name them as examples."""
+    docstrings = {
+        id(node.value) for node in ast.walk(tree) if isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant)
+    }
+    words = _platform_words()
+    return [
+        node.value
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Constant)
+        and isinstance(node.value, str)
+        and id(node) not in docstrings
+        and words.search(node.value)
+    ]
+
+
+@pytest.mark.parametrize("path", sorted(CORE.rglob("*.py")), ids=lambda path: path.name)
+def test_core_names_no_platform(path):
+    assert _platform_names_in(ast.parse(path.read_text())) == []
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        'if "facebook" in names: pass',
+        'NOTE = "needed to post local files to Instagram and Threads"',
+        'x = f"skit fb post {y}"',
+        'prefix = "threads_"',
+    ],
+)
+def test_the_platform_name_check_catches_a_platform_in_core_code(source):
+    assert _platform_names_in(ast.parse(source))
 
 
 @pytest.mark.parametrize(

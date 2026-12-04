@@ -79,7 +79,7 @@ def content_type(value: str | None) -> str | None:
 
 def heic_hint(local: bool) -> str:
     if not local:
-        return "Instagram and Threads don't take HEIC: host a JPEG and pass its URL."
+        return "skit doesn't send HEIC: host a JPEG and pass its URL."
     if sys.platform == "darwin":
         return "Convert it to JPEG first: sips -s format jpeg IN.heic --out OUT.jpg"
     return "Convert it to JPEG first: magick IN.heic OUT.jpg"

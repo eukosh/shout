@@ -150,26 +150,5 @@ def unix(moment: datetime) -> int:
     return int(moment.timestamp())
 
 
-def range_too_long(cap_days: int) -> InvalidRequest:
-    return InvalidRequest(
-        f"Meta totals these insights over at most {cap_days} days. Narrow since/until to {cap_days} days,"
-        " or ask for daily values, which skit reads in windows.",
-        reason="range_too_long",
-        details={"cap_days": cap_days},
-    )
-
-
 def out_of_retention() -> InvalidRequest:
-    return InvalidRequest(
-        "Meta keeps insights for the last 2 years only. Move since within them.", reason="out_of_retention"
-    )
-
-
-def refused(text: str, requested: Sequence[str], table: Known, command: str) -> InvalidRequest:
-    """Meta refused the metrics asked for; the hint names those skit doesn't know and the ones it does."""
-    unknown = [name for name in requested if name not in table]
-    hint = f" Not in skit's table for {command}: {', '.join(unknown)}." if unknown else ""
-    return InvalidRequest(
-        f"Meta refused the metrics: {text}{hint} Known for {command}: {', '.join(table)}.",
-        details={"metrics": list(requested)},
-    )
+    return InvalidRequest("Insights go back 2 years only. Move since within them.", reason="out_of_retention")

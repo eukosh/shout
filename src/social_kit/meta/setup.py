@@ -69,6 +69,7 @@ LINK_INSTAGRAM = (
 )
 """The two ways to link an Instagram account to a Page."""
 PROFESSIONAL = "The Instagram account must be a professional (business or creator) account."
+CLOUDFLARED_NEEDED_FOR = "needed to post local files to Instagram and Threads"
 REDIRECT_FIX = f"Facebook Login for Business → Settings → Valid OAuth Redirect URIs: add {FACEBOOK_REDIRECT}"
 
 
@@ -156,7 +157,7 @@ def used_scopes(platforms: set[str]) -> set[str]:
         for each in map(operation.info, operation.OPERATIONS)
         if each.platform.name in platforms
         for scope in each.scopes
-        if scope not in LEAD_SCOPES
+        if scope not in each.platform.optional_scopes
     }
 
 

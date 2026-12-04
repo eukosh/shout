@@ -17,8 +17,8 @@ from . import graph, setup
 from .graph import FACEBOOK_HOST, THREADS_HOST
 
 PROVIDER = "meta"
-REFRESH_AFTER = 86400
-REFRESH_WITHIN = 30 * 86400
+REFRESH_AFTER = logins.DAY
+REFRESH_WITHIN = 30 * logins.DAY
 """A Threads token is refreshed on use once it is REFRESH_AFTER seconds old and within REFRESH_WITHIN of expiry."""
 PAGE_FIELDS = "id,name,username,access_token,instagram_business_account{id,username,name}"
 NO_PAGES = (
@@ -71,6 +71,11 @@ THREADS = App(THREADS_HOST, "threads_app_id", "threads_app_secret", "TH|", "thre
 def app_for_token(token: str) -> App:
     """Threads user tokens start with TH; Facebook ones (EAA…) don't."""
     return THREADS if token.startswith("TH") else FACEBOOK
+
+
+def app_for_platform(name: str) -> App:
+    """Threads signs in with its own app pair; Instagram and Facebook through Facebook Login."""
+    return THREADS if name == setup.TH else FACEBOOK
 
 
 def app_for_login(login: dict) -> App:

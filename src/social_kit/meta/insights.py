@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 import httpx
 
 from ..core.errors import InvalidRequest, SkitError
-from ..core.insights import Known, Point, out_of_retention, range_too_long, refused
+from ..core.insights import Known, Point, out_of_retention
 from .errors import FINAL_HINT
 
 RANGE_SUBCODE = 1504016
@@ -68,6 +68,25 @@ def refusal(
     else:
         better = refused(said, requested, table, command)
     return carried(better, error)
+
+
+def range_too_long(cap_days: int) -> InvalidRequest:
+    return InvalidRequest(
+        f"Meta totals these insights over at most {cap_days} days. Narrow since/until to {cap_days} days,"
+        " or ask for daily values, which skit reads in windows.",
+        reason="range_too_long",
+        details={"cap_days": cap_days},
+    )
+
+
+def refused(text: str, requested: Sequence[str], table: Known, command: str) -> InvalidRequest:
+    """Meta refused the metrics asked for; the hint names those skit doesn't know and the ones it does."""
+    unknown = [name for name in requested if name not in table]
+    hint = f" Not in skit's table for {command}: {', '.join(unknown)}." if unknown else ""
+    return InvalidRequest(
+        f"Meta refused the metrics: {text}{hint} Known for {command}: {', '.join(table)}.",
+        details={"metrics": list(requested)},
+    )
 
 
 def carried(better: InvalidRequest, error: SkitError) -> InvalidRequest:

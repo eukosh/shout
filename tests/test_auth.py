@@ -85,9 +85,6 @@ def now(monkeypatch):
     monkeypatch.setattr("time.time", lambda: float(NOW))
 
 
-# --- auth login --token -------------------------------------------------------------------------
-
-
 def test_a_piped_system_user_token_is_saved_with_its_pages_and_instagram(capsys, config_dir, fake_graph, monkeypatch):
     answer_system_user(fake_graph)
 
@@ -327,9 +324,6 @@ def test_a_page_token_is_refused(capsys, config_dir, fake_graph, monkeypatch):
     assert "Page token" in error_of(err)["message"]
 
 
-# --- one asset through two logins -----------------------------------------------------------------
-
-
 def profile_token(capsys, fake_graph) -> str:
     fake_graph.on("GET", f"{FB}/{IG_ID}", {"id": IG_ID, "username": "language_ranch"})
     assert main(["ig", "profile", "get"]) == 0, capsys.readouterr().err
@@ -388,9 +382,6 @@ def test_a_login_from_the_current_app_serves_before_one_pinned_to_another(capsys
     system_user_login(config_dir, app_id="555")
 
     assert profile_token(capsys, fake_graph) == "page-token"
-
-
-# --- auth status ----------------------------------------------------------------------------------
 
 
 def test_status_lists_logins_assets_and_defaults_without_a_token(capsys, config_dir):
@@ -499,15 +490,31 @@ def test_check_explains_the_inactive_app_invalidation(capsys, config_dir, fake_g
     assert "90 days" in stored(config_dir, "facebook-1")["check"]["error"]
 
 
+def test_status_shows_why_the_latest_check_failed(capsys, config_dir, fake_graph):
+    write_login(config_dir)
+    inactive = "The access token was invalidated because the app has been inactive."
+    fake_graph.on("GET", f"{FB}/debug_token", {"data": {"is_valid": False, "error": {"message": inactive}}})
+
+    _, out, _ = run(capsys, "auth", "status", "--check")
+
+    assert "90 days" in out["logins"][0]["warning"]
+
+
+def test_status_does_not_count_the_optional_lead_permissions_as_missing(capsys, config_dir):
+    write_login(config_dir)
+
+    _, out, _ = run(capsys, "auth", "status")
+
+    assert "pages_read_engagement" in out["logins"][0]["missing"]
+    assert not {"leads_retrieval", "pages_manage_ads", "ads_management"} & set(out["logins"][0]["missing"])
+
+
 def test_an_old_check_reads_unchecked(capsys, config_dir):
     write_login(config_dir, check={"at": NOW - 2 * 86400, "valid": True})
 
     _, out, _ = run(capsys, "auth", "status")
 
     assert out["logins"][0]["check"] == "unchecked"
-
-
-# --- auth switch ----------------------------------------------------------------------------------
 
 
 def two_accounts(config_dir) -> None:
@@ -540,9 +547,6 @@ def test_switch_to_an_unknown_asset_is_exit_3(capsys, config_dir):
     two_accounts(config_dir)
 
     assert run(capsys, "auth", "switch", "ig", "@nobody")[0] == 3
-
-
-# --- auth logout ----------------------------------------------------------------------------------
 
 
 def test_logout_of_the_only_login_needs_no_name_and_points_at_revocation(capsys, config_dir):
@@ -591,9 +595,6 @@ def test_a_login_kept_by_another_keeps_the_default(capsys, config_dir):
     run(capsys, "auth", "logout", "facebook-1")
 
     assert defaults(config_dir) == {"instagram": IG_ID}
-
-
-# --- auth refresh ---------------------------------------------------------------------------------
 
 
 def test_refresh_rediscovers_with_the_stored_token(capsys, config_dir, fake_graph):

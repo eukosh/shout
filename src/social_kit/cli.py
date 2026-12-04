@@ -101,7 +101,7 @@ def _command(operation: Callable) -> Callable:
 _build_tree(surface.OPERATIONS)
 
 auth_app = app.command(cyclopts.App(name="auth", help="Log in, and manage the stored logins.", group=SETUP))
-PlatformName = Literal["instagram", "facebook", "threads", "ig", "fb", "th"]
+PlatformName = Literal[tuple(name for p in platforms.PLATFORMS.values() for name in (p.name, p.alias))]  # type: ignore[valid-type]
 
 
 @auth_app.command(name="login")
@@ -137,15 +137,16 @@ def auth_login(
 
 def _login_with_token(platform: str | None) -> logins.Status:
     interactive = _interactive()
+    wanted = meta_auth.app_for_platform(platform) if platform else None
     if sys.stdin.isatty():
-        _say(meta_auth.THREADS_STEPS if platform == "threads" else meta_auth.SYSTEM_USER_STEPS)
+        _say(meta_auth.THREADS_STEPS if wanted is meta_auth.THREADS else meta_auth.SYSTEM_USER_STEPS)
         text = getpass.getpass("Token (input hidden): ", stream=sys.stderr).strip()
     else:
         text = sys.stdin.read().strip()
     if not text:
         raise errors.InvalidRequest("No token was pasted. Pipe it on stdin or paste it at the prompt.")
     kind = meta_auth.app_for_token(text)
-    if platform and (kind is meta_auth.THREADS) != (platform == "threads"):
+    if wanted and kind is not wanted:
         raise errors.InvalidRequest(
             f"That's a {kind.title} token, but you asked to log in to {platform}. "
             "Run `skit auth login --token` without a platform to take it as it is."
@@ -160,7 +161,7 @@ def _login_with_token(platform: str | None) -> logins.Status:
     pasted = meta_auth.inspect(text, credentials)
     note = None
     if pasted.app is meta_auth.FACEBOOK and pasted.expires_at:
-        days = int((pasted.expires_at - time.time()) // 86400)
+        days = int((pasted.expires_at - time.time()) // logins.DAY)
         on = datetime.fromtimestamp(pasted.expires_at, UTC).strftime("%Y-%m-%d")
         note = f"This token expires in {days} days, on {on}, and skit can't renew it. {meta_auth.KEEP_NEVER}"
         if interactive:
@@ -227,9 +228,14 @@ def auth_refresh() -> logins.Status:
     """Renew each Threads token, then read every login's Pages, Instagram accounts and Threads account again."""
     failed = []
     for login_id, login in logins.load().items():
-        try:
-            if login.get("kind") == "threads":
+        if meta_auth.app_for_login(login) is meta_auth.THREADS:
+            try:
                 login = meta_auth.refresh_threads(login_id, login)
+            except errors.NetworkError:
+                raise
+            except errors.SkitError as e:
+                failed.append(f"{login_id}: {e}")
+        try:
             meta_auth.rediscover(login_id, login)
         except errors.NetworkError:
             raise

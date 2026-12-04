@@ -129,9 +129,6 @@ def _settle_defaults(first: list[dict] | None = None) -> None:
         config.write_json(defaults_path(), settled)
 
 
-# --- status ---------------------------------------------------------------------------------------
-
-
 class LoginStatus(BaseModel):
     id: str
     kind: str | None = None
@@ -239,16 +236,18 @@ def _login_status(login_id: str, login: dict) -> LoginStatus:
         verdict = "unchecked"
     else:
         verdict = "passed" if check.get("valid") else "failed"
+    if verdict == "failed" and check.get("error"):
+        warnings.append(f"The last live check failed: {check['error']}")
     previous = login.get("previous_check") or {}
-    note = None
-    if "facebook" in _platforms(login) and data_access:
-        note = f"Page tokens never expire; Meta's data access through this login ends on {_date(data_access)}."
+    notes = [platform.data_access_note for platform in platforms if platform.data_access_note]
+    note = notes[0].format(date=_date(data_access)) if notes and data_access else None
     granted = set(login.get("scopes", []))
     used = {
         scope
         for info in map(operation.info, operation.OPERATIONS)
         if info.platform in platforms
         for scope in info.scopes
+        if scope not in info.platform.optional_scopes
     }
     return LoginStatus(
         id=login_id,

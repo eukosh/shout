@@ -1,11 +1,9 @@
-"""Whether `cloudflared`, which carries local files to Meta through a Quick Tunnel, is installed."""
+"""Whether `cloudflared`, which carries local files to the platforms through a Quick Tunnel, is installed."""
 
 import re
 import shutil
 import subprocess
 import sys
-
-NEEDED_FOR = "needed to post local files to Instagram and Threads"
 
 
 def version() -> str | None:

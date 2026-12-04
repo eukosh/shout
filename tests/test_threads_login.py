@@ -60,9 +60,6 @@ def with_threads_app(config_dir) -> None:
     write_app(config_dir, threads_app_id="9", threads_app_secret="th-secret")
 
 
-# --- first run ------------------------------------------------------------------------------------
-
-
 def test_a_first_run_walks_the_threads_dashboard_checks_the_pair_then_takes_the_pasted_address(
     capsys, isolated_env, fake_graph, at_terminal, browser
 ):
@@ -147,9 +144,6 @@ def test_a_threads_pair_meta_rejects_is_not_saved_and_asked_again(
     assert json.loads((isolated_env / "app.json").read_text())["meta"]["threads_app_id"] == "9"
 
 
-# --- the paste ------------------------------------------------------------------------------------
-
-
 def test_enter_instead_of_a_paste_explains_redirect_and_tester_errors_then_opens_again(
     capsys, config_dir, fake_graph, at_terminal, browser
 ):
@@ -195,9 +189,6 @@ def test_an_address_from_another_sign_in_is_refused_and_asked_again(
     assert code == 0, err
     assert "That address isn't from this sign-in" in err
     assert len([call for call in fake_graph.calls if call.method == "POST"]) == 1
-
-
-# --- another account, or the same one again ------------------------------------------------------
 
 
 def test_signing_in_the_connected_account_again_only_renews_its_token_and_says_so(
@@ -253,9 +244,6 @@ def test_a_threads_login_meta_no_longer_accepts_is_offered_as_missing(
     assert "1  Connect what's missing: Threads" in err
     assert "already connected, so skit only renewed its token" in err
     assert stored(isolated_env, f"threads-{THREADS_ID}")["token"] == LONG_TOKEN
-
-
-# --- refresh --------------------------------------------------------------------------------------
 
 
 @pytest.fixture
@@ -343,4 +331,18 @@ def test_auth_refresh_reports_a_refresh_meta_refuses(capsys, config_dir, fake_gr
 
     assert code == 0
     assert f"threads-{THREADS_ID}" in out["note"]
+    assert "Token is too new to refresh" in out["note"]
+
+
+def test_auth_refresh_rediscovers_even_when_the_token_refresh_is_refused(capsys, config_dir, fake_graph):
+    with_threads_app(config_dir)
+    threads_login(config_dir, issued_at=NOW - 3600)
+    fake_graph.error("GET", f"{TH}/refresh_access_token", code=190, message="Token is too new to refresh.")
+    fake_graph.on("GET", f"{TH_V}/me", {"id": THREADS_ID, "username": "renamed"})
+
+    code, out, _ = run(capsys, "auth", "refresh")
+
+    assert code == 0
+    assert tokens_sent(fake_graph, "/v1.0/me") == ["THAAold"]
+    assert out["assets"]["threads"][0]["username"] == "renamed"
     assert "Token is too new to refresh" in out["note"]
