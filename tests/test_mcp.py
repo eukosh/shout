@@ -130,7 +130,7 @@ async def test_skit_mcp_serves_over_stdio_with_its_flags(isolated_env):
         env={**os.environ, "SKIT_CONFIG_DIR": str(isolated_env)},
     )
     async with Client(transport) as served:
-        assert [tool.name for tool in await served.list_tools()] == ["ig_profile_read"]
+        assert sorted(tool.name for tool in await served.list_tools()) == ["ig_post_read", "ig_profile_read"]
 
 
 def test_skit_mcp_refuses_an_unknown_platform(capsys):

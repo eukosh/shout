@@ -278,7 +278,7 @@ def test_pages_are_read_across_every_page_of_results(capsys, config_dir, fake_gr
     answer_system_user(fake_graph)
     first = {"data": [graph_page()], "paging": {"cursors": {"after": "A"}, "next": "https://graph.facebook.com/next"}}
     second = {"data": [graph_page("200", "Second", "second", ig=False)]}
-    fake_graph.on_each("GET", f"{FB}/me/accounts", first, second)
+    fake_graph.pages("GET", f"{FB}/me/accounts", first, second)
 
     assert run(capsys, "auth", "login", "--token", stdin=SYSTEM_TOKEN, monkeypatch=monkeypatch)[0] == 0
     pages_seen = [
