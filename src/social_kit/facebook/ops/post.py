@@ -3,16 +3,19 @@ import re
 from datetime import UTC, datetime, timedelta
 from typing import Literal
 
-from ...core import assets, inputs, links, pages, times
+from ...core import assets, inputs, insights, links, pages, times
 from ...core import deletes as core_deletes
 from ...core import media as media_slot
 from ...core.assets import Asset
 from ...core.errors import InvalidRequest, NetworkError, NotFound, SkitError
+from ...core.insights import Insights
 from ...core.media import Media
 from ...core.models import ActingAsset
 from ...core.operation import operation
+from ...meta import insights as meta_insights
 from ...meta.pages import edge
 from .. import PLATFORM, deletes, graph, likes, videos
+from .. import insights as fb_insights
 from ..models import Deleted, Like, Post, Reactions, TaggedPost, WrittenPost
 
 POST_FIELDS = "id,message,created_time,permalink_url,status_type,full_picture,is_published,scheduled_publish_time"
@@ -440,6 +443,82 @@ def unlike_post(post: str) -> Like:
         post: The post's id or link, or a reel's video id, as `post get` takes them.
     """
     return likes.like(node(post)[0], "post", False)
+
+
+@operation(platform=PLATFORM, noun="post", verb="insights", safety="read", scopes=fb_insights.SCOPES)
+@insights.documented(fb_insights.POST)
+def post_insights(post: str, *, metric: list[str] | None = None, breakdown: list[str] | None = None) -> Insights:
+    """A post's or reel's insights over its lifetime.
+
+    By default posts get post_media_view, post_total_media_view_unique, post_clicks and
+    post_reactions_by_type_total; a video post adds total_video_views, total_video_avg_time_watched and
+    total_video_view_total_time. A reel or video given by its video id gets its video insights:
+    blue_reels_play_count and post_video_avg_time_watched for a reel, the video set for a video. There,
+    metric names go to Meta's video insights.
+
+    Args:
+        post: The post's id or link, or a reel's video id, as `post get` takes them.
+        metric: A metric to read instead of the default set; repeat for several. Sent as typed. Known: {metrics}.
+        breakdown: Split each total by this; repeat for several. With the default set, only the metrics that take it are read. Known: {breakdowns}.
+    """
+    asset = assets.current()
+    target, kind = node(post)
+    breakdowns = list(breakdown or ())
+    notes = []
+    if kind == "video":
+        permalink = graph.get(f"/{target}", fields="permalink_url").get("permalink_url") or ""
+        names = insights.choose(metric, _video_default(permalink), breakdowns, fb_insights.POST)
+        found = _video_insights(target, names, breakdowns)
+    else:
+        names = insights.choose(metric, fb_insights.POST_DEFAULT, breakdowns, fb_insights.POST)
+        expansion = f"insights.metric({','.join(names)})" + "".join(f".breakdown({name})" for name in breakdowns)
+        with meta_insights.refusals(names, fb_insights.POST, "fb post insights"):
+            data = graph.get(f"/{target}", fields=f"{KIND_FIELDS},{expansion}")
+        found = fb_insights.read((data.get("insights") or {}).get("data") or [], breakdowns)
+        video = _video(data)
+        if video and not metric and not breakdowns:
+            extra = list(_video_default(data.get("permalink_url") or ""))
+            names += extra
+            try:
+                found.update(_video_insights(video, extra, []))
+            except InvalidRequest as e:
+                # Unverified live: the video set stays out rather than failing the post's own metrics.
+                notes.append(f"Meta refused the video metrics: {meta_insights.text(e)}")
+    missing = [name for name in names if name not in found]
+    if missing and not notes:
+        notes.append(fb_insights.LEFT_OUT)
+    return Insights(
+        asset=ActingAsset.of(asset),
+        metrics={name: found[name] for name in names if name in found},
+        missing=missing or None,
+        note=" ".join(notes) or None,
+    )
+
+
+KIND_FIELDS = "status_type,permalink_url,attachments{target{id}}"
+"""What tells a video post, and its video, from other posts."""
+
+
+def _video_default(permalink: str) -> tuple[str, ...]:
+    return fb_insights.REEL_DEFAULT if "/reel/" in permalink else fb_insights.VIDEO_DEFAULT
+
+
+def _video(data: dict) -> str | None:
+    """The video of a video post read with KIND_FIELDS."""
+    if data.get("status_type") != "added_video":
+        return None
+    attachments = (data.get("attachments") or {}).get("data") or [{}]
+    return (attachments[0].get("target") or {}).get("id")
+
+
+def _video_insights(video: str, names: list[str], breakdowns: list[str]) -> dict:
+    with meta_insights.refusals(names, fb_insights.POST, "fb post insights"):
+        data = graph.get(
+            f"/{video}/video_insights",
+            metric=",".join(names),
+            **({"breakdown": ",".join(breakdowns)} if breakdowns else {}),
+        )
+    return fb_insights.read(data.get("data") or [], breakdowns)
 
 
 def _read_back(post: str, *, node: Literal["post", "video"], **known: object) -> WrittenPost:

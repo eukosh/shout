@@ -20,6 +20,7 @@ from .fakes import (
     FakeGraph,
     account_insight,
     fb_comment,
+    fb_insight,
     fb_post,
     fb_reel,
     fb_story,
@@ -232,6 +233,34 @@ SAMPLES: dict[tuple[str, ...], Sample] = {
     ),
     ("fb_page_read", "get"): Sample(
         lambda graph: graph.on("GET", f"{GRAPH}/{PAGE_ID}", {"id": PAGE_ID, "name": "Language Ranch", "link": None})
+    ),
+    ("fb_page_read", "insights"): Sample(
+        lambda graph: graph.on(
+            "GET",
+            f"{GRAPH}/{PAGE_ID}/insights",
+            {"data": [fb_insight("page_media_view", {"0": 9, "1": 1}, end_time="2026-12-02T08:00:00+0000")]},
+        ),
+        {"metric": ["page_media_view", "page_views_total"], "breakdown": ["is_from_ads"]},
+    ),
+    ("fb_page_read", "insights", "daily"): Sample(
+        lambda graph: graph.on(
+            "GET",
+            f"{GRAPH}/{PAGE_ID}/insights",
+            {"data": [fb_insight("page_follows", 42, end_time="2026-12-02T08:00:00+0000")]},
+        ),
+        {"metric": ["page_follows"], "daily": True, "since": "3d"},
+    ),
+    ("fb_post_read", "insights"): Sample(
+        lambda graph: graph.on(
+            "GET",
+            f"{GRAPH}/{FB_POST}",
+            {
+                "id": FB_POST,
+                "status_type": "added_photos",
+                "insights": {"data": [fb_insight("post_reactions_by_type_total", {"like": 3}, period="lifetime")]},
+            },
+        ),
+        {"post": FB_POST},
     ),
     ("fb_post_read", "list"): Sample(
         lambda graph: (
@@ -601,9 +630,126 @@ SAMPLES: dict[tuple[str, ...], Sample] = {
         ),
         {"limit": 2},
     ),
+    ("threads_post_read", "list", "ghost"): Sample(
+        lambda graph: graph.on(
+            "GET",
+            f"{THREADS}/{TH_ID}/ghost_posts",
+            graph_page(
+                [th_post(ghost_post_status="ACTIVE", ghost_post_expiration_timestamp="2026-12-02T10:00:00+0000")],
+                edge=f"{TH_ID}/ghost_posts",
+            ),
+        ),
+        {"ghost": True},
+    ),
+    ("threads_post_read", "search"): Sample(
+        lambda graph: graph.on("GET", f"{THREADS}/keyword_search", graph_page([th_post()], edge="keyword_search")),
+        {"query": "ranch", "recent": True, "type": "text"},
+    ),
+    ("threads_post_read", "search", "history"): Sample(
+        lambda graph: graph.on(
+            "GET",
+            f"{THREADS}/{TH_ID}",
+            {"id": TH_ID, "recently_searched_keywords": [{"query": "ranch", "timestamp": 1796000000}]},
+        ),
+        {"history": True},
+    ),
+    ("threads_post_write", "repost"): Sample(
+        lambda graph: (
+            graph.on("POST", f"{THREADS}/{TH_POST}/repost", {"id": "18000000000000555"}),
+            graph.on(
+                "GET",
+                f"{THREADS}/18000000000000555",
+                th_post("18000000000000555", media_type="REPOST_FACADE", reposted_post={"id": TH_POST}),
+            ),
+        ),
+        {"post": TH_POST},
+    ),
+    ("threads_post_write", "unrepost"): Sample(
+        lambda graph: (
+            graph.on(
+                "GET",
+                f"{THREADS}/{TH_ID}/threads",
+                graph_page(
+                    [th_post("18000000000000555", media_type="REPOST_FACADE", reposted_post={"id": TH_POST})],
+                    edge=f"{TH_ID}/threads",
+                ),
+            ),
+            graph.on("DELETE", f"{THREADS}/18000000000000555", {"success": True}),
+        ),
+        {"post": TH_POST},
+    ),
+    ("threads_post_write", "unrepost", "none"): Sample(
+        lambda graph: graph.on("GET", f"{THREADS}/{TH_ID}/threads", graph_page([], edge=f"{TH_ID}/threads")),
+        {"post": TH_POST},
+    ),
+    ("threads_profile_read", "get", "discovery"): Sample(
+        lambda graph: graph.on(
+            "GET",
+            f"{THREADS}/profile_lookup",
+            {"username": "threads", "name": "Threads", "biography": "Say more.", "follower_count": 1200},
+        ),
+        {"user": "@threads"},
+    ),
+    ("threads_profile_read", "follow"): Sample(lambda graph: None, {"user": "@threads"}),
+    ("threads_mention_read", "list"): Sample(
+        lambda graph: graph.on(
+            "GET",
+            f"{THREADS}/{TH_ID}/mentions",
+            graph_page([th_post(username="tester")], after="A", edge=f"{TH_ID}/mentions"),
+        ),
+        {"limit": 1},
+    ),
+    ("threads_reply_read", "pending"): Sample(
+        lambda graph: graph.on(
+            "GET",
+            f"{THREADS}/{TH_POST}/pending_replies",
+            graph_page([th_reply(reply_approval_status="pending")], edge=f"{TH_POST}/pending_replies"),
+        ),
+        {"post": TH_POST},
+    ),
+    ("threads_reply_write", "approve"): Sample(
+        lambda graph: (
+            graph.on("POST", f"{THREADS}/{TH_REPLY}/manage_pending_reply", {"success": True}),
+            graph.on("GET", f"{THREADS}/{TH_REPLY}", th_reply(TH_REPLY)),
+        ),
+        {"reply": TH_REPLY},
+    ),
+    ("threads_reply_write", "ignore"): Sample(
+        lambda graph: (
+            graph.on("POST", f"{THREADS}/{TH_REPLY}/manage_pending_reply", {"success": True}),
+            graph.on("GET", f"{THREADS}/{TH_REPLY}", {}, status=500),
+        ),
+        {"reply": TH_REPLY},
+    ),
     ("threads_post_read", "get"): Sample(
         lambda graph: graph.on("GET", f"{THREADS}/{TH_POST}", th_post(TH_POST, media_type="CAROUSEL_ALBUM")),
         {"post": TH_POST},
+    ),
+    ("threads_profile_read", "insights"): Sample(
+        lambda graph: graph.on(
+            "GET",
+            f"{THREADS}/{TH_ID}/threads_insights",
+            {
+                "data": [
+                    fb_insight("views", 4, end_time="2026-12-01T08:00:00+0000"),
+                    {"name": "likes", "period": "day", "total_value": {"value": 2}},
+                    {"name": "clicks", "period": "day", "link_total_values": [{"value": 1, "link_url": "https://x"}]},
+                ]
+            },
+        ),
+        {"daily": True},
+    ),
+    ("threads_post_read", "insights"): Sample(
+        lambda graph: graph.on(
+            "GET", f"{THREADS}/{TH_POST}/insights", {"data": [fb_insight("likes", 3, period="lifetime")]}
+        ),
+        {"post": TH_POST},
+    ),
+    ("threads_reply_read", "insights"): Sample(
+        lambda graph: graph.on(
+            "GET", f"{THREADS}/{TH_REPLY}/insights", {"data": [fb_insight("views", 5, period="lifetime")]}
+        ),
+        {"reply": TH_REPLY, "metric": ["views"]},
     ),
     ("threads_post_read", "quota"): Sample(
         lambda graph: graph.on(

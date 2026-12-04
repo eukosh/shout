@@ -31,6 +31,8 @@ def isolated_env(monkeypatch, tmp_path):
     monkeypatch.setattr(downloads, "_client", _no_web)
     monkeypatch.setattr(tunnel, "_client", _no_web)
     monkeypatch.setattr(tunnel, "_find", _no_cloudflared)
+    # Run with -s at a terminal, a command would open the real browser; the browser fixture records instead.
+    monkeypatch.setattr(webbrowser, "open", lambda url, *args, **kwargs: False)
     return config_dir
 
 

@@ -2,13 +2,11 @@
 
 from collections.abc import Generator, Sequence
 from contextlib import contextmanager
-from datetime import UTC, datetime, timedelta
-
-import httpx
+from datetime import timedelta
 
 from ..core.errors import InvalidRequest, SkitError
-from ..core.insights import Known, Metric, Point, Value, broken_down, known, out_of_retention, range_too_long, refused
-from ..meta.errors import FINAL_HINT
+from ..core.insights import Known, Metric, Value, broken_down, known
+from ..meta.insights import carried, refusal
 
 SCOPES = ("instagram_basic", "instagram_manage_insights", "pages_read_engagement")
 RANGE_CAP = timedelta(days=30)
@@ -109,48 +107,20 @@ def totals(entries: list[dict], breakdowns: Sequence[str]) -> dict[str, Value]:
     return metrics
 
 
-def series(entries: list[dict]) -> dict[str, list[Point]]:
-    return {entry["name"]: [Point.model_validate(value) for value in entry.get("values") or []] for entry in entries}
-
-
-def bounds(data: dict) -> tuple[datetime | None, datetime | None]:
-    """The range Meta used, read off its paging links: the previous page ends where this one starts."""
-    paging = data.get("paging") or {}
-
-    def edge(link_name: str, param: str) -> datetime | None:
-        value = httpx.URL(paging.get(link_name) or "").params.get(param)
-        return datetime.fromtimestamp(int(value), UTC) if value and value.isdigit() else None
-
-    return edge("previous", "until"), edge("next", "since")
-
-
 @contextmanager
 def refusals(requested: Sequence[str], table: Known, command: str) -> Generator[None]:
     """Meta's refusals of an insights call, as the next step to take."""
     try:
         yield
     except SkitError as e:
-        meta = e.details.get("meta") or {}
-        text = str(e).replace(FINAL_HINT, "").strip()
-        if meta.get("error_subcode") == 2207086:
+        if (e.details.get("meta") or {}).get("error_subcode") == 2207086:
             named = [name for name in requested if name in ON_FACEBOOK_ONLY] or list(requested)
             better = InvalidRequest(
                 f"Meta has no {', '.join(named)} for this post: it was never shared to Facebook. Leave them out.",
                 reason="metric_unavailable",
                 details={"metrics": named},
             )
-        elif meta.get("code") != 100:
+            raise carried(better, e) from e
+        if (better := refusal(e, requested, table, command, RANGE_CAP.days)) is None:
             raise
-        elif "cannot be more than" in text:
-            better = range_too_long(RANGE_CAP.days)
-        elif "last 2 years" in text:
-            better = out_of_retention()
-        else:
-            better = refused(text, requested, table, command)
-        # Keep Meta's codes and `final` from the general table.
-        better.details = {**{key: value for key, value in e.details.items() if key != "reason"}, **better.details}
         raise better from e
-
-
-def meta_code(error: SkitError) -> int | None:
-    return (error.details.get("meta") or {}).get("code")
