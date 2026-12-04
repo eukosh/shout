@@ -1,0 +1,272 @@
+{
+  "annotations": {
+    "destructive_hint": true,
+    "idempotent_hint": false,
+    "open_world_hint": null,
+    "read_only_hint": false,
+    "title": null
+  },
+  "description": "method create: Publish a post: no media is a text post, one image or video an image or video post, 2 to 20 a carousel.\n\nA local file reaches Meta through a temporary Cloudflare Quick Tunnel that lasts only this command\n(needs cloudflared installed); a URL must be public. Images: JPEG or PNG up to 8 MB. Videos: MP4 or MOV\nup to 5 min and 1 GB. Text: up to 500 characters, emoji counting as their UTF-8 bytes; Meta checks it.\nAt most 5 unique links per post. 250 posts per 24 h (`post quota`).",
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "alt_text": {
+        "anyOf": [
+          {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Text describing a media item for screen readers; repeat for each item, in order. Applies to: create."
+      },
+      "asset": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Which of your Threads accounts to act as: id, @username or exact name. Omit for the default. Applies to: create."
+      },
+      "link": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "A URL shown as a link card. Text posts only. Applies to: create."
+      },
+      "media": {
+        "anyOf": [
+          {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Images and videos, in order: local files, or URLs starting with http:// or https://. Applies to: create."
+      },
+      "method": {
+        "enum": [
+          "create"
+        ],
+        "type": "string"
+      },
+      "text": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "What to say. Needed without media. Applies to: create."
+      },
+      "text_file": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Read the text from this file instead (on the command line, - reads standard input). Applies to: create."
+      },
+      "topic": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "One topic tag: 1 to 50 characters, without . or &. Applies to: create."
+      },
+      "who_can_reply": {
+        "anyOf": [
+          {
+            "enum": [
+              "everyone",
+              "following",
+              "followers",
+              "mentioned",
+              "author"
+            ],
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Who may reply: everyone (default), following (accounts you follow), followers, mentioned (accounts mentioned in the text) or author (only you). Applies to: create."
+      }
+    },
+    "required": [
+      "method"
+    ],
+    "type": "object"
+  },
+  "output_schema": {
+    "discriminator": {
+      "propertyName": "method"
+    },
+    "oneOf": [
+      {
+        "properties": {
+          "method": {
+            "const": "create"
+          },
+          "result": {
+            "description": "The post as published.",
+            "properties": {
+              "alt_text": {
+                "type": "string"
+              },
+              "asset": {
+                "description": "The asset that acted.",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "username": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id"
+                ],
+                "type": "object"
+              },
+              "details": {
+                "properties": {
+                  "pacing": {
+                    "description": "How fast this asset was being written to before this write, from every skit process on this machine.",
+                    "properties": {
+                      "last_write": {
+                        "description": "When the latest of them was.",
+                        "format": "date-time",
+                        "type": "string"
+                      },
+                      "limit": {
+                        "description": "Meta's block or limit on this asset still in effect, as its reason.",
+                        "type": "string"
+                      },
+                      "limit_until": {
+                        "description": "When that limit should end.",
+                        "format": "date-time",
+                        "type": "string"
+                      },
+                      "writes_last_hour": {
+                        "description": "Earlier writes on this asset in the past hour.",
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "writes_last_hour"
+                    ],
+                    "type": "object"
+                  }
+                },
+                "type": "object"
+              },
+              "id": {
+                "type": "string"
+              },
+              "is_quote_post": {
+                "type": "boolean"
+              },
+              "kind": {
+                "description": "text also covers posts with a GIF or a poll.",
+                "enum": [
+                  "text",
+                  "image",
+                  "video",
+                  "carousel",
+                  "audio",
+                  "repost"
+                ],
+                "type": "string"
+              },
+              "link_attachment_url": {
+                "type": "string"
+              },
+              "media_url": {
+                "description": "The image or video file.",
+                "type": "string"
+              },
+              "note": {
+                "type": "string"
+              },
+              "permalink": {
+                "type": "string"
+              },
+              "shortcode": {
+                "type": "string"
+              },
+              "text": {
+                "type": "string"
+              },
+              "thumbnail_url": {
+                "description": "A video's cover image.",
+                "type": "string"
+              },
+              "timestamp": {
+                "description": "When it was published.",
+                "format": "date-time",
+                "type": "string"
+              },
+              "topic_tag": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string"
+              },
+              "username": {
+                "description": "The author.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "kind",
+              "url",
+              "asset"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "method",
+          "result"
+        ],
+        "type": "object"
+      }
+    ],
+    "type": "object"
+  }
+}
