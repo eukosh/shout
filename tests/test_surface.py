@@ -6,6 +6,7 @@ FastMCP upgrade, and review the diff.
 
 import ast
 import importlib.util
+import inspect
 import json
 import os
 import shutil
@@ -20,6 +21,7 @@ from fastmcp import Client
 
 from social_kit import surface
 from social_kit.cli import app
+from social_kit.core.deletes import Deleted
 from social_kit.core.models import Written
 from social_kit.core.operation import info
 from social_kit.mcp_server import build_server
@@ -65,9 +67,26 @@ async def test_every_operation_is_one_method_of_exactly_one_tool_of_its_class():
     for operation in surface.OPERATIONS:
         meta = info(operation)
         [tool] = [tool for tool in tools if operation in tool.operations.values()]
-        assert tool.name == f"{meta.platform.tool_prefix}_{meta.noun}_{meta.safety}"
-        assert tool.operations[meta.verb] is operation
+        if meta.safety == "delete":
+            assert tool.name == f"{meta.platform.tool_prefix}_delete"
+            assert tool.operations[meta.noun] is operation
+        else:
+            assert tool.name == f"{meta.platform.tool_prefix}_{meta.noun}_{meta.safety}"
+            assert tool.operations[meta.verb] is operation
         assert tool.annotations.read_only_hint is (meta.safety == "read")
+
+
+@pytest.mark.anyio
+async def test_deletes_live_only_in_the_platform_delete_tool_and_take_a_confirmation():
+    deletes = [op for op in surface.OPERATIONS if info(op).safety == "delete"]
+    assert deletes
+    for operation in deletes:
+        assert "confirm" in inspect.signature(operation).parameters
+        assert get_type_hints(operation)["return"] is Deleted
+    for tool in await build_server().list_tools():
+        has_deletes = any(info(op).safety == "delete" for op in tool.operations.values())
+        assert has_deletes is tool.name.endswith("_delete"), tool.name
+        assert not has_deletes or all(info(op).safety == "delete" for op in tool.operations.values())
 
 
 @pytest.mark.anyio
@@ -90,12 +109,15 @@ async def test_tool_surface_matches_snapshots(mcp):
 async def test_every_method_output_validates_against_its_tool_schema(mcp, config_dir, fake_graph):
     write_login(config_dir)
     tools = await mcp.list_tools()
-    methods = {(tool.name, method) for tool in tools for method in tool.input_schema["properties"]["method"]["enum"]}
+    keys = {tool.name: "kind" if tool.name.endswith("_delete") else "method" for tool in tools}
+    methods = {
+        (tool.name, method) for tool in tools for method in tool.input_schema["properties"][keys[tool.name]]["enum"]
+    }
     assert methods == {key[:2] for key in SAMPLES}, "add a sample for each new method in tests/samples.py"
     schemas = {tool.name: tool.output_schema for tool in tools}
     for (name, method, *_), sample in SAMPLES.items():
         sample.answer(fake_graph)
-        result = await mcp.call_tool(name, {"method": method, **sample.arguments})
+        result = await mcp.call_tool(name, {keys[name]: method, **sample.arguments})
         jsonschema.validate(result.structured_content, schemas[name])
 
 

@@ -1,0 +1,114 @@
+{
+  "annotations": {
+    "destructive_hint": true,
+    "idempotent_hint": false,
+    "open_world_hint": null,
+    "read_only_hint": false,
+    "title": null
+  },
+  "description": "kind comment: Delete a comment on your Page's posts, or one your Page wrote. It can't be undone.\n\nWithout confirm nothing is deleted: the answer is confirmation_required with the plan (the comment's\ntext, link and time) and the command that deletes it.",
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "asset": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Which of your Facebook Pages to act as: id, @username or exact name. Omit for the default."
+      },
+      "confirm": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "The same id again, once the user agreed. Without it nothing is deleted."
+      },
+      "id": {
+        "description": "What to delete, by id.",
+        "type": "string"
+      },
+      "kind": {
+        "enum": [
+          "comment"
+        ],
+        "type": "string"
+      }
+    },
+    "required": [
+      "kind",
+      "id"
+    ],
+    "type": "object"
+  },
+  "output_schema": {
+    "discriminator": {
+      "propertyName": "kind"
+    },
+    "oneOf": [
+      {
+        "properties": {
+          "kind": {
+            "const": "comment"
+          },
+          "result": {
+            "properties": {
+              "already_gone": {
+                "description": "It was gone before this delete.",
+                "type": "boolean"
+              },
+              "asset": {
+                "description": "The asset that acted.",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "username": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id"
+                ],
+                "type": "object"
+              },
+              "deleted": {
+                "default": true,
+                "type": "boolean"
+              },
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "description": "What was deleted: post, story, comment or reply.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "kind",
+              "id",
+              "asset"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "kind",
+          "result"
+        ],
+        "type": "object"
+      }
+    ],
+    "type": "object"
+  }
+}

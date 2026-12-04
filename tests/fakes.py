@@ -207,3 +207,50 @@ def ig_comment(comment_id: str = "17950000000000001", **overrides) -> dict:
         "media": {"id": "17900000000000001", "permalink": "https://www.instagram.com/p/DA1bC2dE3fG/"},
         **overrides,
     }
+
+
+FB_POST = f"{PAGE_ID}_200000000000001"
+
+
+def fb_post(post_id: str = FB_POST, created: str = "2026-11-30T10:00:00+0000", **overrides) -> dict:
+    """One Page post as Graph returns it: a text post unless overridden."""
+    return {
+        "id": post_id,
+        "message": "Ranch day",
+        "created_time": created,
+        "permalink_url": f"https://www.facebook.com/{PAGE_ID}/posts/{post_id.rpartition('_')[2]}",
+        "status_type": "mobile_status_update",
+        "is_published": True,
+        **overrides,
+    }
+
+
+def fb_reel(video_id: str = "300000000000001", created: str = "2026-11-29T10:00:00+0000", **overrides) -> dict:
+    """One Page reel as `video_reels` returns it: a video node."""
+    return {
+        "id": video_id,
+        "description": "Reel day",
+        "created_time": created,
+        "permalink_url": f"/reel/{video_id}/",
+        "picture": "https://scontent.example/reel.jpg",
+        "length": 12.5,
+        **overrides,
+    }
+
+
+FB_COMMENT = "200000000000001_400000000000001"
+
+
+def fb_comment(comment_id: str = FB_COMMENT, **overrides) -> dict:
+    """One comment on a Page post as Graph returns it."""
+    return {
+        "id": comment_id,
+        "message": "Love it",
+        "created_time": "2026-12-01T09:00:00+0000",
+        "from": {"id": "9000000000000001", "name": "Visitor"},
+        "is_hidden": False,
+        "like_count": 1,
+        "comment_count": 0,
+        "permalink_url": f"https://www.facebook.com/{PAGE_ID}/posts/200000000000001?comment_id=400000000000001",
+        **overrides,
+    }

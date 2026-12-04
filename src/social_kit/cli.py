@@ -61,7 +61,17 @@ def _command(operation: Callable) -> Callable:
 
     @functools.wraps(operation)
     def command(*args, **kwargs):
-        return operation(*args, **kwargs)
+        try:
+            return operation(*args, **kwargs)
+        except errors.ConfirmationRequired as e:
+            if info(operation).safety != "delete" or not _interactive():
+                raise
+            plan = e.details["plan"]
+            _say(" · ".join(str(plan[key]) for key in ("kind", "id", "text", "url", "created_time") if plan.get(key)))
+            if input("Delete it? [y/N] ").strip().lower() not in ("y", "yes"):
+                raise errors.SkitError("Nothing was deleted.", reason="declined") from None
+            # Rerun, so the target is checked again before it goes.
+            return operation(*args, **{**kwargs, "confirm": plan["id"]})
 
     spelled = Annotated[str | None, cyclopts.Parameter(name="--as")]
     parameters = [

@@ -32,6 +32,8 @@ INSTRUCTIONS = """\
 Instagram professional accounts, Facebook Pages and Threads, through Meta's official APIs.
 
 - Tools are named <platform>_<noun>_read or _write; `method` picks the operation.
+- Deletes go only through <platform>_delete(kind, id, confirm). Without confirm it deletes nothing and answers
+  confirmation_required with the plan: show it to the user, and pass confirm (the same id) only once they agree.
 - Every platform tool takes `asset`: which of the user's assets (Instagram accounts, Facebook Pages, Threads
   accounts) to act as, by id, @username or exact name. Omit it for the platform's default asset; the user may
   have several, so make sure which one they mean before writing.
@@ -71,6 +73,21 @@ class GroupedTool(Tool):
         return ToolResult(structured_content={"method": method, "result": jsonable(result)})
 
 
+class DeleteTool(GroupedTool):
+    """A platform's deletes; `kind` (the CLI noun) picks the operation and `id` is its target."""
+
+    async def run(self, arguments: dict[str, Any]) -> ToolResult:
+        given = dict(arguments)
+        kind = given.pop("kind", None)
+        if not isinstance(kind, str) or kind not in self.operations:
+            raise _tool_error(errors.InvalidRequest(f"No kind {kind!r}. Kinds: {', '.join(self.operations)}."))
+        target = next(iter(inspect.signature(self.operations[kind]).parameters))
+        if "id" in given:
+            given[target] = given.pop("id")
+        result = await super().run({**given, "method": kind})
+        return ToolResult(structured_content={"kind": kind, "result": result.structured_content["result"]})
+
+
 def build_server(
     platforms: Collection[str] | None = None, *, read_only: bool = False, update: Update | None = None
 ) -> FastMCP:
@@ -84,7 +101,7 @@ def build_server(
             groups[tool_name(operation)].append(operation)
     # Read-only tools first, so the safe ones lead the list clients show.
     for name, operations in sorted(groups.items(), key=lambda group: info(group[1][0]).safety != "read"):
-        server.add_tool(_grouped_tool(name, operations))
+        server.add_tool(_delete_tool(name, operations) if name.endswith("_delete") else _grouped_tool(name, operations))
     return server
 
 
@@ -98,6 +115,8 @@ def instructions_with(update: Update) -> str:
 
 def tool_name(operation: Callable) -> str:
     meta = info(operation)
+    if meta.safety == "delete":
+        return f"{meta.platform.tool_prefix}_delete"
     return f"{meta.platform.tool_prefix}_{meta.noun}_{meta.safety}"
 
 
@@ -106,10 +125,7 @@ def _grouped_tool(name: str, operations: list[Callable]) -> GroupedTool:
     description = "\n\n".join(
         f"method {info(op).verb}: {ParsedFunction.from_function(op).description}" for op in operations
     )
-    if safety == "read":
-        annotations = {"read_only_hint": True}
-    else:
-        annotations = {"read_only_hint": False, "destructive_hint": True, "idempotent_hint": False}
+    annotations = {"read_only_hint": True} if safety == "read" else _DESTRUCTIVE
     return GroupedTool(
         name=name,
         description=description,
@@ -117,6 +133,35 @@ def _grouped_tool(name: str, operations: list[Callable]) -> GroupedTool:
         output_schema=_output_schema(operations),
         annotations=annotations,
         operations={info(op).verb: op for op in operations},
+    )
+
+
+_DESTRUCTIVE = {"read_only_hint": False, "destructive_hint": True, "idempotent_hint": False}
+
+
+def _delete_tool(name: str, operations: list[Callable]) -> DeleteTool:
+    description = "\n\n".join(
+        f"kind {info(op).noun}: {ParsedFunction.from_function(op).description}" for op in operations
+    )
+    asset = ParsedFunction.from_function(operations[0]).input_schema["properties"]["asset"]
+    properties = {
+        "kind": {"type": "string", "enum": [info(op).noun for op in operations]},
+        "id": {"type": "string", "description": "What to delete, by id."},
+        "confirm": {
+            "anyOf": [{"type": "string"}, _NULL],
+            "default": None,
+            "description": "The same id again, once the user agreed. Without it nothing is deleted.",
+        },
+        "asset": {**_nullable({"type": "string"}), "default": None, "description": asset.get("description", "")},
+    }
+    schema = {"type": "object", "properties": properties, "required": ["kind", "id"], "additionalProperties": False}
+    return DeleteTool(
+        name=name,
+        description=description,
+        parameters=schema,
+        output_schema=_output_schema(operations, key="kind"),
+        annotations=_DESTRUCTIVE,
+        operations={info(op).noun: op for op in operations},
     )
 
 
@@ -190,7 +235,8 @@ def _nullable(schema: dict) -> dict:
 _NULL = {"type": "null"}
 
 
-def _output_schema(operations: list[Callable]) -> dict:
+def _output_schema(operations: list[Callable], *, key: str = "method") -> dict:
+    """`key` names the discriminator: the verb under `method`, the noun under `kind`."""
     defs: dict[str, Any] = {}
     branches = []
     for operation in operations:
@@ -202,14 +248,18 @@ def _output_schema(operations: list[Callable]) -> dict:
         branches.append(
             {
                 "type": "object",
-                "properties": {"method": {"const": info(operation).verb}, "result": returned},
-                "required": ["method", "result"],
+                "properties": {key: {"const": _label(operation, key)}, "result": returned},
+                "required": [key, "result"],
             }
         )
     schema = {"type": "object", "oneOf": branches}
     # Inlining $defs strips any discriminator, so it goes on afterwards; FastMCP would inline them later.
     inlined = compress_schema(dereference_refs({**schema, "$defs": defs}), prune_titles=True)
-    return {**inlined, "discriminator": {"propertyName": "method"}}
+    return {**inlined, "discriminator": {"propertyName": key}}
+
+
+def _label(operation: Callable, key: str) -> str:
+    return info(operation).verb if key == "method" else info(operation).noun
 
 
 def _never_null(schema: Any) -> Any:

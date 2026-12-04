@@ -16,7 +16,7 @@ from social_kit.core.operation import operation
 from social_kit.instagram import PLATFORM
 from social_kit.mcp_server import build_server
 
-from .fakes import IG_ID, ig_user, instagram, page, write_login
+from .fakes import FB_COMMENT, IG_ID, fb_comment, ig_user, instagram, page, write_login
 
 pytestmark = pytest.mark.anyio
 PROFILE_URL = f"graph.facebook.com/v26.0/{IG_ID}"
@@ -54,6 +54,54 @@ async def test_a_write_is_marked_destructive_and_returns_its_pacing(mcp, config_
 
     assert (tool.annotations.destructive_hint, tool.annotations.idempotent_hint) == (True, False)
     assert result.structured_content["result"]["details"] == {"pacing": {"writes_last_hour": 0}}
+
+
+FB_COMMENT_URL = f"graph.facebook.com/v26.0/{FB_COMMENT}"
+
+
+async def test_the_delete_tool_takes_kind_id_and_confirm_and_is_destructive(mcp):
+    [tool] = [tool for tool in await mcp.list_tools() if tool.name == "fb_delete"]
+
+    properties = tool.input_schema["properties"]
+    assert sorted(properties) == ["asset", "confirm", "id", "kind"]
+    assert properties["kind"]["enum"] == ["comment"]
+    assert tool.input_schema["required"] == ["kind", "id"]
+    assert (tool.annotations.destructive_hint, tool.annotations.idempotent_hint) == (True, False)
+
+
+async def test_the_delete_tool_answers_confirmation_required_first(mcp, config_dir, fake_graph):
+    write_login(config_dir)
+    fake_graph.on("GET", FB_COMMENT_URL, fb_comment())
+
+    with pytest.raises(ToolError) as caught:
+        await mcp.call_tool("fb_delete", {"kind": "comment", "id": FB_COMMENT})
+
+    message, _, details = str(caught.value).partition(" Details: ")
+    assert message.endswith("(confirmation_required)")
+    assert json.loads(details)["plan"]["id"] == FB_COMMENT
+    assert [call.method for call in fake_graph.calls] == ["GET"]
+
+
+async def test_the_delete_tool_deletes_once_confirmed(mcp, config_dir, fake_graph):
+    write_login(config_dir)
+    fake_graph.on("GET", FB_COMMENT_URL, fb_comment())
+    fake_graph.on("DELETE", FB_COMMENT_URL, {"success": True})
+
+    result = await mcp.call_tool("fb_delete", {"kind": "comment", "id": FB_COMMENT, "confirm": FB_COMMENT})
+
+    assert result.structured_content["kind"] == "comment"
+    assert result.structured_content["result"]["deleted"] is True
+    assert fake_graph.calls[-1].method == "DELETE"
+
+
+async def test_the_delete_tool_rejects_an_unknown_kind(mcp):
+    with pytest.raises(ToolError, match="Kinds: comment"):
+        await mcp.call_tool("fb_delete", {"kind": "page", "id": "1"})
+
+
+async def test_read_only_serves_no_delete_tool():
+    async with Client(build_server(read_only=True)) as served:
+        assert not [tool for tool in await served.list_tools() if tool.name.endswith("_delete")]
 
 
 async def test_text_from_stdin_is_refused_as_stdin_carries_mcp(mcp, config_dir, fake_graph):
