@@ -33,10 +33,18 @@ from .core.output import jsonable
 from .core.updates import Update
 from .meta import guide as meta_guide
 
-INSTRUCTIONS = """\
+_INSTRUCTIONS = """\
 Instagram professional accounts, Facebook Pages and Threads, through Meta's official APIs.
 
-- Tools are named <platform>_<noun>_read or _write; `method` picks the operation.
+- Tools are named <platform>_<noun>_read or _write; `method` picks the operation. Nouns per platform:
+{nouns}
+- Ids are forgiving: a numeric id, a permalink (instagram.com, facebook.com, threads.com or threads.net), a bare
+  shortcode of the user's own post, or @username with or without the @.
+- Lists answer {{items, next_cursor}}: pass next_cursor back as `cursor` for the next page; `limit` defaults to 25,
+  at most 500. A list ends when next_cursor is absent.
+- Rate limits: on rate_limited wait details.retry_after seconds (about an hour without one); on publish_limit
+  check post quota. A recent_writes or limit_in_effect warning means slow down. When details.final is true,
+  stop: don't retry through another asset, login or the CLI; tell the user what Meta said.
 - Every platform tool takes `asset`: which of the user's assets (Instagram accounts, Facebook Pages, Threads
   accounts) to act as, by id, @username or exact name. Omit it for the platform's default asset; the user may
   have several, so make sure which one they mean before writing. auth_status lists them and the defaults.
@@ -46,6 +54,20 @@ Instagram professional accounts, Facebook Pages and Threads, through Meta's offi
   and answers confirmation_required with what it would delete. Show the user and ask; only if they agree, make
   the call in details.rerun. Never fill in confirm on your own.
 """
+
+
+def _instructions(platforms: Collection[str] | None = None) -> str:
+    nouns: dict[str, set[str]] = defaultdict(set)
+    for operation in surface.OPERATIONS:
+        platform = info(operation).platform
+        if platforms is None or platform.name in platforms:
+            nouns[f"{platform.title} ({platform.tool_prefix}_)"].add(info(operation).noun)
+    lines = [f"  {label}: {', '.join(sorted(names))}" for label, names in sorted(nouns.items())]
+    return _INSTRUCTIONS.format(nouns="\n".join(lines))
+
+
+INSTRUCTIONS = _instructions()
+"""The instructions when every platform is served."""
 
 
 class GroupedTool(Tool):
@@ -205,7 +227,9 @@ def build_server(
     platforms: Collection[str] | None = None, *, read_only: bool = False, update: Update | None = None
 ) -> FastMCP:
     """`platforms` (names) limits the platforms served; None serves all. `update` goes into the instructions."""
-    instructions = INSTRUCTIONS if update is None else instructions_with(update)
+    instructions = _instructions(platforms)
+    if update is not None:
+        instructions = instructions_with(update, instructions)
     server = FastMCP("social-kit", version=version("social-kit"), instructions=instructions, mask_error_details=True)
     groups: dict[str, list[Callable]] = defaultdict(list)
     for operation in surface.OPERATIONS:
@@ -221,9 +245,9 @@ def build_server(
     return server
 
 
-def instructions_with(update: Update) -> str:
+def instructions_with(update: Update, instructions: str = INSTRUCTIONS) -> str:
     return (
-        f"{INSTRUCTIONS}- social-kit {update.latest} is out (this server runs {update.current}). After the user's"
+        f"{instructions}- social-kit {update.latest} is out (this server runs {update.current}). After the user's"
         f" first request, tell them once to run `{update.command}` in a terminal and restart the MCP client."
         f" Changelog: {update.changelog}\n"
     )

@@ -454,6 +454,23 @@ async def test_the_asset_line_follows_the_args_indentation(registry, indent):
     assert "How many" not in properties["asset"]["description"]
 
 
+def test_the_instructions_cover_nouns_ids_pagination_and_rate_limits():
+    text = build_server().instructions
+
+    assert len(text) < 4096
+    assert "  Threads (threads_): mention, post, profile, reply\n" in text
+    assert "  Instagram (ig_): audio, collab, comment, dm, hashtag, mention, post, profile, story\n" in text
+    for term in ("permalink", "next_cursor", "retry_after", "publish_limit", "details.final"):
+        assert term in text
+
+
+def test_the_instructions_name_only_the_platforms_served():
+    text = build_server({"threads"}).instructions
+
+    assert "Threads (threads_)" in text
+    assert "Instagram (ig_)" not in text
+
+
 async def test_progress_reaches_the_client_as_progress_notifications(registry, config_dir):
     write_login(config_dir)
 
