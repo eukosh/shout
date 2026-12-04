@@ -145,6 +145,19 @@ def ig_media(media_id: str = "17900000000000001", shortcode: str = "DA1bC2dE3fG"
     }
 
 
+def ig_story(story_id: str = "17900000000000077", **overrides) -> dict:
+    """One Instagram story as Graph returns it: a photo unless overridden."""
+    return {
+        "id": story_id,
+        "media_type": "IMAGE",
+        "media_product_type": "STORY",
+        "media_url": f"https://scontent.example/{story_id}.jpg",
+        "permalink": f"https://www.instagram.com/stories/language_ranch/{story_id}/",
+        "timestamp": "2026-12-01T08:00:00+0000",
+        **overrides,
+    }
+
+
 def graph_page(items: list[dict], after: str | None = None, *, edge: str = f"{IG_ID}/media") -> dict:
     """One page of a Graph edge; with `after`, Meta says there is more (`paging.next`)."""
     paging: dict = {"cursors": {"before": "QVFIUbefore", "after": after or "QVFIUlast"}}

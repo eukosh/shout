@@ -1,19 +1,21 @@
+import functools
 import re
+from typing import Literal
 
 from ...core import assets, insights, links, pages, times
 from ...core import deletes as core_deletes
 from ...core import media as media_slot
 from ...core.assets import Asset
-from ...core.errors import InvalidRequest, NetworkError, NotFound, SkitError
+from ...core.errors import InvalidRequest, NotFound, SkitError
 from ...core.insights import Insights
 from ...core.media.tunnel import Tunnel
 from ...core.models import ActingAsset
 from ...core.operation import operation
 from ...meta import containers
 from ...meta.pages import edge
-from .. import PLATFORM, deletes, discovery, graph
+from .. import PLATFORM, deletes, discovery, graph, publishing
 from .. import insights as ig_insights
-from ..models import Broadcast, Deleted, Post, WrittenPost
+from ..models import Broadcast, Deleted, Post, PublishQuota, WrittenPost
 
 FIELDS = (
     "id,caption,media_type,media_product_type,media_url,thumbnail_url,permalink,shortcode,timestamp,"
@@ -150,51 +152,135 @@ def create_post(
     *,
     caption: str | None = None,
     alt_text: str | None = None,
+    cover: str | None = None,
+    thumb_offset: int | None = None,
+    no_feed: bool = False,
     ai_generated: bool = False,
 ) -> WrittenPost:
-    """Publish a photo to your grid.
+    """Publish to your grid: one photo is a photo post, one video a reel, two or more items a carousel.
 
     A local file reaches Meta through a temporary Cloudflare Quick Tunnel that lasts only this command
     (needs cloudflared installed); a URL must be public. HEIC is refused: convert it to JPEG first.
+    Meta may process a video for up to 15 minutes before skit publishes it.
 
     Args:
-        media: The photo: a local file, or a URL starting with http:// or https://.
+        media: The photos and videos, in order: local files, or URLs starting with http:// or https://.
         caption: The caption: up to 2,200 characters, 30 hashtags and 20 @mentions.
-        alt_text: Text describing the photo for people using screen readers.
+        alt_text: Text describing the photo for people using screen readers. A single photo only.
+        cover: A reel's cover image: a local file or a URL. Reels only.
+        thumb_offset: The reel frame to use as its cover, in milliseconds from the start; cover wins. Reels only.
+        no_feed: Show the reel only in the Reels tab, not on your grid. Reels only.
         ai_generated: Label the post as made or edited with AI.
     """
     asset = assets.current()
-    items = media_slot.items(media)
-    if len(items) != 1 or items[0].kind != "image":
-        raise InvalidRequest("skit publishes a single photo for now; reels and carousels aren't supported yet.")
+    found = media_slot.items([*media, *([cover] if cover is not None else [])])
+    items = found[: len(media)]
+    kind = _publishing(items)
+    _check_options(kind, found[len(media) :], alt_text=alt_text, thumb_offset=thumb_offset, no_feed=no_feed)
     with Tunnel() as tunnel:
-        urls = tunnel.urls(items)
-        container = containers.create(
-            graph,
-            f"/{asset.id}/media",
-            tunnel=tunnel,
-            urls=urls,
-            image_url=urls[0],
-            caption=caption,
-            alt_text=alt_text,
-            is_ai_generated="true" if ai_generated else None,
-        )
-        containers.wait(graph, container, kind="image", tunnel=tunnel, urls=urls, check=CHECK)
-        try:
-            published = graph.post(f"/{asset.id}/media_publish", creation_id=container)["id"]
-        except NetworkError as e:
-            raise NetworkError(str(e), reason=e.reason, details={**e.details, "check": CHECK}) from e
+        urls = tunnel.urls(found)
+        labels = {"caption": caption, "is_ai_generated": "true" if ai_generated else None}
+        create = functools.partial(containers.create, graph, f"/{asset.id}/media", tunnel=tunnel)
+        wait = functools.partial(containers.wait, graph, tunnel=tunnel, check=CHECK)
+        if kind == "photo":
+            container = create(urls=urls, image_url=urls[0], alt_text=alt_text, **labels)
+        elif kind == "reel":
+            container = create(
+                urls=urls,
+                media_type="REELS",
+                video_url=urls[0],
+                cover_url=urls[1] if cover is not None else None,
+                thumb_offset=thumb_offset,
+                share_to_feed="false" if no_feed else None,
+                **labels,
+            )
+        else:
+            pairs = list(zip(items, urls, strict=True))
+            children = [create(urls=[url], is_carousel_item="true", **_source(item, url)) for item, url in pairs]
+            # Meta processes the children side by side; each still gets its own full wait.
+            for (item, url), child in zip(pairs, children, strict=True):
+                wait(child, kind=item.kind, urls=[url])
+            container = create(urls=urls, media_type="CAROUSEL", children=",".join(children), **labels)
+        wait(container, kind="video" if kind == "reel" else "image", urls=urls)
+        published = publishing.publish(container, check=CHECK)
     try:
         return to_post(graph.get(f"/{published}", fields=FIELDS), asset, WrittenPost)
     except SkitError:
         return WrittenPost(
             id=published,
-            kind="photo",
+            kind=kind,
             caption=caption,
             url=f"https://www.instagram.com/{asset.username or ''}",
             asset=ActingAsset.of(asset),
             note="Published, but reading it back failed, so url is your profile. `skit ig post list` shows it.",
         )
+
+
+@operation(platform=PLATFORM, noun="post", verb="quota", safety="read", scopes=PUBLISH_SCOPES)
+def publish_quota() -> PublishQuota:
+    """How many posts you have published through the API in the rolling 24 hours, and how many are left.
+
+    Meta's documents name both 50 and 100 as the limit, so skit reads it from Meta each time.
+    """
+    asset = assets.current()
+    data = graph.get(f"/{asset.id}/content_publishing_limit", fields="quota_usage,config")
+    entry = (data.get("data") or [{}])[0]
+    config = entry.get("config") or {}
+    used, total = entry.get("quota_usage"), config.get("quota_total")
+    return PublishQuota(
+        quota_usage=used,
+        quota_total=total,
+        quota_duration=config.get("quota_duration"),
+        left=max(total - used, 0) if used is not None and total is not None else None,
+        asset=ActingAsset.of(asset),
+    )
+
+
+@operation(
+    platform=PLATFORM,
+    noun="post",
+    verb="update",
+    safety="write",
+    pacing="reply",
+    scopes=(*SCOPES, "instagram_manage_comments"),
+)
+def update_post(post: str, *, comments: Literal["on", "off"]) -> WrittenPost:
+    """Turn comments on or off on one of your posts. The API can't edit a caption: this is the only edit.
+
+    Args:
+        post: The post's id, its link, or the shortcode from its link.
+        comments: on lets people comment, off stops them.
+    """
+    asset = assets.current()
+    target = post_id(post)
+    graph.post(f"/{target}", comment_enabled="true" if comments == "on" else "false")
+    return to_post(graph.get(f"/{target}", fields=FIELDS), asset, WrittenPost)
+
+
+def _publishing(items: list[media_slot.Media]) -> Literal["photo", "reel", "carousel"]:
+    """What the items publish as."""
+    if len(items) > 1:
+        return "carousel"
+    if not items:
+        raise InvalidRequest("Give a photo or video to publish.")
+    return "photo" if items[0].kind == "image" else "reel"
+
+
+def _source(item: media_slot.Media, url: str) -> dict[str, str]:
+    """The container parameters naming an image or a video."""
+    return {"image_url": url} if item.kind == "image" else {"media_type": "VIDEO", "video_url": url}
+
+
+def _check_options(
+    kind: str, cover: list[media_slot.Media], *, alt_text: str | None, thumb_offset: int | None, no_feed: bool
+) -> None:
+    if alt_text is not None and kind != "photo":
+        raise InvalidRequest("alt_text applies to a single photo; Meta takes none for a reel or a carousel.")
+    given = {"cover": bool(cover), "thumb_offset": thumb_offset is not None, "no_feed": no_feed}
+    if kind != "reel" and (reel_only := [name for name, on in given.items() if on]):
+        raise InvalidRequest(f"{', '.join(reel_only)} applies to a reel only: publish a single video.")
+    if cover and cover[0].kind != "image":
+        raise InvalidRequest(f"The cover {cover[0].given} is a video; give an image.")
 
 
 @operation(
