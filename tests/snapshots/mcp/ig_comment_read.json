@@ -6,7 +6,7 @@
     "read_only_hint": true,
     "title": null
   },
-  "description": "method list: The top-level comments on a post, newest first. Replies under them: `comment replies`.\n\nmethod replies: The replies under a comment.",
+  "description": "method list: Top-level comments on a post. Replies under them: `comment replies`.\n\nmethod replies: The replies under a comment.",
   "input_schema": {
     "additionalProperties": false,
     "properties": {
@@ -65,6 +65,22 @@
         ],
         "type": "string"
       },
+      "order": {
+        "anyOf": [
+          {
+            "enum": [
+              "newest",
+              "top"
+            ],
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "newest first, or top: as Instagram shows them, most relevant first. Default: \"newest\". Applies to: list."
+      },
       "post": {
         "anyOf": [
           {
@@ -75,7 +91,7 @@
           }
         ],
         "default": null,
-        "description": "The post's id; your own posts also by link or shortcode. Applies to: list."
+        "description": "The post's id, or your own post's link or shortcode. Applies to: list."
       }
     },
     "required": [

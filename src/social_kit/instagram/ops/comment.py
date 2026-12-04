@@ -1,3 +1,5 @@
+from typing import Literal
+
 from ...core import assets, inputs, pages
 from ...core.errors import InvalidRequest, SkitError
 from ...core.models import ActingAsset
@@ -11,19 +13,25 @@ FIELDS = "id,text,timestamp,username,from,hidden,like_count,parent_id,media{id,p
 PAGE_CAP = 50
 """Meta returns at most 50 comments per request."""
 SCOPES = ("instagram_basic", "instagram_manage_comments", "pages_read_engagement")
+EDGES = {"newest": "comments", "top": "ordered_comments"}
 
 
 @operation(platform=PLATFORM, noun="comment", verb="list", safety="read", scopes=SCOPES, paginated=True)
-def list_comments(post: str, *, limit: int = 25, cursor: str | None = None) -> pages.Listing[Comment]:
-    """The top-level comments on a post, newest first. Replies under them: `comment replies`.
+def list_comments(
+    post: str, *, order: Literal["newest", "top"] = "newest", limit: int = 25, cursor: str | None = None
+) -> pages.Listing[Comment]:
+    """Top-level comments on a post. Replies under them: `comment replies`.
 
     Args:
-        post: The post's id; your own posts also by link or shortcode.
+        post: The post's id, or your own post's link or shortcode.
+        order: newest first, or top: as Instagram shows them, most relevant first.
         limit: How many comments, 1 to 500.
         cursor: The next_cursor of the previous page, to read on.
     """
-    fetch = edge(graph, f"/{post_id(post)}/comments", fields=FIELDS)
-    return _listing(pages.read(fetch, listing="instagram comment list", limit=limit, cursor=cursor, cap=PAGE_CAP))
+    target = post_id(post)
+    fetch = edge(graph, f"/{target}/{EDGES[order]}", fields=FIELDS)
+    listing = f"instagram comment list {order} {target}"
+    return _listing(pages.read(fetch, listing=listing, limit=limit, cursor=cursor, cap=PAGE_CAP), post=target)
 
 
 @operation(platform=PLATFORM, noun="comment", verb="replies", safety="read", scopes=SCOPES, paginated=True)
@@ -111,12 +119,13 @@ def comment_id(comment: str) -> str:
     return given
 
 
-def _listing(listing: pages.Listing) -> pages.Listing[Comment]:
+def _listing(listing: pages.Listing, *, post: str | None = None) -> pages.Listing[Comment]:
     asset = assets.current()
-    return pages.Listing(items=[_comment(item, asset) for item in listing.items], next_cursor=listing.next_cursor)
+    items = [_comment(item, asset, post=post) for item in listing.items]
+    return pages.Listing(items=items, next_cursor=listing.next_cursor)
 
 
-def _comment[T: Comment](data: dict, asset: assets.Asset, model: type[T] = Comment) -> T:
+def _comment[T: Comment](data: dict, asset: assets.Asset, model: type[T] = Comment, *, post: str | None = None) -> T:
     media = data.get("media") or {}
     author = data.get("from") or {}
     return model.model_validate(
@@ -124,7 +133,7 @@ def _comment[T: Comment](data: dict, asset: assets.Asset, model: type[T] = Comme
             **data,
             "user_id": author.get("id"),
             "username": data.get("username") or author.get("username"),
-            "post_id": media.get("id"),
+            "post_id": media.get("id") or post,
             "url": media.get("permalink"),
             "asset": ActingAsset.of(asset),
         }

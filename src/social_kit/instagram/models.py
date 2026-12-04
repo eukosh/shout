@@ -26,6 +26,7 @@ class Post(BaseModel):
 
     id: str
     kind: Literal["photo", "reel", "carousel"]
+    username: str | None = Field(None, description="The author, on posts read from other accounts.")
     caption: str | None = None
     media_url: str | None = Field(None, description="The photo or video file. Meta leaves it out for some reels.")
     thumbnail_url: str | None = Field(None, description="A reel's cover image.")
@@ -36,6 +37,15 @@ class Post(BaseModel):
     comments_count: int | None = None
     is_comment_enabled: bool | None = None
     url: str
+    asset: ActingAsset
+
+
+class Broadcast(BaseModel):
+    """A live video being broadcast now."""
+
+    id: str
+    username: str | None = None
+    url: str | None = None
     asset: ActingAsset
 
 
@@ -57,3 +67,37 @@ class Comment(BaseModel):
 
 class WrittenComment(Comment, Written):
     """The comment as it stands after the write."""
+
+
+class Audio(BaseModel):
+    """A track or original sound a reel can use."""
+
+    audio_id: str = Field(description="Pass to `post create --audio`.")
+    kind: Literal["music", "original"]
+    title: str | None = None
+    display_artist: str | None = Field(None, description="Music only.")
+    ig_username: str | None = Field(None, description="Original sounds only: whose sound it is.")
+    duration_in_ms: int | None = None
+    cover_artwork_thumbnail_uri: str | None = Field(None, description="Music only.")
+    profile_picture_url: str | None = Field(None, description="Original sounds only.")
+    download_url: str | None = Field(None, description="A preview; expires after about 1.5 days.")
+    on_platform_audio_preview_link: str | None = None
+    is_ads_eligible: bool | None = None
+    asset: ActingAsset
+
+
+class CollabInvite(BaseModel):
+    """Another account's post inviting you to be a collaborator."""
+
+    media_id: str
+    media_owner_username: str | None = None
+    caption: str | None = None
+    media_url: str | None = Field(None, description="Meta leaves it out for some videos.")
+    asset: ActingAsset
+
+
+class Hashtag(BaseModel):
+    id: str
+    name: str | None = Field(None, description="Lowercase, without #.")
+    url: str | None = None
+    asset: ActingAsset

@@ -55,24 +55,28 @@ class Graph:
         delays = RETRY_DELAYS if method == "GET" else ()
         for attempt in range(len(delays) + 1):
             try:
-                return self._send(method, f"{self.base}{path}", request, asset)
+                return _send(method, f"{self.base}{path}", request, asset)
             except NetworkError:
                 if attempt == len(delays):
                     raise
                 time.sleep(delays[attempt])
         raise AssertionError("unreachable")
 
-    def _send(self, method: str, url: str, request: dict, asset: assets.Asset) -> dict:
-        try:
-            response = _client().request(method, url, **request)
-        except httpx.TransportError as e:
-            raise NetworkError(
-                f"Could not reach Meta ({type(e).__name__}). Retry later.", reason="meta_unavailable"
-            ) from e
-        _check_usage(response)
-        if response.is_error:
-            raise errors.from_response(response, asset=asset, operation=running())
-        return response.json()
+
+def send(method: str, url: str, params: dict[str, Any]) -> dict:
+    """One request outside any operation (logins, their checks), sent as given: no token or proof added."""
+    return _send(method, url, {"params": params}, None)
+
+
+def _send(method: str, url: str, request: dict, asset: assets.Asset | None) -> dict:
+    try:
+        response = _client().request(method, url, **request)
+    except httpx.TransportError as e:
+        raise NetworkError(f"Could not reach Meta ({type(e).__name__}). Retry later.", reason="meta_unavailable") from e
+    _check_usage(response)
+    if response.is_error:
+        raise errors.from_response(response, asset=asset, operation=running())
+    return response.json()
 
 
 def _check_usage(response: httpx.Response) -> None:
