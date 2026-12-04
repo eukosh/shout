@@ -9,5 +9,7 @@ DEV_MODE = (
 
 
 def beyond(error: SkitError) -> SkitError:
-    """Meta's refusal, saying that development mode may be why."""
+    """Meta's refusal, saying that development mode may be why; one skit knows the reason for stays as it is."""
+    if error.reason:
+        return error
     return type(error)(f"{error} {DEV_MODE}", details=error.details)

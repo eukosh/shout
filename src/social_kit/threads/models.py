@@ -1,8 +1,8 @@
 """What Threads operations return."""
 
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, BeforeValidator, Field
 
 from ..core.models import ActingAsset, Time, Written
 
@@ -44,6 +44,33 @@ class WrittenPost(Post, Written):
     """The post as published."""
 
     note: str | None = None
+
+
+def _id(value: object) -> object:
+    """Meta gives a related post as `{"id": ...}`; skit shows just the id."""
+    return value.get("id") if isinstance(value, dict) else value
+
+
+MediaId = Annotated[str | None, BeforeValidator(_id)]
+
+
+class Reply(Post):
+    """A reply: a post in its own right, under a root post."""
+
+    root_post: MediaId = Field(None, description="The id of the post the conversation started from.")
+    replied_to: MediaId = Field(None, description="The id of the post or reply it answers.")
+    is_reply_owned_by_me: bool | None = None
+    hide_status: str | None = Field(
+        None, description="HIDDEN when hidden, NOT_HUSHED or UNHUSHED when shown; also COVERED, BLOCKED, RESTRICTED."
+    )
+    has_replies: bool | None = None
+
+
+class WrittenReply(Reply, Written):
+    """The reply as it stands after the write."""
+
+    kind: Kind | None = Field(None, description="Absent when reading a hidden or shown reply back failed.")  # type: ignore[assignment]
+    note: str | None = Field(None, description="Set when reading the reply back failed; the write went through.")
 
 
 class Quota(BaseModel):

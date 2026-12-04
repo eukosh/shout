@@ -313,3 +313,23 @@ def th_post(post_id: str = "18000000000000001", shortcode: str = "DTh1bC2dE3f", 
         "is_quote_post": False,
         **overrides,
     }
+
+
+def th_reply(reply_id: str = "18000000000000101", shortcode: str = "DTr1pL2yA3b", **overrides) -> dict:
+    """One Threads reply as Graph returns it: someone's text reply to your post unless overridden."""
+    return th_post(
+        reply_id,
+        shortcode,
+        **{
+            "permalink": f"https://www.threads.com/@justadev.show/post/{shortcode}",
+            "text": "Love the ranch",
+            "username": "justadev.show",
+            "is_reply": True,
+            "is_reply_owned_by_me": False,
+            "root_post": {"id": "18000000000000009"},
+            "replied_to": {"id": "18000000000000009"},
+            "hide_status": "NOT_HUSHED",
+            "has_replies": False,
+            **overrides,
+        },
+    )

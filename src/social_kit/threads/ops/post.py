@@ -1,4 +1,6 @@
 import re
+from collections.abc import Sequence
+from typing import Literal
 
 from ...core import assets, links, pages, times
 from ...core import deletes as core_deletes
@@ -36,6 +38,9 @@ KINDS = {
     "AUDIO": "audio",
     "REPOST_FACADE": "repost",
 }
+Mine = Literal["threads", "replies"]
+MINE: dict[Mine, str] = {"threads": "posts", "replies": "replies"}
+"""Your own edges a link or shortcode is looked up in, and what they hold."""
 
 
 @operation(platform=PLATFORM, noun="post", verb="list", safety="read", scopes=SCOPES, paginated=True)
@@ -73,9 +78,9 @@ def get_post(post: str) -> Post:
         post: The post's id; your own posts also by link (threads.com or threads.net) or shortcode.
     """
     asset = assets.current()
-    code = _code(post, asset)
+    code = shortcode(post, asset)
     if code is not None:
-        return _find(code, asset)
+        return to_post(find(code, asset), asset)
     try:
         return to_post(graph.get(f"/{post.strip()}", fields=FIELDS), asset)
     except (NotFound, Forbidden) as e:
@@ -155,7 +160,7 @@ def delete_post(post: str, *, confirm: str | None = None) -> Deleted:
     return deletes.delete(
         target,
         confirm,
-        names={post.strip(), *filter(None, [_code(post, asset)])},
+        names={post.strip(), *filter(None, [shortcode(post, asset)])},
         fields=FIELDS,
         plan=lambda data: deleted(to_post(data, asset)),
     )
@@ -206,15 +211,15 @@ def deleted(post: Post) -> Deleted:
     )
 
 
-def post_id(post: str) -> str:
-    """The id of a post given by id, or of your own post given by link or shortcode."""
+def post_id(post: str, mine: Sequence[Mine] = ("threads",)) -> str:
+    """The id of a post or reply given by id, or of your own given by link or shortcode, looked for in `mine`."""
     asset = assets.current()
-    code = _code(post, asset)
-    return post.strip() if code is None else _find(code, asset).id
+    code = shortcode(post, asset)
+    return post.strip() if code is None else find(code, asset, mine)["id"]
 
 
-def _code(post: str, asset: Asset) -> str | None:
-    """The shortcode of a link to your post, or a bare shortcode; None for a post id."""
+def shortcode(post: str, asset: Asset) -> str | None:
+    """The shortcode of a link to your post or reply, or a bare shortcode; None for an id."""
     given = post.strip()
     if given.isdigit():
         return None
@@ -229,22 +234,26 @@ def _code(post: str, asset: Asset) -> str | None:
     author = next((segment[1:] for segment in found[0] if segment.startswith("@")), None)
     if author and author.casefold() != (asset.username or "").casefold():
         raise InvalidRequest(
-            f"That link is to @{author}'s post or reply, and only your own posts are found by link. "
+            f"That link is to @{author}'s post or reply, and only your own posts and replies are found by link. "
             "Pass its id; for a reply under your post, `skit th reply list POST` shows it."
         )
     return code
 
 
-def _find(code: str, asset: Asset) -> Post:
-    read = 0
-    for item in pages.every(edge(graph, f"/{asset.id}/threads", fields=FIELDS), cap=PAGE_CAP):
-        read += 1
-        link = links.post_code(item.get("permalink") or "", sites=SITES, kinds=("post",))
-        if code in (item.get("shortcode"), link):
-            return to_post(item, asset)
+def find(code: str, asset: Asset, mine: Sequence[Mine] = ("threads",)) -> dict:
+    """Your post or reply as Graph returns it (`FIELDS`) with this shortcode, reading each edge in `mine` in turn."""
+    read = []
+    for name in mine:
+        count = 0
+        for item in pages.every(edge(graph, f"/{asset.id}/{name}", fields=FIELDS), cap=PAGE_CAP):
+            count += 1
+            link = links.post_code(item.get("permalink") or "", sites=SITES, kinds=("post",))
+            if code in (item.get("shortcode"), link):
+                return item
+        read.append(f"{count} {MINE[name]}")
     raise NotFound(
-        f"None of your {read} posts has the shortcode {code}. Only your own posts are found by link or shortcode; "
-        "pass anyone else's post by id."
+        f"None of your {' or '.join(read)} has the shortcode {code}. Only your own posts and replies are found by "
+        "link or shortcode; pass anyone else's by id."
     )
 
 
