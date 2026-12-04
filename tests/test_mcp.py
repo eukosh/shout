@@ -44,6 +44,26 @@ async def test_profile_get_returns_method_and_result(mcp, config_dir, fake_graph
     assert "website" not in result.structured_content["result"]
 
 
+async def test_a_write_is_marked_destructive_and_returns_its_pacing(mcp, config_dir, fake_graph):
+    write_login(config_dir)
+    fake_graph.on("POST", "graph.facebook.com/v26.0/1/comments", {"id": "4"})
+    fake_graph.on("GET", "graph.facebook.com/v26.0/4", {"id": "4", "text": "Thanks!"})
+    [tool] = [tool for tool in await mcp.list_tools() if tool.name == "ig_comment_write"]
+
+    result = await mcp.call_tool("ig_comment_write", {"method": "create", "post": "1", "text": "Thanks!"})
+
+    assert (tool.annotations.destructive_hint, tool.annotations.idempotent_hint) == (True, False)
+    assert result.structured_content["result"]["details"] == {"pacing": {"writes_last_hour": 0}}
+
+
+async def test_text_from_stdin_is_refused_as_stdin_carries_mcp(mcp, config_dir, fake_graph):
+    write_login(config_dir)
+
+    with pytest.raises(ToolError, match="text_file can't be -"):
+        await mcp.call_tool("ig_comment_write", {"method": "create", "post": "1", "text_file": "-"})
+    assert not fake_graph.calls
+
+
 async def test_read_tools_are_marked_read_only(mcp):
     [tool] = [tool for tool in await mcp.list_tools() if tool.name == "ig_profile_read"]
 

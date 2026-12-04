@@ -7,10 +7,21 @@ so every new method needs an entry here. A third key part names another sample o
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from .fakes import IG_ID, FakeGraph, account_insight, graph_page, ig_media, ig_user, media_insight, series_insight
+from .fakes import (
+    IG_ID,
+    FakeGraph,
+    account_insight,
+    graph_page,
+    ig_comment,
+    ig_media,
+    ig_user,
+    media_insight,
+    series_insight,
+)
 
 GRAPH = "graph.facebook.com/v26.0"
 MEDIA = f"{GRAPH}/{IG_ID}/media"
+COMMENT = "17950000000000001"
 HASHTAG_ID = "17843853986012965"
 POST = "17900000000000009"
 STORY = "17900000000000077"
@@ -117,5 +128,37 @@ SAMPLES: dict[tuple[str, ...], Sample] = {
             graph_page([{"id": "5", "text": "Hi", "timestamp": "2026-11-30T11:00:00+0000"}], edge="1/ordered_comments"),
         ),
         {"post": "1", "order": "top"},
+    ),
+    ("ig_comment_read", "replies"): Sample(
+        lambda graph: graph.on("GET", f"{GRAPH}/{COMMENT}/replies", graph_page([ig_comment("2", parent_id=COMMENT)])),
+        {"comment": COMMENT},
+    ),
+    ("ig_comment_write", "create"): Sample(
+        lambda graph: (
+            graph.on("POST", f"{GRAPH}/{POST}/comments", {"id": "3"}),
+            graph.on("GET", f"{GRAPH}/3", ig_comment("3")),
+        ),
+        {"post": POST, "text": "Thanks!"},
+    ),
+    ("ig_comment_write", "reply"): Sample(
+        lambda graph: (
+            graph.on("POST", f"{GRAPH}/{COMMENT}/replies", {"id": "4"}),
+            graph.on("GET", f"{GRAPH}/4", {}, status=400),
+        ),
+        {"comment": COMMENT, "text": "Thank you"},
+    ),
+    ("ig_comment_write", "hide"): Sample(
+        lambda graph: (
+            graph.on("POST", f"{GRAPH}/{COMMENT}", {"success": True}),
+            graph.on("GET", f"{GRAPH}/{COMMENT}", ig_comment(hidden=True)),
+        ),
+        {"comment": COMMENT},
+    ),
+    ("ig_comment_write", "unhide"): Sample(
+        lambda graph: (
+            graph.on("POST", f"{GRAPH}/{COMMENT}", {"success": True}),
+            graph.on("GET", f"{GRAPH}/{COMMENT}", ig_comment()),
+        ),
+        {"comment": COMMENT},
     ),
 }

@@ -12,11 +12,13 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Literal
 
-from . import assets, notices
+from . import assets, ledger, notices
+from .errors import SkitError
+from .models import WriteDetails, Written
 from .platforms import Platform
 
 Safety = Literal["read", "write", "delete"]
-Pacing = Literal["publish", "reply", "dm"]
+Pacing = ledger.Kind
 
 
 @dataclass(frozen=True)
@@ -60,10 +62,13 @@ def operation[**P, R](
     def decorate(fn: Callable[P, R]) -> Callable[P, R]:
         @functools.wraps(fn)
         def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
-            with assets.acting_as(platform, kwargs.pop(ASSET, None)), notices.scope():  # type: ignore
+            with assets.acting_as(platform, kwargs.pop(ASSET, None)) as asset, notices.scope():  # type: ignore
+                outermost = _running.get() is None
                 token = _running.set(meta)
                 try:
-                    return fn(*args, **kwargs)
+                    if not outermost:  # the outer call keeps the ledger
+                        return fn(*args, **kwargs)
+                    return _ledgered(meta, asset, lambda: fn(*args, **kwargs))
                 finally:
                     _running.reset(token)
 
@@ -73,6 +78,21 @@ def operation[**P, R](
         return wrapper
 
     return decorate
+
+
+def _ledgered[R](meta: OperationInfo, asset: assets.Asset, call: Callable[[], R]) -> R:
+    """Run the call under the write ledger: pace check before a paced write, the write or Meta's limit after."""
+    pacing = ledger.before(asset, meta.pacing) if meta.pacing else None
+    try:
+        result = call()
+    except SkitError as e:
+        ledger.limited(asset, meta.pacing, e)
+        raise
+    if meta.pacing:
+        ledger.wrote(asset, meta.pacing)
+        if isinstance(result, Written):
+            result.details = (result.details or WriteDetails()).model_copy(update={"pacing": pacing})
+    return result
 
 
 def info(fn: Callable) -> OperationInfo:

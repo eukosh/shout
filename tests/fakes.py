@@ -192,3 +192,18 @@ def media_insight(media_id: str, name: str, value: int) -> dict:
         "description": f"About {name}.",
         "id": f"{media_id}/insights/{name}/lifetime",
     }
+
+
+def ig_comment(comment_id: str = "17950000000000001", **overrides) -> dict:
+    """One Instagram comment as Graph returns it, on the default post."""
+    return {
+        "id": comment_id,
+        "text": "Love it",
+        "timestamp": "2026-12-01T09:00:00+0000",
+        "username": "visitor",
+        "from": {"id": "9000000000000001", "username": "visitor"},
+        "hidden": False,
+        "like_count": 1,
+        "media": {"id": "17900000000000001", "permalink": "https://www.instagram.com/p/DA1bC2dE3fG/"},
+        **overrides,
+    }

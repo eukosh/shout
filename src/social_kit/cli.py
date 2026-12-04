@@ -64,8 +64,16 @@ def _command(operation: Callable) -> Callable:
         return operation(*args, **kwargs)
 
     spelled = Annotated[str | None, cyclopts.Parameter(name="--as")]
-    parameters = inspect.signature(operation).parameters.values()
-    publish_parameters(command, [p.replace(annotation=spelled) if p.name == ASSET else p for p in parameters])
+    parameters = [
+        p.replace(annotation=spelled)
+        if p.name == ASSET
+        # `--text-file -` reads stdin; cyclopts would otherwise take `-` for a flag.
+        else p.replace(annotation=Annotated[p.annotation, cyclopts.Parameter(allow_leading_hyphen=True)])
+        if p.name.endswith("_file")
+        else p
+        for p in inspect.signature(operation).parameters.values()
+    ]
+    publish_parameters(command, parameters)
     return command
 
 
