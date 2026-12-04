@@ -5,17 +5,21 @@ defaulting to null; its output is `{method, result}`, published as an object-roo
 FastMCP would wrap a union under a second `result` and strip the discriminator.
 """
 
+import contextlib
 import functools
 import inspect
+import itertools
 import json
 from collections import defaultdict
 from collections.abc import Callable, Collection
 from importlib.metadata import version
 from typing import Annotated, Any, get_type_hints
 
+import anyio.from_thread
 import anyio.to_thread
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
+from fastmcp.server.dependencies import get_context
 from fastmcp.tools import Tool, ToolResult
 from fastmcp.tools.function_parsing import ParsedFunction
 from fastmcp.utilities.json_schema import compress_schema, dereference_refs
@@ -23,7 +27,7 @@ from pydantic import BaseModel, Field, TypeAdapter, ValidationError, create_mode
 from pydantic.json_schema import SkipJsonSchema
 
 from . import surface
-from .core import errors, logins
+from .core import errors, logins, notices
 from .core.operation import info
 from .core.output import jsonable
 from .core.updates import Update
@@ -175,9 +179,26 @@ async def _call(
         raise _tool_error(errors.InvalidRequest(f"Invalid parameters for {label}: {e}")) from e
     call = functools.partial(operation, **{name: getattr(validated, name) for name in given})
     try:
-        return await anyio.to_thread.run_sync(call)
+        with notices.listening(_progress_reporter()):
+            return await anyio.to_thread.run_sync(call)
     except errors.SkitError as e:
         raise _tool_error(rephrase(e)) from e
+
+
+def _progress_reporter() -> notices.Sink:
+    """Progress as the call's MCP progress notifications, numbered in order; the client asks for them or not."""
+    context = get_context()
+    numbered = itertools.count(1)
+
+    def report(notice: dict) -> None:
+        progress = notice["progress"]
+        percent = progress["details"].get("percent")
+        message = progress["message"] if percent is None else f"{progress['message']} {percent}%"
+        # A lost notification must not stop a publish halfway.
+        with contextlib.suppress(Exception):
+            anyio.from_thread.run(context.report_progress, next(numbered), None, message)
+
+    return report
 
 
 def build_server(

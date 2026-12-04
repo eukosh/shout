@@ -239,6 +239,17 @@ def test_one_video_is_a_reel(capsys, logged_in, fake_graph):
     assert (result["id"], result["kind"]) == (POST, "reel")
 
 
+def test_waiting_on_processing_says_so_on_stderr(capsys, logged_in, fake_graph):
+    fake_graph.on("POST", CREATE, {"id": CONTAINER})
+    published(fake_graph, media_type="VIDEO", media_product_type="REELS")
+
+    _, _, lines = run(capsys, "ig", "post", "create", VIDEO_URL)
+
+    assert {"reason": "container_processing", "message": "waiting for Meta to process the video"}.items() <= lines[0][
+        "progress"
+    ].items()
+
+
 def test_a_reel_takes_a_cover_a_thumb_offset_and_can_stay_off_the_grid(capsys, logged_in, fake_graph):
     fake_graph.on("POST", CREATE, {"id": CONTAINER})
     published(fake_graph, media_type="VIDEO", media_product_type="REELS")
@@ -390,15 +401,14 @@ def test_a_local_photo_is_served_to_meta_through_the_tunnel(capsys, logged_in, f
     assert response.headers["cache-control"] == "no-store"
     assert response.headers["content-type"] == "image/jpeg"
     assert cloudflared.lookups == ["fake-words.trycloudflare.com"]
-    assert notices == [
-        {
-            "progress": {
-                "reason": "tunnel_opening",
-                "message": "Exposing 1 file through a temporary tunnel.",
-                "details": {"files": 1},
-            }
+    assert notices[0] == {
+        "progress": {
+            "reason": "tunnel_opening",
+            "message": "Exposing 1 file through a temporary tunnel.",
+            "details": {"files": 1},
         }
-    ]
+    }
+    assert [notice["progress"]["reason"] for notice in notices[1:]] == ["container_processing"]
 
 
 def test_one_tunnel_serves_every_local_file_of_a_carousel(capsys, logged_in, fake_graph, cloudflared, photo):

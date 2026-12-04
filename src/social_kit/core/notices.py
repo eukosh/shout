@@ -1,6 +1,6 @@
-"""Warnings and progress for stderr, `{"warning" | "progress": {"reason", "message", "details"}}`, redacted.
+"""Warnings and progress, `{"warning" | "progress": {"reason", "message", "details"}}`, redacted.
 
-The adapter decides how they show. Inside an operation call each warning reason is emitted at most once.
+They go to stderr, and progress also to the MCP call it belongs to; the adapter decides how they show. Inside an operation call each warning reason is emitted at most once.
 """
 
 from collections.abc import Callable, Generator
@@ -14,6 +14,7 @@ Sink = Callable[[dict[str, Any]], None]
 
 _sink: Sink | None = None
 _emitted: ContextVar[set[str] | None] = ContextVar("social_kit_warned", default=None)
+_listener: ContextVar[Sink | None] = ContextVar("social_kit_progress_listener", default=None)
 
 
 def set_sink(sink: Sink | None) -> None:
@@ -45,6 +46,21 @@ def warn(reason: str, message: str, **details: Any) -> None:
         _sink(redact({"warning": {"reason": reason, "message": message, "details": details}}))
 
 
-def progress(reason: str, message: str, **details: Any) -> None:
-    if _sink is not None:
-        _sink(redact({"progress": {"reason": reason, "message": message, "details": details}}))
+@contextmanager
+def listening(sink: Sink) -> Generator[None]:
+    """Progress inside the block also goes to `sink`, e.g. one MCP call's progress notifications."""
+    token = _listener.set(sink)
+    try:
+        yield
+    finally:
+        _listener.reset(token)
+
+
+def progress(reason: str, message: str, *, percent: int | None = None, **details: Any) -> None:
+    """`percent` when the step's share done is known; the adapter decides how often to show it."""
+    if percent is not None:
+        details["percent"] = percent
+    notice = redact({"progress": {"reason": reason, "message": message, "details": details}})
+    for sink in (_sink, _listener.get()):
+        if sink is not None:
+            sink(notice)

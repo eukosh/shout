@@ -3,6 +3,7 @@
 Local files go to Meta as bytes (reels through rupload, long-form video in chunks); no tunnel.
 """
 
+import itertools
 import json
 from email import policy
 from email.parser import BytesParser
@@ -135,6 +136,53 @@ def test_a_wide_local_video_is_long_form_sent_in_the_chunks_meta_asks_for(capsys
     }
     assert (result["id"], result["kind"]) == (VIDEO, "video")
     assert not calls(fake_graph, "POST", f"{RUPLOAD}/{VIDEO}")
+
+
+def in_small_chunks(fake_graph) -> None:
+    size = LANDSCAPE.stat().st_size
+    cuts = [*range(0, size, 100), size]
+    long_form_flow(fake_graph, [*itertools.pairwise(cuts), (size, size)])
+
+
+def test_an_upload_reports_its_progress_every_10_percent_to_an_agent(capsys, logged_in, fake_graph, clock):
+    in_small_chunks(fake_graph)
+
+    code = main(["fb", "post", "create", str(LANDSCAPE), "--text", "Barn tour"])
+
+    _, err = capsys.readouterr()
+    assert code == 0
+    lines = [json.loads(line)["progress"] for line in err.splitlines() if "video_uploading" in line]
+    assert [line["details"]["percent"] // 10 for line in lines] == list(range(11))
+    assert lines[-1]["details"]["percent"] == 100
+
+
+def test_a_person_sees_one_upload_line_rewritten_in_place(capsys, logged_in, fake_graph, clock, monkeypatch):
+    in_small_chunks(fake_graph)
+    monkeypatch.setattr("sys.stderr.isatty", lambda: True)
+
+    main(["fb", "post", "create", str(LANDSCAPE), "--text", "Barn tour"])
+
+    _, err = capsys.readouterr()
+    assert "\ruploading the video (0.0 MB) 6%" in err
+    assert "\ruploading the video (0.0 MB) 100%\n" in err
+
+
+def test_an_error_mid_upload_starts_on_its_own_line(capsys, logged_in, fake_graph, clock, monkeypatch):
+    fake_graph.respond(
+        "POST",
+        VIDEOS,
+        httpx.Response(
+            200, json={"upload_session_id": "S1", "video_id": VIDEO, "start_offset": "0", "end_offset": "100"}
+        ),
+        httpx.Response(500, json={"error": {"message": "Down.", "code": 2}}),
+    )
+    monkeypatch.setattr("sys.stderr.isatty", lambda: True)
+
+    code = main(["fb", "post", "create", str(LANDSCAPE), "--text", "Barn tour"])
+
+    _, err = capsys.readouterr()
+    assert code == 7
+    assert json.loads(err.splitlines()[-1])["error"]["details"]["reason"] == "meta_unavailable"
 
 
 def test_a_tall_video_longer_than_90_seconds_is_long_form(capsys, logged_in, fake_graph, clock):
