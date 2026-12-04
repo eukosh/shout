@@ -48,7 +48,7 @@ async def test_read_tools_are_marked_read_only(mcp):
     [tool] = [tool for tool in await mcp.list_tools() if tool.name == "ig_profile_read"]
 
     assert tool.annotations.read_only_hint is True
-    assert tool.input_schema["properties"]["method"]["enum"] == ["get"]
+    assert tool.input_schema["properties"]["method"]["enum"] == ["get", "insights"]
     assert tool.input_schema["properties"]["asset"]["default"] is None
 
 
@@ -117,7 +117,7 @@ async def test_output_schema_is_an_object_root_one_of_with_its_discriminator(mcp
     schema = tool.output_schema
     assert schema["type"] == "object"
     assert schema["discriminator"] == {"propertyName": "method"}
-    [branch] = schema["oneOf"]
+    branch = schema["oneOf"][0]
     assert branch["properties"]["method"] == {"const": "get"}
     assert branch["properties"]["result"]["properties"]["biography"] == {"type": "string"}
 
@@ -131,7 +131,7 @@ async def test_skit_mcp_serves_over_stdio_with_its_flags(isolated_env):
     )
     async with Client(transport) as served:
         names = {tool.name for tool in await served.list_tools()}
-    assert {"ig_post_read", "ig_profile_read"} <= names
+    assert {"ig_post_read", "ig_profile_read", "ig_story_read"} <= names
     assert all(name.startswith("ig_") and name.endswith("_read") for name in names)
 
 

@@ -1,12 +1,14 @@
 import re
 
-from ...core import assets, links, pages, times
+from ...core import assets, insights, links, pages, times
 from ...core.assets import Asset
-from ...core.errors import InvalidRequest, NotFound
+from ...core.errors import InvalidRequest, NotFound, SkitError
+from ...core.insights import Insights
 from ...core.models import ActingAsset
 from ...core.operation import operation
 from ...meta.pages import edge
 from .. import PLATFORM, discovery, graph
+from .. import insights as ig_insights
 from ..models import Broadcast, Post
 
 FIELDS = (
@@ -17,6 +19,7 @@ OTHERS_FIELDS = (
     "id,caption,media_type,media_product_type,media_url,permalink,timestamp,like_count,comments_count,username"
 )
 """Posts of other accounts: no shortcode (business discovery refuses it) or comment switch."""
+KIND_FIELDS = "media_product_type,media_type"
 SITES = ("instagram.com",)
 POST_PATHS = ("p", "reel", "reels", "tv")
 SHORTCODE = re.compile(r"[A-Za-z0-9_-]+")
@@ -151,6 +154,56 @@ def _code(post: str) -> str | None:
     return code or given
 
 
+@operation(platform=PLATFORM, noun="post", verb="insights", safety="read", scopes=ig_insights.SCOPES)
+@insights.documented(ig_insights.POST)
+def post_insights(post: str, *, metric: list[str] | None = None, breakdown: list[str] | None = None) -> Insights:
+    """A post's insights over its lifetime.
+
+    By default photos and carousels get reach, views, likes, comments, shares, saved, reposts,
+    total_interactions, follows and profile_visits; reels the same up to total_interactions, then
+    ig_reels_avg_watch_time, ig_reels_video_view_total_time and reels_skip_rate. facebook_views and
+    crossposted_views fail on a post never shared to Facebook. Carousel items have no insights.
+
+    Args:
+        post: The post's id, its link, or the shortcode from its link.
+        metric: A metric to read instead of the default set; repeat for several. Sent as typed. Known: {metrics}.
+        breakdown: Split each total by this; repeat for several. With the default set, only the metrics that take it are read. Known: {breakdowns}.
+    """
+    asset = assets.current()
+    media_id = post_id(post)
+    breakdowns = list(breakdown or ())
+    default = list(dict.fromkeys([*ig_insights.PHOTO_DEFAULT, *ig_insights.REEL_DEFAULT]))
+    names = insights.choose(metric, default, breakdowns, ig_insights.POST)
+    split = {"breakdown": ",".join(breakdowns)} if breakdowns else {}
+    expansion = f"insights.metric({','.join(names)})" + "".join(f".{key}({value})" for key, value in split.items())
+    with ig_insights.refusals(names, ig_insights.POST, "ig post insights"):
+        try:
+            data = graph.get(f"/{media_id}", fields=f"{KIND_FIELDS},{expansion}")
+            entries = (data.get("insights") or {}).get("data") or []
+        except SkitError as e:
+            # Expansion drops metrics that don't fit the kind on a list; on one post Meta may refuse instead.
+            if metric or ig_insights.meta_code(e) != 100 or "media product type" not in str(e):
+                raise
+            data = graph.get(f"/{media_id}", fields=KIND_FIELDS)
+            names = insights.choose(None, _defaults(data), breakdowns, ig_insights.POST)
+            entries = graph.get(f"/{media_id}/insights", metric=",".join(names), **split).get("data") or []
+    expected = names if metric else insights.choose(None, _defaults(data), breakdowns, ig_insights.POST)
+    found = ig_insights.totals(entries, breakdowns)
+    missing = [name for name in expected if name not in found]
+    return Insights(
+        asset=ActingAsset.of(asset),
+        metrics={name: found[name] for name in expected if name in found},
+        missing=missing or None,
+        note="Meta left out metrics it has no value for, or that don't apply to this kind of post."
+        if missing
+        else None,
+    )
+
+
+def _defaults(data: dict) -> tuple[str, ...]:
+    return ig_insights.REEL_DEFAULT if _kind(data) == "reel" else ig_insights.PHOTO_DEFAULT
+
+
 def _find(code: str, asset: Asset) -> Post:
     read = 0
     for item in pages.every(edge(graph, f"/{asset.id}/media", fields=FIELDS), cap=PAGE_CAP):
@@ -165,11 +218,14 @@ def _find(code: str, asset: Asset) -> Post:
 
 def to_post(data: dict, asset: Asset) -> Post:
     """A post as Graph returns it, anyone's: needs `permalink` or `shortcode` for its url."""
-    if data.get("media_type") == "CAROUSEL_ALBUM":
-        kind = "carousel"
-    elif data.get("media_product_type") == "REELS" or data.get("media_type") == "VIDEO":
-        kind = "reel"
-    else:
-        kind = "photo"
     url = data.get("permalink") or f"https://www.instagram.com/p/{data['shortcode']}/"
-    return Post.model_validate({**data, "kind": kind, "url": url, "asset": ActingAsset.of(asset)})
+    return Post.model_validate({**data, "kind": _kind(data), "url": url, "asset": ActingAsset.of(asset)})
+
+
+def _kind(data: dict) -> str:
+    """From the post's KIND_FIELDS."""
+    if data.get("media_type") == "CAROUSEL_ALBUM":
+        return "carousel"
+    if data.get("media_product_type") == "REELS" or data.get("media_type") == "VIDEO":
+        return "reel"
+    return "photo"
