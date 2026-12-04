@@ -191,6 +191,17 @@ def creates(fake_graph) -> list[dict[str, str]]:
     return [form(call) for call in fake_graph.calls if call.method == "POST" and call.url.path.endswith("/threads")]
 
 
+def test_text_meta_refuses_as_too_long_gets_the_byte_count_hint(capsys, logged_in, fake_graph):
+    fake_graph.respond("POST", CREATE, meta_error(100, "The text is too long."))
+
+    code, result = run(capsys, "th", "post", "create", "--text", "🐴" * 130)
+
+    assert code == 2
+    assert "The text is too long." in result["error"]["message"]
+    assert "520 bytes" in result["error"]["message"]
+    assert result["error"]["details"]["meta"]["code"] == 100
+
+
 def test_a_text_post_is_created_waited_on_published_and_read_back(capsys, logged_in, fake_graph):
     fake_graph.on("POST", CREATE, {"id": CONTAINER})
     published(fake_graph, th_post(POST, topic_tag="Ranch life", link_attachment_url="https://ranch.example/"))

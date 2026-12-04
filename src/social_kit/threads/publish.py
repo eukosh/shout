@@ -19,6 +19,7 @@ from . import graph, markup
 
 CAROUSEL_MAX = 20
 TOPIC_MAX = 50
+TEXT_MAX_BYTES = 500
 COUNTRY = re.compile(r"[A-Z]{2}")
 WhoCanReply = Literal["everyone", "following", "followers", "mentioned", "author"]
 REPLY_CONTROL = {
@@ -125,7 +126,10 @@ def publish(ready: Draft, *, check: str, **extra: str | None) -> Published:
         urls = tunnel.urls(items)
 
         def container(**params: str | None) -> str:
-            return containers.create(graph, f"/{asset.id}/threads", tunnel=tunnel, urls=urls, **params)
+            try:
+                return containers.create(graph, f"/{asset.id}/threads", tunnel=tunnel, urls=urls, **params)
+            except InvalidRequest as e:
+                raise _length_hinted(e, params.get("text")) from e
 
         def wait(made: str, kind: Literal["image", "video"]) -> None:
             containers.wait(graph, made, kind=kind, tunnel=tunnel, urls=urls, check=check)
@@ -150,6 +154,17 @@ def publish(ready: Draft, *, check: str, **extra: str | None) -> Published:
         except NetworkError as e:
             raise NetworkError(str(e), reason=e.reason, details={**e.details, "check": check}) from e
     return Published(published, kind)
+
+
+def _length_hinted(error: InvalidRequest, text: str | None) -> InvalidRequest:
+    """Meta's refusal, with the text's size when it is past what Threads takes: skit doesn't pre-check it."""
+    size = len((text or "").encode())
+    if size <= TEXT_MAX_BYTES:
+        return error
+    return InvalidRequest(
+        f"{error} The text is {size} bytes in UTF-8; Threads takes {TEXT_MAX_BYTES}, and an emoji counts as several.",
+        details=error.details,
+    )
 
 
 def _check_options(values: list[str], alts: list[str], topic: str | None, link: str | None) -> None:
