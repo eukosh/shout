@@ -393,7 +393,7 @@ From [Decide the Instagram v1 operation surface and tiers](https://github.com/eu
 | Command | Notes |
 |---|---|
 | `profile get` | |
-| `post list`, `post get POST` | |
+| `post list`, `post get POST` | `post list --insights` / `--metric` ([Insights](#insights)) |
 | `post create MEDIA...` | `--caption`, `--alt-text` (images), `--cover`, `--thumb-offset` (reels), `--no-feed`, `--ai-generated` |
 | `post update POST --comments on\|off` | the only edit the API allows |
 | `post delete POST` | confirm, exit 8; needs `instagram_manage_contents` |
@@ -403,7 +403,7 @@ From [Decide the Instagram v1 operation surface and tiers](https://github.com/eu
 | `comment create POST TEXT`, `comment reply COMMENT TEXT` | |
 | `comment hide` / `unhide COMMENT`, `comment delete COMMENT` | delete confirms |
 | `comment dm COMMENT` | [Messaging](#messaging) |
-| `profile insights`, `post insights POST`, `story insights STORY` | [Insights](#insights) |
+| `profile insights`, `post insights POST`, `story insights STORY`, `profile audience` | [Insights](#insights) |
 | `dm list`, `dm get`, `dm send` | [Messaging](#messaging) |
 
 ### Tier 2
@@ -445,7 +445,7 @@ From [Decide the Facebook Pages v1 operation surface and tiers](https://github.c
 | Command | Notes |
 |---|---|
 | `page get` | name, about, category, followers, link |
-| `post list [--scheduled]`, `post get POST` | `get` carries reaction counts by type |
+| `post list [--scheduled]`, `post get POST` | `get` carries reaction counts by type; `post list --insights` / `--metric` ([Insights](#insights)) |
 | `post create [MEDIA...]` | `--text`, `--link`, `--alt-text` (images), `--title`, `--thumb` (long-form, file only), `--reel` / `--no-reel`, `--schedule`, `--ai-generated` (reels and video stories only) |
 | `post update POST` | `--text`, `--schedule` |
 | `post delete POST` | confirm, exit 8; also cancels a scheduled post |
@@ -455,7 +455,7 @@ From [Decide the Facebook Pages v1 operation surface and tiers](https://github.c
 | `comment create POST TEXT`, `comment reply COMMENT TEXT` | as the Page |
 | `comment hide` / `unhide COMMENT`, `comment delete COMMENT` | delete confirms |
 | `comment dm COMMENT` | [Messaging](#messaging) |
-| `page insights`, `post insights POST` | [Insights](#insights). No story insights (gone with v26) |
+| `page insights`, `post insights POST`, `page audience` | [Insights](#insights). No story insights in v1 (no reference page, unverified) |
 | `dm list`, `dm get`, `dm send` | [Messaging](#messaging) |
 
 No `post quota`: Facebook has no endpoint. The 30 reels per rolling 24 h limit goes in `--help` and the skill.
@@ -478,7 +478,7 @@ Edit and delete work on app-made posts (live); posts made outside the API are as
 | `lead forms`, `lead list FORM [--since TIME]`, `lead get LEAD` | mirrors `leadgen_forms` and `/{form}/leads`. Needs `leads_retrieval`, `pages_manage_ads`, `ads_management`, offered as optional at sign-in. Unverified live (needs a lead form and a test lead); fixed if refused. Leads Access Manager can lock a person out (error hint) |
 | `dm` tier 2 | [Messaging](#messaging) |
 
-**Excluded** (known limitations): Page header button; organic audience targeting; backdating; events; ratings; Page roles; live video; visitor posts; albums; commerce orders; lead form creation; monetisation earnings (to [Insights](#insights)).
+**Excluded** (known limitations): Page header button; organic audience targeting; backdating; events; ratings; Page roles; live video; visitor posts; albums; commerce orders; lead form creation; monetisation earnings as commands (reachable with `--metric`, see [Insights](#insights)).
 
 ## Threads
 
@@ -497,7 +497,7 @@ From [Decide the Threads v1 operation surface and tiers](https://github.com/euko
 | Command | Notes |
 |---|---|
 | `profile get` | |
-| `post list`, `post get POST` | |
+| `post list`, `post get POST` | `post list --insights` / `--metric` ([Insights](#insights)) |
 | `post create [MEDIA...]` | `--text`, `--alt-text`, `--topic NAME` (one; 1 to 50 chars, no `.` or `&`), `--link URL` (text posts), `--who-can-reply everyone\|following\|followers\|mentioned\|author`. At most 5 unique links per post |
 | `post delete POST` | confirm, exit 8 |
 | `post quota` | posts, replies and deletes used and left from `threads_publishing_limit`, asking only for fields the login's scopes cover (250 posts, 1,000 replies, 100 deletes per 24 h) |
@@ -505,7 +505,7 @@ From [Decide the Threads v1 operation surface and tiers](https://github.com/euko
 | `reply create TARGET [MEDIA...]` | every `post create` option except `--countries` (refused at creation, live) and `--ghost`. Live: poll, quote, link, GIF, reply control and reply approvals pass at creation (not published, so a refusal at publish passes through) |
 | `reply hide` / `unhide REPLY` | top-level replies on your posts only; a nested reply gets "Meta can only hide top-level replies" (live) |
 | `reply delete REPLY` | your own replies; confirm, exit 8 |
-| `profile insights`, `post insights POST` | [Insights](#insights) |
+| `profile insights`, `post insights POST`, `reply insights REPLY`, `profile audience` | [Insights](#insights) |
 
 ### Tier 2
 
@@ -526,7 +526,84 @@ From [Decide the Threads v1 operation surface and tiers](https://github.com/euko
 
 ## Insights
 
-**Pending** [Decide insights: metrics, periods and breakdowns per platform](https://github.com/eukosh/social-kit/issues/26). The commands are fixed by the surface decisions and are tier 1: `ig profile insights`, `ig post insights`, `ig story insights`, `fb page insights`, `fb post insights`, `th profile insights`, `th post insights`. What follows holds regardless: they are read operations, time-ranged ones take `--since` / `--until`, output keeps Meta's metric names, and Threads insights also answer on a reply (live). Default metric sets, periods, breakdowns, Facebook monetisation earnings, and how a reply's insights are addressed are that ticket's to decide. No other part of the build depends on it.
+From [Decide insights: metrics, periods and breakdowns per platform](https://github.com/eukosh/social-kit/issues/26#issuecomment-7420192216), on [the insights research](https://github.com/eukosh/social-kit/blob/research/insights-metrics/docs/research/insights-metrics.md). All tier 1, all reads. Terms: [Insights and Audience](../GLOSSARY.md).
+
+### Commands
+
+- `ig profile|post|story insights`, `fb page|post insights`, `th profile|post|reply insights`. `th reply insights REPLY` has a post's metrics and resolves a permalink by scanning your replies; `th post insights` also takes a reply id, since Meta doesn't tell them apart.
+- `ig profile audience`, `fb page audience`, `th profile audience`.
+- `post list --insights` (the kind's default set per item) and `post list --metric NAME` on all three platforms, read through field expansion: one request per page, not one per post.
+- MCP: no new tools. `audience` and `insights` are methods of `<platform>_profile_read` (`fb_page_read`), `reply insights` of `th_reply_read`. Still 37 tools.
+
+### Output
+
+```json
+{"asset": "...", "since": "2026-11-02T07:00:00Z", "until": "2026-12-02T08:00:00Z",
+ "metrics": {"reach": 1234, "views": {"total": 5678, "by_follow_type": {"FOLLOWER": 900, "NON_FOLLOWER": 4778}}},
+ "missing": ["follows_and_unfollows"], "note": "..."}
+```
+
+- Meta's metric names as keys; `title`, `description` and `id` dropped (Threads puts a different user id in `id`). `since` / `until` are the bounds Meta used (its days end at Pacific midnight).
+- Totals over the range by default. `--daily` gives `[{"end_time", "value"}]` where the platform has a daily series; a metric without one stays a total and the `note` names it.
+- Running counts (`page_follows`, `followers_count`) show the last day's value in totals mode. A metric that only comes daily (Threads profile `views`) is summed. Facebook totals use `period=total_over_range`.
+- Breakdowns nest as `by_<breakdown>`; Threads `clicks` as `{"total", "by_link": {url: n}}`.
+- Metrics Meta silently withholds (Instagram below 100 followers) are listed in `missing`.
+
+### Choosing metrics
+
+- Each command has a default set (below). Repeatable `--metric NAME` replaces it and is sent as typed: no local allowlist, so a metric Meta adds works without a release. skit's table of known metrics feeds `--help` and the hint on a refusal.
+- `--breakdown NAME` (repeatable, totals only). With the default set, skit narrows the set to the metrics its table says take that breakdown (on Instagram a breakdown on the wrong metric fails the whole call with "An unknown error has occurred"). With `--metric`, passed through. No default breakdown.
+
+### Ranges
+
+- `profile` / `page insights` default to `--since 30d --until now` on all three platforms.
+- Totals are never split: unique counts don't add up. Past the cap Meta refuses, mapped to exit 2 `range_too_long` naming the cap: 30 days on Instagram, 93 on Facebook (documented 90), none known on Threads.
+- `--daily` is split into windows the platform accepts and stitched into one series.
+- Older than 2 years (all three, live): exit 2 `out_of_retention`.
+- `post`, `story` and `reply insights` are lifetime only: `--since`, `--until` or `--daily` there is exit 2.
+
+### Default metric sets
+
+**Instagram**
+
+- `profile insights`: `reach, views, accounts_engaged, total_interactions, likes, comments, shares, saves, reposts, follows_and_unfollows, profile_links_taps`.
+- `post insights`: photos and carousels `reach, views, likes, comments, shares, saved, reposts, total_interactions, follows, profile_visits`; reels `reach, views, likes, comments, shares, saved, reposts, total_interactions, ig_reels_avg_watch_time, ig_reels_video_view_total_time, reels_skip_rate`. One call: `/{id}?fields=media_product_type,insights.metric(<union>)`; expansion drops a metric that doesn't fit the kind instead of failing (live on the list call, assumed for a single post). Fallback if not: read the kind, then ask for its set.
+- `story insights`: `reach, views, replies, shares, total_interactions, follows, profile_visits, navigation, link_clicks`.
+- Out of the defaults: `facebook_views` and `crossposted_views` (fail the whole request on a post never shared to Facebook), the `total_*` organic-plus-boosted variants. All reachable with `--metric`.
+
+**Facebook**
+
+- `page insights`: `page_media_view, page_total_media_view_unique, page_post_engagements, page_follows, page_daily_follows_unique, page_daily_unfollows_unique, page_views_total, page_total_actions, page_video_views`.
+- `post insights`: `post_media_view, post_total_media_view_unique, post_clicks, post_reactions_by_type_total` (kept small: a 9-metric request on an album post got code 2).
+- Video and reel posts add `video_insights`: `total_video_views, total_video_avg_time_watched, total_video_view_total_time`; reels `blue_reels_play_count, post_video_avg_time_watched`. Unverified live (no video on the Page), fixed if refused.
+- `post list` merges `published_posts` and `video_reels`: with `--insights` each edge gets its own default set; with `--metric` the names go to `published_posts` only and reel items carry no `insights`, with a `note`. One invalid name kills an edge's whole list call.
+
+**Threads**
+
+- `profile insights`: `views, likes, replies, reposts, quotes, clicks, followers_count`.
+- `post insights`, `reply insights`: `views, likes, replies, reposts, quotes, shares, clicks` (post-level `clicks` is undocumented, answers live).
+
+### Audience
+
+- Output `{"audience": {"age": {"18-24": 120, ...}, "country": {...}}, "kind": "followers" | "engaged", "note"?}`. `--by age|gender|country|city`, all four by default, one call per breakdown. The `note` says Meta returns only the top 45 values.
+- Instagram `--engaged` switches to `engaged_audience_demographics`, `--timeframe this_week|this_month` (default `this_month`; the other timeframes are refused since v20).
+- Facebook: `country` and `city` only, from `page_follows_country` / `page_follows_city`, latest day. `--by age|gender` is exit 2: "Meta removed Page age and gender data in 2024."
+- Below 100 followers (or 100 engagements): an empty `audience` with a `note`, not an error. On Threads that maps the 801 / 4279032 refusal to success, Meta's localised message replaced by an English note.
+
+### Errors (checked before the general table)
+
+- Threads unknown metric: Meta answers HTTP 500, code 100. Mapped to exit 2, not the transient exit 7, and not retried.
+- Instagram story under 5 viewers (code 10, "Not enough viewers"): success, empty `metrics`, a `note`. Not exit 6.
+- Instagram 2207086 (`facebook_views` / `crossposted_views` on a post not on Facebook): exit 2 `metric_unavailable` naming the metric.
+- Facebook "The value must be a valid insights metric" (no index): exit 2, the hint names the requested metrics skit doesn't know.
+- Fixtures recorded during the build.
+
+### Monetisation and stories
+
+- Facebook `content_monetization_earnings` (values `{currency, microAmount}`, "in development") and `monetization_approximate_earnings` (plain USD): passthrough only via `--metric`, no command, one line in `references/facebook.md` (admin only, two value shapes).
+- Facebook story insights: out of v1. v25 added `PAGE_STORY_TOTAL_MEDIA_VIEW_UNIQUE`, but there is no reference page and no live check (see [Open items](#open-items)).
+
+Recipes and caveats for the references are in [The skill](#the-skill). Whether each `post list` edge honours `--since` is checked in the build; where it doesn't, core stops paging at the first item older than the bound.
 
 ## The skill
 
@@ -563,9 +640,9 @@ The wording above is a draft; the build writes the final text to the same bar.
 
 ### `references/<platform>.md`
 
-Full command map, tier 1 and 2, compact; the platform's caveats; recipes; a closing one-line "Not in Meta's API" list plus the URL of `docs/known-limitations.md`. Caveats: Threads has no scheduling and `profile follow` only opens the web intent (`threads.md`). The development-mode inbox caveat lives in the tool's `note`, not in the references. Recipes earn a place only when they chain commands or need a jq path the agent wouldn't guess:
+Full command map, tier 1 and 2, compact; the platform's caveats; recipes; a closing one-line "Not in Meta's API" list plus the URL of `docs/known-limitations.md`. Caveats: Threads has no scheduling and `profile follow` only opens the web intent (`threads.md`). Insights caveats, one line each: Instagram story insights last 24 h (longer in a highlight) and audience windows are `this_week` / `this_month` only; Facebook monetisation metrics are `--metric` only, admin only, in two value shapes; Threads profile `views` counts profile views, and post `views` and `shares` are "in development". The development-mode inbox caveat lives in the tool's `note`, not in the references. Recipes earn a place only when they chain commands or need a jq path the agent wouldn't guess:
 
-- Instagram: top posts by reach over 30 days; recent comments with no reply from you; conversations waiting on you; `post quota` before a batch.
+- Instagram: top posts by reach over 30 days (`skit ig post list --since 30d --metric reach | jq '.items | sort_by(-.insights.reach) | .[:10]'`; Facebook uses `post_total_media_view_unique`, Threads `views`); recent comments with no reply from you; conversations waiting on you; `post quota` before a batch.
 - Facebook: the first three, plus scheduled posts.
 - Threads: scheduling from `at` / cron / launchd or the agent's scheduled tasks; unanswered replies on your latest posts; top posts by views.
 
@@ -626,10 +703,9 @@ From [architecture](https://github.com/eukosh/social-kit/issues/21#issuecomment-
 
 None of these blocks a first implementation ticket.
 
-- **Insights**: [Decide insights: metrics, periods and breakdowns per platform](https://github.com/eukosh/social-kit/issues/26) blocks only the insights operations.
 - **Data-access expiry on Instagram** (recipe in [the live-check progress comment](https://github.com/eukosh/social-kit/issues/24#issuecomment-7085352652)): on or after 2027-01-26, without signing in again, call Instagram endpoints on the stored OAuth Page token and compare with the system-user Page token. What skit does if they fail is not decided; the result goes back to the login model.
-- **Unverified, fixed if refused**: `fb comment block` by `from.id`; `fb lead *`; `ig post like`; declined-permission handling at sign-in; Threads reply options at publish (they pass at creation); long-form video scheduling to 6 months.
-- **Fog on the map**, not needed for v1: Instagram "with Instagram Login" (v1.x, needs a second app); media routes beyond the Quick Tunnel (if Quick Tunnels prove unreliable); a `dm watch` loop or packaged automation recipes.
+- **Unverified, fixed if refused**: `fb comment block` by `from.id`; Facebook video and reel insights; Instagram post insights in one expanded call; `fb lead *`; `ig post like`; declined-permission handling at sign-in; Threads reply options at publish (they pass at creation); long-form video scheduling to 6 months.
+- **Fog on the map**, not needed for v1: Instagram "with Instagram Login" (v1.x, needs a second app); media routes beyond the Quick Tunnel (if Quick Tunnels prove unreliable); a `dm watch` loop or packaged automation recipes; Facebook story insights (`PAGE_STORY_TOTAL_MEDIA_VIEW_UNIQUE`, added in v25, no reference page).
 
 ## Sources
 

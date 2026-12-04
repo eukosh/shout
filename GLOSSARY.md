@@ -50,6 +50,16 @@ _Avoid_: post (for stories)
 An @username naming an asset in someone's caption, comment, story, post or reply.
 _Avoid_: tag (a different thing), shout-out
 
+### Insights
+
+**Insights**:
+The numbers Meta reports about an asset or one of its posts, stories or replies: views, reach, interactions, follows. Each number is a metric, named as Meta names it.
+_Avoid_: analytics, stats
+
+**Audience**:
+Who follows an asset, or on Instagram who engaged with it, counted by age, gender, country or city. Kept apart from insights because it has no date range.
+_Avoid_: demographics (Meta's metric name, not the term), followers
+
 ### Messaging
 
 **Conversation**:

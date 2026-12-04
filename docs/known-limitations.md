@@ -36,7 +36,8 @@ Limits:
 Not in the API:
 
 - **Deleting a photo story.** Meta has no delete for it; it expires 24 hours after posting. Video stories can be deleted.
-- **Story insights.** Meta removed them.
+- **Story insights.** Meta removed the old story metrics; the one reach metric added in v25 has no reference page, so skit doesn't read it yet.
+- **Followers by age or gender.** Meta removed them in 2024; `skit fb page audience` gives country and city.
 - **A publish quota.** There's no endpoint; Meta allows 30 reels per rolling 24 hours.
 - **Reactions other than like**, posted as the Page.
 - **Share links.** `facebook.com/share/…` and `pfbid…` links carry no id skit can use. Take the id from `skit fb post list`.
