@@ -48,7 +48,10 @@ async def mcp():
 def test_every_operation_is_a_cli_command_under_its_platform_and_alias(operation):
     meta = info(operation)
     for platform in (meta.platform.name, meta.platform.alias):
-        command = app[platform][meta.noun][meta.verb].default_command
+        command = app[platform][meta.noun]
+        for word in meta.verb.split():  # `settings set` nests under `settings`
+            command = command[word]
+        command = command.default_command
         assert command.__wrapped__ is operation
 
 

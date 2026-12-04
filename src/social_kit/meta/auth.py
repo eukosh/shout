@@ -170,14 +170,15 @@ def check_threads_app(app_id: str, secret: str) -> None:
         ) from e
 
 
-def login_url(state: str, *, rerequest: bool = False) -> str:
-    """Facebook Login's consent page; `rerequest` asks again for permissions the user declined."""
+def login_url(state: str, *, rerequest: bool = False, leads: bool = False) -> str:
+    """Facebook Login's consent page; `rerequest` asks again for permissions the user declined, `leads` for the
+    lead permissions too."""
     params = {
         "client_id": config.app_credential(PROVIDER, FACEBOOK.id_key),
         "redirect_uri": setup.FACEBOOK_REDIRECT,
         "state": state,
         "response_type": "code",
-        "scope": ",".join(setup.FACEBOOK_SCOPES),
+        "scope": ",".join([*setup.FACEBOOK_SCOPES, *(setup.LEAD_SCOPES if leads else ())]),
     }
     if rerequest:
         params["auth_type"] = "rerequest"
