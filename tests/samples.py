@@ -262,6 +262,41 @@ SAMPLES: dict[tuple[str, ...], Sample] = {
         lambda graph: graph.respond("GET", f"{GRAPH}/2_9", meta_error(100, subcode=33)),
         {"id": "2_9", "confirm": "2_9"},
     ),
+    ("fb_post_write", "create"): Sample(
+        lambda graph: (
+            graph.on("POST", f"{GRAPH}/{PAGE_ID}/photos", {"id": "501", "post_id": FB_POST}),
+            graph.on("GET", f"{GRAPH}/{FB_POST}", fb_post(status_type="added_photos")),
+        ),
+        {"media": ["https://cdn.example/photo.jpg"], "text": "Ranch day", "alt_text": ["A red barn"]},
+    ),
+    ("fb_post_write", "create", "read-back-failed"): Sample(
+        lambda graph: (
+            graph.on("POST", f"{GRAPH}/{PAGE_ID}/feed", {"id": FB_POST}),
+            graph.on("GET", f"{GRAPH}/{FB_POST}", {}, status=500),
+        ),
+        {"text": "Ranch day"},
+    ),
+    ("fb_post_write", "update"): Sample(
+        lambda graph: (
+            graph.on("POST", f"{GRAPH}/{FB_POST}", {"success": True}),
+            graph.on("GET", f"{GRAPH}/{FB_POST}", fb_post(message="Edited")),
+        ),
+        {"post": FB_POST, "text": "Edited"},
+    ),
+    ("fb_post_write", "update", "read-back-failed"): Sample(
+        lambda graph: (
+            graph.on("POST", f"{GRAPH}/{FB_POST}", {"success": True}),
+            graph.on("GET", f"{GRAPH}/{FB_POST}", {}, status=500),
+        ),
+        {"post": FB_POST, "text": "Edited"},
+    ),
+    ("fb_delete", "post"): Sample(
+        lambda graph: (
+            graph.on("GET", f"{GRAPH}/{FB_POST}", fb_post(is_published=False, scheduled_publish_time=1796000000)),
+            graph.on("DELETE", f"{GRAPH}/{FB_POST}", {"success": True}),
+        ),
+        {"id": FB_POST, "confirm": FB_POST},
+    ),
     ("ig_post_write", "create"): Sample(
         lambda graph: _published(graph, ig_media(POST, caption="Ranch day")),
         {"media": ["https://cdn.example/photo.jpg"], "caption": "Ranch day", "ai_generated": True},
