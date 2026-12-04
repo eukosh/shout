@@ -6,7 +6,7 @@
     "read_only_hint": true,
     "title": null
   },
-  "description": "method get: Your Instagram profile: name, bio, website, picture, and follower, following and post counts.",
+  "description": "method get: An Instagram profile: name, bio, website, picture, and follower, following and post counts.\n\nYours, or with a user, another Business or Creator account's (business discovery).",
   "input_schema": {
     "additionalProperties": false,
     "properties": {
@@ -27,6 +27,18 @@
           "get"
         ],
         "type": "string"
+      },
+      "user": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Another account's @username or profile link. Omit for your own. Applies to: get."
       }
     },
     "required": [
