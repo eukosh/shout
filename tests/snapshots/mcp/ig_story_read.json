@@ -6,7 +6,7 @@
     "read_only_hint": true,
     "title": null
   },
-  "description": "method insights: A story's insights over its lifetime.\n\nBy default reach, views, replies, shares, total_interactions, follows, profile_visits, navigation\nand link_clicks. Meta keeps them 24 hours after posting (longer in a highlight) and shows none under\n5 viewers. replies is 0 in the EU and Japan.",
+  "description": "method list: Your stories up now: posted in the last 24 hours. Older ones aren't listed, even in a highlight.\n\nmethod insights: A story's insights over its lifetime.\n\nBy default reach, views, replies, shares, total_interactions, follows, profile_visits, navigation\nand link_clicks. Meta keeps them 24 hours after posting (longer in a highlight) and shows none under\n5 viewers. replies is 0 in the EU and Japan.",
   "input_schema": {
     "additionalProperties": false,
     "properties": {
@@ -20,7 +20,7 @@
           }
         ],
         "default": null,
-        "description": "Which of your Instagram accounts to act as: id, @username or exact name. Omit for the default. Applies to: insights."
+        "description": "Which of your Instagram accounts to act as: id, @username or exact name. Omit for the default. Applies to: list, insights."
       },
       "breakdown": {
         "anyOf": [
@@ -37,8 +37,33 @@
         "default": null,
         "description": "Split each total by this; repeat for several. With the default set, only the metrics that take it are read. Known: action_type, story_navigation_action_type. Applies to: insights."
       },
+      "cursor": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "The next_cursor of the previous page, to read on. Applies to: list."
+      },
+      "limit": {
+        "anyOf": [
+          {
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "How many stories, 1 to 500. Default: 25. Applies to: list."
+      },
       "method": {
         "enum": [
+          "list",
           "insights"
         ],
         "type": "string"
@@ -81,6 +106,88 @@
       "propertyName": "method"
     },
     "oneOf": [
+      {
+        "properties": {
+          "method": {
+            "const": "list"
+          },
+          "result": {
+            "properties": {
+              "items": {
+                "items": {
+                  "description": "A story, up for 24 hours after posting.",
+                  "properties": {
+                    "asset": {
+                      "description": "The asset that acted.",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "username": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id"
+                      ],
+                      "type": "object"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "enum": [
+                        "photo",
+                        "video"
+                      ],
+                      "type": "string"
+                    },
+                    "media_url": {
+                      "type": "string"
+                    },
+                    "permalink": {
+                      "type": "string"
+                    },
+                    "thumbnail_url": {
+                      "description": "A video story's cover image.",
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "description": "When it was posted.",
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "url": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "kind",
+                    "url",
+                    "asset"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "next_cursor": {
+                "description": "Pass as `cursor` to read on. Absent when nothing is left.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "items"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "method",
+          "result"
+        ],
+        "type": "object"
+      },
       {
         "properties": {
           "method": {

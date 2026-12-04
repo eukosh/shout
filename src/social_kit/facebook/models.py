@@ -48,6 +48,15 @@ class Post(BaseModel):
     asset: ActingAsset
 
 
+class WrittenPost(Post, Written):
+    """The post as it stands after the write."""
+
+    kind: Literal["text", "link", "photo", "video", "reel"] | None = Field(  # type: ignore[assignment]
+        None, description="Absent when reading an edited post back failed."
+    )
+    note: str | None = Field(None, description="Set when reading the post back failed; the write went through.")
+
+
 class Comment(BaseModel):
     """A comment on a post or reel, or a reply under one."""
 
@@ -80,6 +89,9 @@ class Deleted(BaseModel):
     text: str | None = Field(None, description="The post's text or the comment, cut to 100 characters.")
     url: str | None = None
     created_time: Time | None = None
+    scheduled_publish_time: Time | None = Field(
+        None, description="A scheduled post's time to go out: deleting it cancels it."
+    )
     already_gone: bool | None = Field(None, description="True when Meta had no such thing to delete; success too.")
     note: str | None = None
     asset: ActingAsset

@@ -23,10 +23,11 @@ from pydantic import BaseModel, Field, TypeAdapter, ValidationError, create_mode
 from pydantic.json_schema import SkipJsonSchema
 
 from . import surface
-from .core import errors
+from .core import errors, logins
 from .core.operation import info
 from .core.output import jsonable
 from .core.updates import Update
+from .meta import guide as meta_guide
 
 INSTRUCTIONS = """\
 Instagram professional accounts, Facebook Pages and Threads, through Meta's official APIs.
@@ -34,7 +35,9 @@ Instagram professional accounts, Facebook Pages and Threads, through Meta's offi
 - Tools are named <platform>_<noun>_read or _write; `method` picks the operation.
 - Every platform tool takes `asset`: which of the user's assets (Instagram accounts, Facebook Pages, Threads
   accounts) to act as, by id, @username or exact name. Omit it for the platform's default asset; the user may
-  have several, so make sure which one they mean before writing.
+  have several, so make sure which one they mean before writing. auth_status lists them and the defaults.
+- Not set up, or a tool says to log in: call setup_guide and walk the user through its steps one at a time.
+  Sign-ins run in the user's own terminal (`skit auth login`); never ask them for a token or secret.
 - Deletes go only through <platform>_delete(kind, id, confirm). Call it without confirm first: it deletes nothing
   and answers confirmation_required with what it would delete. Show the user and ask; only if they agree, make
   the call in details.rerun. Never fill in confirm on your own.
@@ -88,6 +91,59 @@ class DeleteTool(Tool):
         )
 
 
+class LocalTool(Tool):
+    """A tool without parameters that reads skit's own files: the setup guide and the auth status."""
+
+    read: Annotated[SkipJsonSchema[Callable[[], Any]], Field(exclude=True)]
+
+    async def run(self, arguments: dict[str, Any]) -> ToolResult:
+        if stray := [name for name, value in arguments.items() if value is not None]:
+            raise _tool_error(errors.InvalidRequest(f"{self.name} takes no {', '.join(stray)}."))
+        try:
+            result = await anyio.to_thread.run_sync(self.read)
+        except errors.SkitError as e:
+            raise _tool_error(e) from e
+        return ToolResult(structured_content=jsonable(result))
+
+
+def _local_tools() -> list[LocalTool]:
+    """Served under every flag: they are what an agent reads before it can use the others."""
+    tools = {
+        "setup_guide": (
+            meta_guide.guide,
+            (
+                "What is ready per platform, the default assets, and the steps the user still has to take: the Meta"
+                " app's dashboard, signing in, permissions, linking Instagram to a Page, installing cloudflared."
+                " Reads local files only. Walk the user through the steps one at a time; every sign-in runs in their"
+                " own terminal (`skit auth login`), so credentials and tokens never pass through you."
+            ),
+        ),
+        "auth_status": (
+            logins.status,
+            (
+                "The logins, the assets per platform with the default and the login serving each, and what each"
+                " login is missing. Reads local files only and never shows a token or secret. Use it to fill `asset`."
+            ),
+        ),
+    }
+    return [
+        LocalTool(
+            name=name,
+            description=description,
+            parameters={"type": "object", "properties": {}, "additionalProperties": False},
+            output_schema=_model_schema(get_type_hints(read)["return"]),
+            annotations={"read_only_hint": True},
+            read=read,
+        )
+        for name, (read, description) in tools.items()
+    ]
+
+
+def _model_schema(model: type) -> dict:
+    schema = _never_null(TypeAdapter(model).json_schema(ref_template="#/$defs/{model}"))
+    return compress_schema(dereference_refs(schema), prune_titles=True)
+
+
 DELETE_PARAMETERS = ("id", "confirm", "asset")
 
 
@@ -136,6 +192,8 @@ def build_server(
         if (platforms is None or meta.platform.name in platforms) and (meta.safety == "read" or not read_only):
             groups[tool_name(operation)].append(operation)
     # Read-only tools first, so the safe ones lead the list clients show.
+    for tool in _local_tools():
+        server.add_tool(tool)
     for name, operations in sorted(groups.items(), key=lambda group: info(group[1][0]).safety != "read"):
         deletes = info(operations[0]).safety == "delete"
         server.add_tool(_delete_tool(name, operations) if deletes else _grouped_tool(name, operations))
@@ -176,7 +234,8 @@ def _grouped_tool(name: str, operations: list[Callable]) -> GroupedTool:
 
 
 def _delete_tool(name: str, operations: list[Callable]) -> DeleteTool:
-    kinds = " or ".join(info(op).noun for op in operations)
+    *rest, last = [info(op).noun for op in operations]
+    kinds = f"{', '.join(rest)} or {last}" if rest else last
     protocol = (
         f"Delete a {kinds}: the only way to delete, in two calls. First without confirm: it deletes nothing and"
         " answers confirmation_required with what it would delete and, in details.rerun, the call that deletes"

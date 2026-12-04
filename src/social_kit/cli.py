@@ -32,6 +32,7 @@ from .core.operation import ASSET, info, publish_parameters
 from .core.output import jsonable
 from .core.redact import redact
 from .meta import auth as meta_auth
+from .meta import guide as meta_guide
 from .meta import login as meta_login
 
 app = cyclopts.App(
@@ -172,6 +173,16 @@ def auth_status(*, check: bool = False) -> logins.Status:
     return logins.status()
 
 
+@auth_app.command(name="guide")
+def auth_guide() -> meta_guide.Guide:
+    """What is ready per platform, and the steps left: the app's dashboard, the sign-ins, permissions, cloudflared.
+
+    Local only: it reads the stored logins and checks whether cloudflared is installed. Every sign-in it lists
+    runs in your own terminal with `skit auth login`.
+    """
+    return meta_guide.guide()
+
+
 @auth_app.command(name="switch")
 def auth_switch(platform: PlatformName, asset: str, /) -> logins.Status:
     """Make a logged-in asset the default on its platform. Blocked while SKIT_INSTAGRAM (or its sibling) is set.
@@ -200,10 +211,12 @@ def auth_logout(
 
 @auth_app.command(name="refresh")
 def auth_refresh() -> logins.Status:
-    """Read every login's Pages, Instagram accounts and Threads account again with its stored token."""
+    """Renew each Threads token, then read every login's Pages, Instagram accounts and Threads account again."""
     failed = []
     for login_id, login in logins.load().items():
         try:
+            if login.get("kind") == "threads":
+                login = meta_auth.refresh_threads(login_id, login)
             meta_auth.rediscover(login_id, login)
         except errors.NetworkError:
             raise

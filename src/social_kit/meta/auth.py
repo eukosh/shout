@@ -11,11 +11,15 @@ from typing import Any
 from urllib.parse import urlencode
 
 from ..core import config, logins
+from ..core.assets import Asset
 from ..core.errors import InvalidRequest, NetworkError, NotAuthorized, SkitError
 from . import graph, setup
 from .graph import FACEBOOK_HOST, THREADS_HOST
 
 PROVIDER = "meta"
+REFRESH_AFTER = 86400
+REFRESH_WITHIN = 30 * 86400
+"""A Threads token is refreshed on use once it is REFRESH_AFTER seconds old and within REFRESH_WITHIN of expiry."""
 PAGE_FIELDS = "id,name,username,access_token,instagram_business_account{id,username,name}"
 NO_PAGES = (
     "This token sees no Facebook Page. In Business settings, assign the Page to the system user (its linked "
@@ -150,6 +154,22 @@ def check_app(app_id: str, secret: str) -> str:
     return str(answer.get("name") or app_id)
 
 
+def check_threads_app(app_id: str, secret: str) -> None:
+    """Threads grants an app token only for a matching id and secret."""
+    params = {"client_id": app_id, "client_secret": secret, "grant_type": "client_credentials"}
+    try:
+        graph.send("GET", f"https://{THREADS_HOST}/oauth/access_token", params)
+    except NetworkError:
+        raise
+    except SkitError as e:
+        raise NotAuthorized(
+            "Meta rejected that Threads app ID and secret. Make sure it's the Threads pair, not the app's own: "
+            "both are on App settings → Basic, under Threads.",
+            reason="app_rejected",
+            details=e.details,
+        ) from e
+
+
 def login_url(state: str, *, rerequest: bool = False) -> str:
     """Facebook Login's consent page; `rerequest` asks again for permissions the user declined."""
     params = {
@@ -181,6 +201,90 @@ def exchange(code: str) -> str:
     except SkitError as e:
         raise NotAuthorized(f"Facebook refused the sign-in ({e}). Sign in again.", details=e.details) from e
     return str(long["access_token"])
+
+
+def threads_login_url(state: str) -> str:
+    """Threads' own consent page. Its redirect is https, so nothing listens there: the user pastes it back."""
+    params = {
+        "client_id": config.app_credential(PROVIDER, THREADS.id_key),
+        "redirect_uri": setup.THREADS_REDIRECT,
+        "state": state,
+        "response_type": "code",
+        "scope": ",".join(setup.THREADS_SCOPES),
+    }
+    return f"https://threads.com/oauth/authorize?{urlencode(params)}"
+
+
+def threads_exchange(code: str) -> str:
+    """The sign-in's code, traded for a short-lived Threads token and that for a 60-day one."""
+    app_id = config.app_credential(PROVIDER, THREADS.id_key)
+    secret = config.app_credential(PROVIDER, THREADS.secret_key)
+    try:
+        short = graph.send(
+            "POST",
+            f"https://{THREADS_HOST}/oauth/access_token",
+            {
+                "client_id": app_id,
+                "client_secret": secret,
+                "grant_type": "authorization_code",
+                "redirect_uri": setup.THREADS_REDIRECT,
+                "code": code,
+            },
+        )
+        long = graph.send(
+            "GET",
+            f"https://{THREADS_HOST}/access_token",
+            {"grant_type": "th_exchange_token", "client_secret": secret, "access_token": short["access_token"]},
+        )
+    except NetworkError:
+        raise
+    except SkitError as e:
+        raise NotAuthorized(f"Threads refused the sign-in ({e}). Sign in again.", details=e.details) from e
+    return str(long["access_token"])
+
+
+def refresh_threads(login_id: str, login: dict) -> dict:
+    """A new 60-day token for a Threads login, stored on the login and its account; returns the updated login.
+
+    Meta refuses tokens under 24 h old or already expired."""
+    old = login.get("token", "")
+    try:
+        answer = graph.send(
+            "GET",
+            f"https://{THREADS_HOST}/refresh_access_token",
+            {"grant_type": "th_refresh_token", "access_token": old},
+        )
+    except NetworkError:
+        raise
+    except SkitError as e:
+        raise NotAuthorized(f"Threads refused to renew the token ({e}).", details=e.details) from e
+    token, now = str(answer["access_token"]), int(time.time())
+    assets = [
+        {**entry, "token": token} if entry.get("platform") == "threads" and entry.get("token") == old else entry
+        for entry in login.get("assets", [])
+    ]
+    changes = {
+        "token": token,
+        "issued_at": now,
+        "expires_at": now + int(answer.get("expires_in") or 0),
+        "assets": assets,
+    }
+    logins.update(login_id, changes)
+    return {**login, **changes}
+
+
+def threads_token(asset: Asset) -> str:
+    """The token a Threads call goes out with: refreshed first, silently, once it is at least 24 h old and within
+    30 days of expiry. A refused refresh leaves the current token, which works until it expires."""
+    login = logins.load().get(asset.login) or {}
+    expires_at, now = int(login.get("expires_at") or 0), time.time()
+    due = now - int(login.get("issued_at") or 0) >= REFRESH_AFTER and now < expires_at <= now + REFRESH_WITHIN
+    if not due:
+        return asset.token
+    try:
+        return refresh_threads(asset.login, login)["token"]
+    except SkitError:
+        return asset.token
 
 
 def declined(token: str) -> list[str]:

@@ -15,7 +15,6 @@ from ..core import assets, downloads, pages
 from ..core.deletes import preview
 from ..core.errors import InvalidRequest, NotFound, SkitError
 from ..core.media import Media
-from ..core.media.sniff import MIME
 from .graph import Graph
 from .pages import edge
 
@@ -216,10 +215,9 @@ def _attachment_payload(inbox: Inbox, item: Media) -> dict:
         return {"type": item.kind, "payload": {"url": item.url}}
     message = json.dumps({"attachment": {"type": item.kind, "payload": {"is_reusable": True}}})
     platform = {"platform": inbox.platform} if inbox.platform == "instagram" else {}
-    with item.path.open("rb") as file:
-        # Meta refuses non-ASCII file names, so the upload goes under a neutral one.
-        files = {"filedata": (f"attachment.{item.ext}", file, MIME[item.ext])}
-        answer = inbox.graph.upload("/me/message_attachments", files=files, message=message, **platform)
+    # Meta refuses non-ASCII file names, so the upload goes under a neutral one.
+    files = {"filedata": (f"attachment.{item.ext}", item.path.read_bytes(), item.content_type)}
+    answer = inbox.graph.upload("/me/message_attachments", files=files, message=message, **platform)
     return {"type": item.kind, "payload": {"attachment_id": answer["attachment_id"]}}
 
 

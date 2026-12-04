@@ -41,9 +41,38 @@ class Post(BaseModel):
 
 
 class WrittenPost(Post, Written):
-    """The post as published."""
+    """The post as it stands after the write."""
 
     note: str | None = None
+
+
+class Story(BaseModel):
+    """A story, up for 24 hours after posting."""
+
+    id: str
+    kind: Literal["photo", "video"]
+    media_url: str | None = None
+    thumbnail_url: str | None = Field(None, description="A video story's cover image.")
+    permalink: str | None = None
+    timestamp: Time | None = Field(None, description="When it was posted.")
+    url: str
+    asset: ActingAsset
+
+
+class WrittenStory(Story, Written):
+    """The story as posted."""
+
+    note: str | None = None
+
+
+class PublishQuota(BaseModel):
+    """Publishes in the rolling window Meta counts, as Meta reports them now."""
+
+    quota_usage: int | None = Field(None, description="Posts published through the API in the window.")
+    quota_total: int | None = Field(None, description="How many the window allows.")
+    quota_duration: int | None = Field(None, description="The window, in seconds.")
+    left: int | None = Field(None, description="How many more can go out now.")
+    asset: ActingAsset
 
 
 class Broadcast(BaseModel):
@@ -76,10 +105,10 @@ class WrittenComment(Comment, Written):
 
 
 class Deleted(BaseModel):
-    """A post or comment deleted, as it stood just before."""
+    """A post, story or comment deleted, as it stood just before."""
 
     id: str
-    kind: Literal["photo", "reel", "carousel", "comment", "reply"] | None = Field(
+    kind: Literal["photo", "reel", "carousel", "story", "comment", "reply"] | None = Field(
         None, description="Absent when it was already gone."
     )
     text: str | None = Field(None, description="The caption or comment, cut to 100 characters.")
