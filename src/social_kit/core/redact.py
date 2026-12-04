@@ -3,13 +3,15 @@
 import re
 
 BLANK = "***"
-_SECRET = r"(?:access_token|appsecret_proof|client_secret|code|token|key|signature|secret)"
-# Also prefixed names such as fb_exchange_token, input_token or app_secret.
-_NAME = rf"(?<![\w-])(?:\w*_)?{_SECRET}"
+_LISTED = r"(?:access_token|appsecret_proof|client_secret|code|token|key|signature|secret)"
+# Also any *_token or *_secret, such as fb_exchange_token or app_secret; country_code or error_code stay.
+_SECRET = rf"(?:{_LISTED}|\w*_(?:token|secret))"
+_NAME = rf"(?<![\w-]){_SECRET}"
+_FLAG = rf"(?:{_LISTED.replace('_', '-')}|[\w-]*-(?:token|secret))"
 _PATTERNS = [
     (re.compile(rf"({_NAME}=)[^&\s\"'<>#]+"), rf"\g<1>{BLANK}"),
     (re.compile(rf"""(["']{_NAME}["']\s*:\s*["'])[^"']*"""), rf"\g<1>{BLANK}"),
-    (re.compile(rf"(--(?:[\w-]*-)?{_SECRET.replace('_', '-')}(?:=|\s+))(?!--)\S+"), rf"\g<1>{BLANK}"),
+    (re.compile(rf"(--{_FLAG}(?:=|\s+))(?!--)\S+"), rf"\g<1>{BLANK}"),
     (re.compile(r"(://)[^/\s@?#]+@"), rf"\g<1>{BLANK}@"),
 ]
 _SECRET_KEY = re.compile(rf"{_NAME}$")

@@ -23,6 +23,8 @@ from social_kit.core.redact import redact
         ("https://user:pass@proxy.example:8080/path", "https://***@proxy.example:8080/path"),
         ("socks5://token@proxy.example", "socks5://***@proxy.example"),
         ("error_subcode=463 and subcode=1", "error_subcode=463 and subcode=1"),
+        ("country_code=DE&error_code=2207&sort_key=x", "country_code=DE&error_code=2207&sort_key=x"),
+        ("app_secret=s3cr3t&secret=s", "app_secret=***&secret=***"),
         (
             "no secrets here: https://graph.facebook.com/v26.0/me",
             "no secrets here: https://graph.facebook.com/v26.0/me",
@@ -40,6 +42,9 @@ def test_details_are_redacted_through_and_through_keeping_numeric_codes():
         "token": "EAAB",
         "code": "AQBx",
         "items": ["key=abc", 3, None],
+        "country_code": "DE",
+        "error_code": "OAuthException",
+        "threads_app_secret": "s3cr3t",
     }
 
     assert redact(details) == {
@@ -48,4 +53,7 @@ def test_details_are_redacted_through_and_through_keeping_numeric_codes():
         "token": "***",
         "code": "***",
         "items": ["key=***", 3, None],
+        "country_code": "DE",
+        "error_code": "OAuthException",
+        "threads_app_secret": "***",
     }
