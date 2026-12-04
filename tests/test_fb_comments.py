@@ -132,8 +132,6 @@ def test_hide_and_unhide_set_is_hidden(capsys, logged_in, fake_graph, verb, hidd
     assert result["is_hidden"] is (hidden == "true")
 
 
-# --- comment delete ---------------------------------------------------------------------------------------
-
 COMMENT_URL = f"{GRAPH}/{FB_COMMENT}"
 COMMENT_LINK = f"https://www.facebook.com/{PAGE_ID}/posts/200000000000001?comment_id=400000000000001"
 ASSET = {"id": PAGE_ID, "username": "languageranch"}

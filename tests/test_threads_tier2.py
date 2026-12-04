@@ -25,9 +25,6 @@ def created(capsys, fake_graph, *args: str, command: str = "post") -> dict[str, 
     return creates(fake_graph)[-1]
 
 
-# --- long text and styling -----------------------------------------------------------------------
-
-
 def test_long_text_styling_markers_are_stripped_and_sent_as_utf8_byte_ranges(capsys, logged_in, fake_graph):
     sent = created(capsys, fake_graph, "--text", "Read on", "--long-text", "Привет 🐎 **жирный** and *it*")
 
@@ -118,9 +115,6 @@ def test_long_text_comes_from_a_file_or_stdin_with_a_link_at_its_end(capsys, log
     }
 
 
-# --- the other options ---------------------------------------------------------------------------
-
-
 @pytest.mark.parametrize(
     ("args", "sent"),
     [
@@ -183,9 +177,6 @@ def test_a_refused_quote_says_development_mode_may_be_why(capsys, logged_in, fak
     assert "development mode" in envelope["error"]["message"]
 
 
-# --- conflicts -----------------------------------------------------------------------------------
-
-
 @pytest.mark.parametrize(
     ("args", "says"),
     [
@@ -209,6 +200,7 @@ def test_a_refused_quote_says_development_mode_may_be_why(capsys, logged_in, fak
         (("--text", "Hi", "--ghost", "--who-can-reply", "followers"), "--who-can-reply"),
         (("--text", "Hi", "--ghost", "--reply-approval"), "--reply-approval"),
         (("--text", "Hi", "--ghost", "--long-text", "L"), "--long-text"),
+        (("--text", "Hi", "--ghost", "--raw"), "--raw"),
         ((IMAGE_URL, "--ghost"), "media"),
         ((IMAGE_URL, "--gif", "G"), "--gif"),
         ((IMAGE_URL, "--poll", "A|B"), "--poll"),
@@ -236,9 +228,6 @@ def test_help_lists_the_option_conflicts(capsys, command):
     out = " ".join(capsys.readouterr().out.split())
     assert "Refused before any call: long text (long_text or long_text_file) with poll" in out
     assert "alt_text and spoiler without media" in out
-
-
-# --- reply create --------------------------------------------------------------------------------
 
 
 def test_reply_create_takes_the_post_options(capsys, logged_in, fake_graph):

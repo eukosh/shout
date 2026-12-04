@@ -111,9 +111,6 @@ def sign_in_again(platform: str) -> None:
     _connect(Want({platform}, redo=True), no_browser=False)
 
 
-# --- summary and menu -----------------------------------------------------------------------------
-
-
 def _summary() -> Seen:
     stored = logins.load()
     checked = True
@@ -130,7 +127,11 @@ def _summary() -> Seen:
     seen.instagram_skipped = "instagram" in skipped
     lines = ["Connected so far" + (" (checked with Meta):" if checked and stored else ":")]
     app = status.app.get(auth.PROVIDER, {})
-    lines.append(f"  App          {'app ' + app['app_id'] if app.get('app_id') else 'not set up'}")
+    pairs = [
+        f"{title} {app[pair.id_key]}" if app.get(pair.id_key) else f"{title} not set up"
+        for pair, title in ((auth.FACEBOOK, "app"), (auth.THREADS, "Threads app"))
+    ]
+    lines.append(f"  App          {', '.join(pairs)}")
     for name in (IG, FB, TH):
         found = status.assets.get(name, [])
         seen.ready[name] = bool(found)
@@ -144,7 +145,7 @@ def _summary() -> Seen:
                 names = "no account linked to a Page" + (", skipped" if seen.instagram_skipped else "")
         lines.append(f"  {TITLES[name]:<12} {names}")
     version = cloudflared.version()
-    tunnel = version or f"not installed: {cloudflared.install_line()} ({cloudflared.NEEDED_FOR})"
+    tunnel = version or f"not installed: {cloudflared.install_line()} ({setup.CLOUDFLARED_NEEDED_FOR})"
     lines.append(f"  cloudflared  {tunnel}")
     if not checked:
         lines.append("  Couldn't reach Meta, so the logins weren't checked.")
@@ -201,9 +202,6 @@ def _target(platform: str, seen: Seen) -> Want:
         return Want({TH}, adding=seen.ready[TH])
     adding = seen.ready.get(platform, False) and not seen.failed
     return Want({platform}, adding=adding, redo=seen.failed or adding)
-
-
-# --- connecting -----------------------------------------------------------------------------------
 
 
 def _connect(want: Want, *, no_browser: bool) -> None:
@@ -343,31 +341,36 @@ def _consent(url: str, *, no_browser: bool) -> dict[str, str]:
 def _permissions(login_id: str, want: Want, *, no_browser: bool) -> str:
     """Name what Meta didn't grant; Enter signs in again asking for it, s skips it for good."""
     while True:
-        login = logins.load()[login_id]
-        if login.get("kind") != "oauth":
-            return login_id
-        platforms = want.platforms & {FB, IG}
-        missing = sorted(_missing(login, platforms) - set(login.get("skipped", [])))
-        if not missing:
-            return login_id
-        lines = ["Meta didn't grant everything skit uses. These commands won't work:"]
-        for scope in missing:
-            lines.append(f"  {', '.join(setup.commands_needing(scope, platforms))}: needs {scope}")
-        if unticked := [scope for scope in missing if scope in login.get("declined", [])]:
-            lines.append(
-                f"You unticked {', '.join(unticked)} in Facebook's dialog. Signing in again asks for "
-                f"{'it' if len(unticked) == 1 else 'them'} again."
-            )
-        fixes = dict.fromkeys(setup.fix(scope) for scope in missing if scope not in unticked)
-        if fixes:
-            lines.append(f"Add them to your app ({setup.APPS}), then sign in again:")
-            lines += [f"  {text}" for text in fixes]
-        _say("\n".join(lines))
-        if _ask("Press Enter to sign in again, or s to skip (skit won't ask again): ").strip().lower() == "s":
-            logins.update(login_id, {"skipped": sorted({*login.get("skipped", []), *missing})})
-            _say("Noted in the login. `skit auth login facebook` brings it back once Meta grants it.")
+        if logins.load()[login_id].get("kind") != "oauth" or _settled(login_id, want.platforms & {FB, IG}, FB):
             return login_id
         login_id = _sign_in(no_browser=no_browser, rerequest=True, leads=want.leads)
+
+
+def _settled(login_id: str, platforms: set[str], sign_in: str) -> bool:
+    """True once the login has every permission `platforms` use or the user skips the rest; False to sign in
+    again."""
+    login = logins.load()[login_id]
+    missing = sorted(_missing(login, platforms) - set(login.get("skipped", [])))
+    if not missing:
+        return True
+    lines = ["Meta didn't grant everything skit uses. These commands won't work:"]
+    for scope in missing:
+        lines.append(f"  {', '.join(setup.commands_needing(scope, platforms))}: needs {scope}")
+    if unticked := [scope for scope in missing if scope in login.get("declined", [])]:
+        lines.append(
+            f"You unticked {', '.join(unticked)} in Facebook's dialog. Signing in again asks for "
+            f"{'it' if len(unticked) == 1 else 'them'} again."
+        )
+    fixes = dict.fromkeys(setup.fix(scope) for scope in missing if scope not in unticked)
+    if fixes:
+        lines.append(f"Add them to your app ({setup.APPS}), then sign in again:")
+        lines += [f"  {text}" for text in fixes]
+    _say("\n".join(lines))
+    if _ask("Press Enter to sign in again, or s to skip (skit won't ask again): ").strip().lower() == "s":
+        logins.update(login_id, {"skipped": sorted({*login.get("skipped", []), *missing})})
+        _say(f"Noted in the login. `skit auth login {sign_in}` brings it back once Meta grants it.")
+        return True
+    return False
 
 
 def _link_instagram(login_id: str, want: Want, *, no_browser: bool) -> None:
@@ -446,10 +449,8 @@ def _threads(want: Want, *, no_browser: bool, shown_dashboard: bool) -> None:
             )
         else:
             _say(f"Signed in to Threads as {who}. skit renews its 60-day token as it uses it.")
-        return
-
-
-# --- helpers --------------------------------------------------------------------------------------
+        if _settled(login_id, {TH}, TH):
+            return
 
 
 def _facebook_login() -> tuple[str, dict] | None:

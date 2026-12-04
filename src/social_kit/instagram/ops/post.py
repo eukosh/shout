@@ -15,7 +15,7 @@ from ...core.operation import operation
 from ...meta import containers
 from ...meta import insights as meta_insights
 from ...meta.pages import edge, stamped
-from .. import PLATFORM, deletes, discovery, extras, graph, publishing
+from .. import PLATFORM, SITES, deletes, discovery, extras, graph, publishing
 from .. import insights as ig_insights
 from ..models import Broadcast, Deleted, Like, ListedPost, Post, PublishQuota, WrittenPost
 
@@ -28,7 +28,6 @@ OTHERS_FIELDS = (
 )
 """Posts of other accounts: no shortcode (business discovery refuses it) or comment switch."""
 KIND_FIELDS = "media_product_type,media_type"
-SITES = ("instagram.com",)
 POST_PATHS = ("p", "reel", "reels", "tv")
 SHORTCODE = re.compile(r"[A-Za-z0-9_-]+")
 PAGE_CAP = 100
@@ -245,8 +244,9 @@ def create_post(
                 urls=urls, image_url=urls[0], alt_text=alt_text, user_tags=chosen.tags_param(image=True), **labels
             )
         elif kind == "reel":
+            # Meta may never fetch the cover of a video it rejects; only the video says the tunnel failed.
             container = create(
-                urls=urls,
+                urls=urls[:1],
                 media_type="REELS",
                 video_url=urls[0],
                 cover_url=urls[1] if cover is not None else None,
@@ -266,7 +266,7 @@ def create_post(
             for (item, url), child in zip(pairs, children, strict=True):
                 wait(child, kind=item.kind, urls=[url])
             container = create(urls=urls, media_type="CAROUSEL", children=",".join(children), **labels)
-        wait(container, kind="video" if kind == "reel" else "image", urls=urls)
+        wait(container, kind="video" if kind == "reel" else "image", urls=urls[:1] if kind == "reel" else urls)
         published = publishing.publish(container, check=CHECK)
     try:
         return to_post(graph.get(f"/{published}", fields=FIELDS), asset, WrittenPost)

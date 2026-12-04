@@ -45,9 +45,6 @@ def my_reply(reply_id: str = "7", shortcode: str = "MYR", **overrides) -> dict:
     )
 
 
-# --- reply list ----------------------------------------------------------------------------------
-
-
 def test_reply_list_bare_lists_the_replies_you_wrote(capsys, logged_in, fake_graph):
     fake_graph.on(
         "GET", MINE, graph_page([my_reply("2", "BBB", replied_to={"id": REPLY})], after="A", edge=f"{TH_ID}/replies")
@@ -126,8 +123,6 @@ def test_reply_list_all_needs_a_post(capsys, logged_in, fake_graph):
     assert "--all" in envelope["error"]["message"]
     assert not fake_graph.calls
 
-
-# --- reply create --------------------------------------------------------------------------------
 
 CREATE = f"{TH}/{TH_ID}/threads"
 PUBLISH = f"{TH}/{TH_ID}/threads_publish"
@@ -247,9 +242,6 @@ def test_a_reply_published_but_not_read_back_says_so(capsys, logged_in, fake_gra
     assert "reply list" in result["note"]
 
 
-# --- reply hide / unhide -------------------------------------------------------------------------
-
-
 @pytest.mark.parametrize(("verb", "sent", "status"), [("hide", "true", "HIDDEN"), ("unhide", "false", "UNHUSHED")])
 def test_reply_hide_and_unhide_manage_the_reply_and_read_it_back(capsys, logged_in, fake_graph, verb, sent, status):
     fake_graph.on("POST", f"{TH}/{REPLY}/manage_reply", {"success": True})
@@ -270,11 +262,10 @@ def test_reply_hide_on_a_nested_reply_says_meta_hides_top_level_replies_only(cap
     code, envelope = run(capsys, "th", "reply", "hide", REPLY)
 
     assert code == 2
-    assert envelope["error"]["message"] == "Meta can only hide top-level replies."
+    assert envelope["error"]["message"].startswith("Meta can only hide top-level replies.")
+    details = envelope["error"]["details"]
+    assert (details["reason"], details["final"], details["meta"]["code"]) == ("not_top_level", True, 2)
     assert len(fake_graph.calls) == 1
-
-
-# --- reply delete --------------------------------------------------------------------------------
 
 
 def deletes(fake_graph) -> list[str]:

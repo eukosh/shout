@@ -237,9 +237,6 @@ def test_a_byte_upload_gets_a_minute_plus_ten_seconds_per_megabyte(capsys, logge
     assert (timeout["write"], timeout["read"]) == (90.0, 90.0)
 
 
-# --- post update -----------------------------------------------------------------------------------------
-
-
 def test_update_edits_a_posts_text(capsys, logged_in, fake_graph):
     fake_graph.on("POST", POST_URL, {"success": True})
     fake_graph.on("GET", POST_URL, fb_post(message="Edited"))
@@ -258,6 +255,17 @@ def test_update_reschedules_a_scheduled_post(capsys, logged_in, fake_graph):
     schedule, unix = ahead(days=5)
 
     code, _ = run(capsys, "fb", "post", "update", FB_POST, "--schedule", schedule)
+
+    assert code == 0
+    assert form(fake_graph.calls[0]) == {"scheduled_publish_time": unix}
+
+
+def test_update_reschedules_a_scheduled_video_months_ahead(capsys, logged_in, fake_graph):
+    fake_graph.on("POST", f"{GRAPH}/{REEL}", {"success": True})
+    fake_graph.on("GET", f"{GRAPH}/{REEL}", fb_reel())
+    schedule, unix = ahead(days=90)
+
+    code, _ = run(capsys, "fb", "post", "update", f"https://www.facebook.com/videos/{REEL}", "--schedule", schedule)
 
     assert code == 0
     assert form(fake_graph.calls[0]) == {"scheduled_publish_time": unix}
@@ -316,8 +324,6 @@ def test_posts_meta_would_not_take_are_refused_before_any_call(capsys, logged_in
     assert says in result["error"]["message"]
     assert not fake_graph.calls
 
-
-# --- post delete -----------------------------------------------------------------------------------------
 
 ASSET = {"id": PAGE_ID, "username": "languageranch"}
 PERMALINK = f"https://www.facebook.com/{PAGE_ID}/posts/200000000000001"

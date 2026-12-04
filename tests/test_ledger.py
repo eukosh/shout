@@ -216,16 +216,29 @@ def test_a_damaged_ledger_starts_over(capsys, logged_in):
     assert len(ledger(logged_in)["writes"]) == 1
 
 
-def test_a_symlinked_ledger_is_refused_before_anything_is_sent(capsys, logged_in, fake_graph, tmp_path):
+def test_a_symlinked_ledger_is_never_followed_and_only_warned_about(capsys, logged_in, fake_graph, tmp_path):
     (tmp_path / "elsewhere.json").write_text("{}")
     (logged_in / "state").mkdir()
     (logged_in / "state" / "writes.json").symlink_to(tmp_path / "elsewhere.json")
 
-    code, error, _ = comment(capsys)
+    code, _, warnings = comment(capsys)
 
-    assert code == 1
-    assert "symlink" in error["error"]["message"]
-    assert not fake_graph.calls
+    assert code == 0
+    assert [warning["reason"] for warning in warnings] == ["ledger_unusable", "ledger_unwritable"]
+    assert "symlink" in warnings[0]["message"]
+    assert fake_graph.calls
+    assert (tmp_path / "elsewhere.json").read_text() == "{}"
+
+
+def test_an_unreadable_ledger_only_warns(capsys, logged_in, fake_graph):
+    seed(logged_in)
+    (logged_in / "state" / "writes.json").chmod(0)
+
+    code, _, warnings = comment(capsys)
+
+    assert code == 0
+    assert warnings[0]["reason"] == "ledger_unusable"
+    assert fake_graph.calls
 
 
 def test_parallel_writers_lose_no_entry(logged_in, registry):

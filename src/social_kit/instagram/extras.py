@@ -8,9 +8,8 @@ from typing import Literal
 from ..core import links
 from ..core.errors import InvalidRequest
 from ..meta import polls
-from . import discovery
+from . import SITES, discovery
 
-SITES = ("instagram.com",)
 MAX_COLLABORATORS = 3
 MAX_SPONSORS = 2
 TRIAL_STRATEGIES = {"manual": "MANUAL", "auto": "SS_PERFORMANCE"}

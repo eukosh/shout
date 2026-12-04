@@ -56,9 +56,6 @@ def paths(fake_graph) -> list[str]:
     return [call.url.path.removeprefix("/v26.0") for call in fake_graph.calls]
 
 
-# --- first run ------------------------------------------------------------------------------------
-
-
 def test_a_first_run_walks_the_dashboard_checks_the_app_then_signs_in(
     capsys, isolated_env, fake_graph, at_terminal, browser
 ):
@@ -86,6 +83,29 @@ def test_a_first_run_walks_the_dashboard_checks_the_app_then_signs_in(
     assert out["assets"]["facebook"][0]["login"] == f"facebook-{USER_ID}"
 
 
+@pytest.mark.parametrize(
+    ("granular", "choice"),
+    [
+        ([{"scope": "pages_show_list"}], "all"),
+        ([{"scope": "pages_show_list", "target_ids": [PAGE_ID]}], "picked"),
+    ],
+    ids=["all current and future", "picked"],
+)
+def test_the_login_records_whether_the_user_shared_everything_or_picked(
+    capsys, config_dir, fake_graph, check_the_app, browser, granular, choice
+):
+    answer_sign_in(fake_graph)
+    debugged = user_debug(EVERY_SCOPE)
+    debugged["data"]["granular_scopes"] = granular
+    fake_graph.on("GET", f"{FB}/debug_token", debugged)
+    browser.outcomes.append(APPROVED)
+
+    code, _, err = run(capsys, "auth", "login", "facebook")
+
+    assert code == 0, err
+    assert stored(config_dir, f"facebook-{USER_ID}")["choice"] == choice
+
+
 def test_app_credentials_meta_rejects_are_not_saved_and_asked_again(
     capsys, isolated_env, fake_graph, at_terminal, browser
 ):
@@ -102,8 +122,6 @@ def test_app_credentials_meta_rejects_are_not_saved_and_asked_again(
     assert json.loads((isolated_env / "app.json").read_text())["meta"]["app_id"] == "1"
     assert "wrong" not in err
 
-
-# --- summary and menu -----------------------------------------------------------------------------
 
 THREADS_ID = "25000000000001"
 OTHER_IG = "17841400000000002"
@@ -155,6 +173,7 @@ def test_the_summary_checks_each_login_once_stars_defaults_and_enter_stops(
     assert stored(isolated_env, "facebook-2")["check"] == {"at": NOW, "valid": True}
     assert "Instagram    @language_ranch ★, @other" in err
     assert "Threads      @language_ranch\n" in err
+    assert "App          app 1, Threads app 9\n" in err
     assert "cloudflared  2025.8.1" in err
     assert "Add another Instagram account or Facebook Page" in err
     assert "Choice [Enter to stop]" in err
@@ -174,9 +193,6 @@ def test_without_cloudflared_the_summary_gives_the_install_line_and_why(
 
     assert "cloudflared  not installed:" in err
     assert "needed to post local files to Instagram and Threads" in err
-
-
-# --- adding an asset ------------------------------------------------------------------------------
 
 
 def test_adding_a_page_finds_it_with_the_stored_token_without_opening_the_browser(
@@ -237,9 +253,6 @@ def test_without_leads_the_lead_permissions_are_neither_asked_for_nor_missed(
     assert code == 0, err
     assert "leads_retrieval" not in browser.query()["scope"][0]
     assert "leads_retrieval" not in err
-
-
-# --- the sign-in ----------------------------------------------------------------------------------
 
 
 def test_with_credentials_saved_the_first_sign_in_lists_what_to_check_in_the_app(
@@ -331,9 +344,6 @@ def test_no_browser_prints_the_link_and_takes_the_landed_address(
     assert stored(config_dir, f"facebook-{USER_ID}")["token"] == LONG_TOKEN
 
 
-# --- permissions ----------------------------------------------------------------------------------
-
-
 def test_a_missing_permission_names_the_commands_that_wont_work_and_the_dashboard_fix(
     capsys, config_dir, check_the_app, fake_graph, at_terminal, browser
 ):
@@ -394,9 +404,6 @@ def test_a_skip_is_not_asked_again_and_clears_once_meta_grants_it(
     assert stored(config_dir, f"facebook-{USER_ID}").get("skipped") == skipped
 
 
-# --- linking Instagram ----------------------------------------------------------------------------
-
-
 def test_no_linked_instagram_shows_both_ways_and_enter_checks_again_with_the_stored_token(
     capsys, config_dir, check_the_app, fake_graph, at_terminal, browser
 ):
@@ -431,8 +438,6 @@ def test_r_signs_in_again_and_s_skips_linking_for_good(
     assert stored(config_dir, f"facebook-{USER_ID}")["skipped"] == ["instagram"]
     assert "instagram" not in out["assets"]
 
-
-# --- an expired login -----------------------------------------------------------------------------
 
 PROFILE = f"{FB}/{IG_ID}"
 

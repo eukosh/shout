@@ -45,7 +45,8 @@ def long_form(page: str, item: Media, *, thumb: Media | None, check: str, **para
 
 def _chunks(page: str, path: Path) -> tuple[str, str]:
     size = path.stat().st_size
-    notices.progress("video_uploading", f"uploading the video ({size / 1_000_000:.1f} MB)", bytes=size)
+    message = f"uploading the video ({size / 1_000_000:.1f} MB)"
+    notices.progress("video_uploading", message, percent=0, bytes=size)
     start = graph.post(f"/{page}/videos", upload_phase="start", file_size=size)
     session, video = str(start["upload_session_id"]), str(start["video_id"])
     offset, end = int(start["start_offset"]), int(start["end_offset"])
@@ -64,6 +65,7 @@ def _chunks(page: str, path: Path) -> tuple[str, str]:
             if following[0] <= offset and following[0] < following[1]:
                 raise SkitError(f"Meta stopped taking the video at byte {offset}. Nothing was published; rerun it.")
             offset, end = following
+            notices.progress("video_uploading", message, percent=min(100, offset * 100 // max(size, 1)), bytes=size)
     return session, video
 
 

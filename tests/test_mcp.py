@@ -12,6 +12,7 @@ from fastmcp.exceptions import ToolError
 from pydantic import BaseModel
 
 from social_kit.cli import main
+from social_kit.core import notices
 from social_kit.core.operation import operation
 from social_kit.instagram import PLATFORM
 from social_kit.mcp_server import build_server
@@ -451,3 +452,47 @@ async def test_the_asset_line_follows_the_args_indentation(registry, indent):
     assert properties["limit"]["description"].startswith("How many.")
     assert properties["cursor"]["description"].startswith("Where to start.")
     assert "How many" not in properties["asset"]["description"]
+
+
+def test_the_instructions_cover_nouns_ids_pagination_and_rate_limits():
+    text = build_server().instructions
+
+    assert len(text) < 4096
+    assert "  Threads (threads_): mention, post, profile, reply\n" in text
+    assert "  Instagram (ig_): audio, collab, comment, dm, hashtag, mention, post, profile, story\n" in text
+    for term in ("permalink", "next_cursor", "retry_after", "publish_limit", "details.final"):
+        assert term in text
+
+
+def test_the_instructions_name_only_the_platforms_served():
+    text = build_server({"threads"}).instructions
+
+    assert "Threads (threads_)" in text
+    assert "Instagram (ig_)" not in text
+
+
+async def test_progress_reaches_the_client_as_progress_notifications(registry, config_dir):
+    write_login(config_dir)
+
+    def upload() -> Counted:
+        """Upload a thing."""
+        notices.progress("uploading", "uploading the thing", percent=0)
+        notices.progress("uploading", "uploading the thing", percent=50)
+        notices.progress("processing", "waiting for Meta to process it")
+        return Counted(value=1)
+
+    register("upload", upload)
+    seen: list[tuple[float, float | None, str | None]] = []
+
+    async def heard(progress: float, total: float | None, message: str | None) -> None:
+        seen.append((progress, total, message))
+
+    async with Client(build_server()) as served:
+        await served.call_tool("ig_test_read", {"method": "upload"}, progress_handler=heard)
+
+    assert [message for _, _, message in seen] == [
+        "uploading the thing 0%",
+        "uploading the thing 50%",
+        "waiting for Meta to process it",
+    ]
+    assert [progress for progress, _, _ in seen] == sorted({progress for progress, _, _ in seen})

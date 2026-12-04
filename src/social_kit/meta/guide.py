@@ -52,7 +52,7 @@ def guide() -> Guide:
     version = cloudflared.version()
     if not version:
         steps.append(
-            Step(title="Install cloudflared", tasks=[f"{cloudflared.install_line()}: {cloudflared.NEEDED_FOR}."])
+            Step(title="Install cloudflared", tasks=[f"{cloudflared.install_line()}: {setup.CLOUDFLARED_NEEDED_FOR}."])
         )
     return Guide(
         ready=ready,

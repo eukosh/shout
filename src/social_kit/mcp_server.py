@@ -5,17 +5,21 @@ defaulting to null; its output is `{method, result}`, published as an object-roo
 FastMCP would wrap a union under a second `result` and strip the discriminator.
 """
 
+import contextlib
 import functools
 import inspect
+import itertools
 import json
 from collections import defaultdict
 from collections.abc import Callable, Collection
 from importlib.metadata import version
 from typing import Annotated, Any, get_type_hints
 
+import anyio.from_thread
 import anyio.to_thread
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
+from fastmcp.server.dependencies import get_context
 from fastmcp.tools import Tool, ToolResult
 from fastmcp.tools.function_parsing import ParsedFunction
 from fastmcp.utilities.json_schema import compress_schema, dereference_refs
@@ -23,16 +27,24 @@ from pydantic import BaseModel, Field, TypeAdapter, ValidationError, create_mode
 from pydantic.json_schema import SkipJsonSchema
 
 from . import surface
-from .core import errors, logins
+from .core import errors, logins, notices
 from .core.operation import info
 from .core.output import jsonable
 from .core.updates import Update
 from .meta import guide as meta_guide
 
-INSTRUCTIONS = """\
+_INSTRUCTIONS = """\
 Instagram professional accounts, Facebook Pages and Threads, through Meta's official APIs.
 
-- Tools are named <platform>_<noun>_read or _write; `method` picks the operation.
+- Tools are named <platform>_<noun>_read or _write; `method` picks the operation. Nouns per platform:
+{nouns}
+- Ids are forgiving: a numeric id, a permalink (instagram.com, facebook.com, threads.com or threads.net), a bare
+  shortcode of the user's own post, or @username with or without the @.
+- Lists answer {{items, next_cursor}}: pass next_cursor back as `cursor` for the next page; `limit` defaults to 25,
+  at most 500. A list ends when next_cursor is absent.
+- Rate limits: on rate_limited wait details.retry_after seconds (about an hour without one); on publish_limit
+  check post quota. A recent_writes or limit_in_effect warning means slow down. When details.final is true,
+  stop: don't retry through another asset, login or the CLI; tell the user what Meta said.
 - Every platform tool takes `asset`: which of the user's assets (Instagram accounts, Facebook Pages, Threads
   accounts) to act as, by id, @username or exact name. Omit it for the platform's default asset; the user may
   have several, so make sure which one they mean before writing. auth_status lists them and the defaults.
@@ -42,6 +54,20 @@ Instagram professional accounts, Facebook Pages and Threads, through Meta's offi
   and answers confirmation_required with what it would delete. Show the user and ask; only if they agree, make
   the call in details.rerun. Never fill in confirm on your own.
 """
+
+
+def _instructions(platforms: Collection[str] | None = None) -> str:
+    nouns: dict[str, set[str]] = defaultdict(set)
+    for operation in surface.OPERATIONS:
+        platform = info(operation).platform
+        if platforms is None or platform.name in platforms:
+            nouns[f"{platform.title} ({platform.tool_prefix}_)"].add(info(operation).noun)
+    lines = [f"  {label}: {', '.join(sorted(names))}" for label, names in sorted(nouns.items())]
+    return _INSTRUCTIONS.format(nouns="\n".join(lines))
+
+
+INSTRUCTIONS = _instructions()
+"""The instructions when every platform is served."""
 
 
 class GroupedTool(Tool):
@@ -175,21 +201,40 @@ async def _call(
         raise _tool_error(errors.InvalidRequest(f"Invalid parameters for {label}: {e}")) from e
     call = functools.partial(operation, **{name: getattr(validated, name) for name in given})
     try:
-        return await anyio.to_thread.run_sync(call)
+        with notices.listening(_progress_reporter()):
+            return await anyio.to_thread.run_sync(call)
     except errors.SkitError as e:
         raise _tool_error(rephrase(e)) from e
+
+
+def _progress_reporter() -> notices.Sink:
+    """Progress as the call's MCP progress notifications, numbered in order; the client asks for them or not."""
+    context = get_context()
+    numbered = itertools.count(1)
+
+    def report(notice: dict) -> None:
+        progress = notice["progress"]
+        percent = progress["details"].get("percent")
+        message = progress["message"] if percent is None else f"{progress['message']} {percent}%"
+        # A lost notification must not stop a publish halfway.
+        with contextlib.suppress(Exception):
+            anyio.from_thread.run(context.report_progress, next(numbered), None, message)
+
+    return report
 
 
 def build_server(
     platforms: Collection[str] | None = None, *, read_only: bool = False, update: Update | None = None
 ) -> FastMCP:
     """`platforms` (names) limits the platforms served; None serves all. `update` goes into the instructions."""
-    instructions = INSTRUCTIONS if update is None else instructions_with(update)
+    instructions = _instructions(platforms)
+    if update is not None:
+        instructions = instructions_with(update, instructions)
     server = FastMCP("social-kit", version=version("social-kit"), instructions=instructions, mask_error_details=True)
     groups: dict[str, list[Callable]] = defaultdict(list)
     for operation in surface.OPERATIONS:
-        meta = info(operation)
-        if (platforms is None or meta.platform.name in platforms) and (meta.safety == "read" or not read_only):
+        op_info = info(operation)
+        if (platforms is None or op_info.platform.name in platforms) and (op_info.safety == "read" or not read_only):
             groups[tool_name(operation)].append(operation)
     # Read-only tools first, so the safe ones lead the list clients show.
     for tool in _local_tools():
@@ -200,19 +245,19 @@ def build_server(
     return server
 
 
-def instructions_with(update: Update) -> str:
+def instructions_with(update: Update, instructions: str = INSTRUCTIONS) -> str:
     return (
-        f"{INSTRUCTIONS}- social-kit {update.latest} is out (this server runs {update.current}). After the user's"
+        f"{instructions}- social-kit {update.latest} is out (this server runs {update.current}). After the user's"
         f" first request, tell them once to run `{update.command}` in a terminal and restart the MCP client."
         f" Changelog: {update.changelog}\n"
     )
 
 
 def tool_name(operation: Callable) -> str:
-    meta = info(operation)
-    if meta.safety == "delete":
-        return f"{meta.platform.tool_prefix}_delete"
-    return f"{meta.platform.tool_prefix}_{meta.noun}_{meta.safety}"
+    op_info = info(operation)
+    if op_info.safety == "delete":
+        return f"{op_info.platform.tool_prefix}_delete"
+    return f"{op_info.platform.tool_prefix}_{op_info.noun}_{op_info.safety}"
 
 
 CHANGES = {"read_only_hint": False, "destructive_hint": True, "idempotent_hint": False}

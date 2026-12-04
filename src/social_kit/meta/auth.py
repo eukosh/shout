@@ -17,8 +17,8 @@ from . import graph, setup
 from .graph import FACEBOOK_HOST, THREADS_HOST
 
 PROVIDER = "meta"
-REFRESH_AFTER = 86400
-REFRESH_WITHIN = 30 * 86400
+REFRESH_AFTER = logins.DAY
+REFRESH_WITHIN = 30 * logins.DAY
 """A Threads token is refreshed on use once it is REFRESH_AFTER seconds old and within REFRESH_WITHIN of expiry."""
 PAGE_FIELDS = "id,name,username,access_token,instagram_business_account{id,username,name}"
 NO_PAGES = (
@@ -71,6 +71,11 @@ THREADS = App(THREADS_HOST, "threads_app_id", "threads_app_secret", "TH|", "thre
 def app_for_token(token: str) -> App:
     """Threads user tokens start with TH; Facebook ones (EAA…) don't."""
     return THREADS if token.startswith("TH") else FACEBOOK
+
+
+def app_for_platform(name: str) -> App:
+    """Threads signs in with its own app pair; Instagram and Facebook through Facebook Login."""
+    return THREADS if name == setup.TH else FACEBOOK
 
 
 def app_for_login(login: dict) -> App:
@@ -318,6 +323,8 @@ def save(pasted: Pasted, *, declined: list[str] | None = None) -> str:
         "scopes": data.get("scopes", []),
         "assets": found,
     }
+    if pasted.kind == "oauth":
+        login["choice"] = _choice(data)
     if declined is not None:
         login["declined"] = declined
     if skipped := still_skipped(logins.load().get(login_id, {}).get("skipped", []), login):
@@ -326,6 +333,13 @@ def save(pasted: Pasted, *, declined: list[str] | None = None) -> str:
         config.save_app_credentials(PROVIDER, pasted.credentials)
     logins.save(login_id, login)
     return login_id
+
+
+def _choice(debug: dict) -> str:
+    """ "picked" when the user shared chosen assets (Meta lists their ids per scope), else "all" current and
+    future. Read off `granular_scopes`; unverified live."""
+    picked = any(entry.get("target_ids") for entry in debug.get("granular_scopes") or [])
+    return "picked" if picked else "all"
 
 
 def rediscover(login_id: str, login: dict) -> list[dict]:

@@ -80,7 +80,7 @@
           }
         ],
         "default": null,
-        "description": "One value per day instead of totals. Default: false. Applies to: insights."
+        "description": "One value per day instead of totals; metrics Meta has no daily series of stay totals, named in the note. Default: false. Applies to: insights."
       },
       "limit": {
         "anyOf": [

@@ -7,9 +7,8 @@ from ...core.models import ActingAsset
 from ...core.operation import operation
 from ...meta import messaging
 from ...meta.errors import INSTAGRAM_DM_NOTE
-from .. import PLATFORM, graph
+from .. import PLATFORM, SITES, graph
 from ..models import Conversation, ConversationMessages, Conversations, DmAction, SentMessage
-from .post import SITES
 
 SCOPES = ("instagram_basic", "instagram_manage_messages", "pages_manage_metadata")
 MODERATION_SCOPES = ("instagram_basic", "instagram_manage_messages", "business_management")
@@ -84,8 +83,8 @@ def send_message(
 ) -> SentMessage:
     """Send a message: the text, then the media. Images go together, 10 images a message; each video alone.
 
-    Instagram takes text under 1,000 characters, PNG, JPEG and GIF images up to 8 MB, and MP4, MOV and WebM
-    videos up to 25 MB. Local files are uploaded as bytes; URLs must be public. Meta takes ordinary messages
+    Instagram takes text under 1,000 characters, PNG, JPEG and GIF images up to 8 MB, and MP4 and MOV videos
+    up to 25 MB. Local files are uploaded as bytes; URLs must be public. Meta takes ordinary messages
     only within 24 h of their last message (else reply_window_closed), and in development mode only to
     people who hold a role on your app (else role_required).
 

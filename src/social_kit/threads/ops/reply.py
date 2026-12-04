@@ -3,6 +3,7 @@ from ...core.errors import Forbidden, InvalidRequest, NetworkError, NotFound, Sk
 from ...core.insights import Insights
 from ...core.models import ActingAsset
 from ...core.operation import operation
+from ...meta.errors import FINAL_HINT
 from ...meta.pages import edge
 from .. import PLATFORM, deletes, graph, reach
 from .. import insights as th_insights
@@ -239,8 +240,12 @@ def _set_hidden(reply: str, hidden: bool) -> WrittenReply:
         graph.post(f"/{target}/manage_reply", hide="true" if hidden else "false")
     except NetworkError as e:
         # Live, Meta answers a nested reply with code 2, which reads as Meta being unavailable.
-        if e.details.get("meta", {}).get("code") == 2:
-            raise InvalidRequest("Meta can only hide top-level replies.", details=e.details) from e
+        if (meta := e.details.get("meta") or {}).get("code") == 2:
+            raise InvalidRequest(
+                f"Meta can only hide top-level replies. {FINAL_HINT}",
+                reason="not_top_level",
+                details={"meta": meta, "final": True},
+            ) from e
         raise
     return _read_back(
         target,

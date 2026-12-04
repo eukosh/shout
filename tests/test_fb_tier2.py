@@ -40,9 +40,6 @@ def photo(tmp_path) -> Path:
     return path
 
 
-# --- likes ------------------------------------------------------------------------------------------------
-
-
 @pytest.mark.parametrize(("verb", "method", "liked"), [("like", "POST", True), ("unlike", "DELETE", False)])
 def test_post_like_and_unlike_act_as_the_page(capsys, logged_in, fake_graph, verb, method, liked):
     fake_graph.on(method, f"{GRAPH}/{FB_POST}/likes", {"success": True})
@@ -76,9 +73,6 @@ def test_a_like_meta_declines_is_an_error(capsys, logged_in, fake_graph):
     code, result = run(capsys, "fb", "post", "like", FB_POST)
 
     assert (code, result["error"]["type"]) == (1, "error")
-
-
-# --- comment update, list --all / --order, --image ---------------------------------------------------------
 
 
 def test_comment_update_edits_the_pages_own_comment(capsys, logged_in, fake_graph):
@@ -139,8 +133,6 @@ def test_a_comment_needs_text_or_an_image(capsys, logged_in, fake_graph):
     assert (code, result["error"]["type"]) == (2, "invalid_request")
     assert not fake_graph.calls
 
-
-# --- blocking ---------------------------------------------------------------------------------------------
 
 BLOCKED = f"{GRAPH}/{PAGE_ID}/blocked"
 VISITOR = "9000000000000001"
@@ -232,8 +224,6 @@ def test_post_tagged_lists_others_posts_tagging_the_page(capsys, logged_in, fake
     ]
     assert result["next_cursor"]
 
-
-# --- page update ------------------------------------------------------------------------------------------
 
 PAGE_URL = f"{GRAPH}/{PAGE_ID}"
 PHOTOS = f"{GRAPH}/{PAGE_ID}/photos"
@@ -371,8 +361,6 @@ def test_page_unblock_takes_ids_only(capsys, logged_in, fake_graph):
     assert not fake_graph.calls
 
 
-# --- post create extras -----------------------------------------------------------------------------------
-
 FEED = f"{GRAPH}/{PAGE_ID}/feed"
 PLACE = "110000000000001"
 FRIEND = "120000000000001"
@@ -482,8 +470,6 @@ def test_post_create_extras_are_refused_where_meta_takes_none(capsys, logged_in,
     assert (code, result["error"]["type"]) == (2, "invalid_request")
     assert not fake_graph.calls
 
-
-# --- leads ------------------------------------------------------------------------------------------------
 
 FORM = "130000000000001"
 LEAD = "140000000000001"

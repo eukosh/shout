@@ -239,6 +239,17 @@ def test_one_video_is_a_reel(capsys, logged_in, fake_graph):
     assert (result["id"], result["kind"]) == (POST, "reel")
 
 
+def test_waiting_on_processing_says_so_on_stderr(capsys, logged_in, fake_graph):
+    fake_graph.on("POST", CREATE, {"id": CONTAINER})
+    published(fake_graph, media_type="VIDEO", media_product_type="REELS")
+
+    _, _, lines = run(capsys, "ig", "post", "create", VIDEO_URL)
+
+    assert {"reason": "container_processing", "message": "waiting for Meta to process the video"}.items() <= lines[0][
+        "progress"
+    ].items()
+
+
 def test_a_reel_takes_a_cover_a_thumb_offset_and_can_stay_off_the_grid(capsys, logged_in, fake_graph):
     fake_graph.on("POST", CREATE, {"id": CONTAINER})
     published(fake_graph, media_type="VIDEO", media_product_type="REELS")
@@ -390,15 +401,14 @@ def test_a_local_photo_is_served_to_meta_through_the_tunnel(capsys, logged_in, f
     assert response.headers["cache-control"] == "no-store"
     assert response.headers["content-type"] == "image/jpeg"
     assert cloudflared.lookups == ["fake-words.trycloudflare.com"]
-    assert notices == [
-        {
-            "progress": {
-                "reason": "tunnel_opening",
-                "message": "Exposing 1 file through a temporary tunnel.",
-                "details": {"files": 1},
-            }
+    assert notices[0] == {
+        "progress": {
+            "reason": "tunnel_opening",
+            "message": "Exposing 1 file through a temporary tunnel.",
+            "details": {"files": 1},
         }
-    ]
+    }
+    assert [notice["progress"]["reason"] for notice in notices[1:]] == ["container_processing"]
 
 
 def test_one_tunnel_serves_every_local_file_of_a_carousel(capsys, logged_in, fake_graph, cloudflared, photo):
@@ -516,10 +526,8 @@ def test_the_local_server_serves_only_the_commands_files(capsys, logged_in, fake
 
     run(capsys, "ig", "post", "create", str(photo))
 
-    assert {path: response.status_code for path, response in answers.items() if path != "post"} == dict.fromkeys(
-        [path for path in answers if path != "post"], 404
-    )
-    assert answers["post"].status_code == 501
+    assert {path: response.status_code for path, response in answers.items()} == dict.fromkeys(answers, 404)
+    assert {response.headers["cache-control"] for response in answers.values()} == {"no-store"}
 
 
 def test_without_cloudflared_it_exits_1_with_the_install_line(capsys, logged_in, fake_graph, monkeypatch, photo):
@@ -624,6 +632,23 @@ def test_meta_failing_to_fetch_a_file_the_live_tunnel_served_stays_media_unreach
     code, result, _ = run(capsys, "ig", "post", "create", str(photo))
 
     assert (code, result["error"]["details"]["reason"]) == (2, "media_unreachable")
+
+
+def test_a_reel_meta_rejects_stays_media_rejected_though_its_cover_was_never_fetched(
+    capsys, logged_in, fake_graph, cloudflared, photo
+):
+    video = Path(__file__).parent / "fixtures" / "video" / "rotated.mp4"
+
+    def create(request: httpx.Request) -> httpx.Response:
+        cloudflared.fetch(form(request)["video_url"])
+        return httpx.Response(200, json={"id": CONTAINER})
+
+    fake_graph.respond("POST", CREATE, create)
+    fake_graph.on("GET", f"{GRAPH}/{CONTAINER}", {"status_code": "ERROR", "status": "Error: Unsupported codec"})
+
+    code, result, _ = run(capsys, "ig", "post", "create", str(video), "--cover", str(photo))
+
+    assert (code, result["error"]["details"]["reason"]) == (2, "media_rejected")
 
 
 def test_a_container_rejected_for_a_file_the_tunnel_never_served_is_tunnel_failed(

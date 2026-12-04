@@ -5,6 +5,8 @@ import json
 import httpx
 import pytest
 
+from social_kit.meta import setup
+
 from . import test_login as facebook
 from .fakes import meta_error, write_app, write_json
 from .test_auth import NOW, THREADS_ID, defaults, run, stored
@@ -14,6 +16,8 @@ TH_V = f"{TH}/v1.0"
 LONG_TOKEN = "THAAlong-lived"
 LANDED = "https://localhost:8765/callback?code=AQB123&state=STATE#_"
 DAY = 86400
+EVERY_SCOPE = setup.THREADS_SCOPES
+WITHOUT_DELETE = [scope for scope in EVERY_SCOPE if scope != "threads_delete"]
 
 
 @pytest.fixture(autouse=True)
@@ -25,17 +29,17 @@ def answer_app_check(fake_graph) -> None:
     fake_graph.on("GET", f"{TH}/oauth/access_token", {"access_token": "TH|9|app-token", "token_type": "bearer"})
 
 
-def answer_sign_in(fake_graph, user_id: str = THREADS_ID, username: str = "language_ranch") -> None:
+def answer_sign_in(fake_graph, user_id: str = THREADS_ID, username: str = "language_ranch", scopes=EVERY_SCOPE) -> None:
     """Meta's side of one Threads sign-in: code exchange, long-lived exchange, debug_token, /me."""
     fake_graph.on("POST", f"{TH}/oauth/access_token", {"access_token": "THshort", "user_id": user_id})
     fake_graph.on("GET", f"{TH}/access_token", {"access_token": LONG_TOKEN, "expires_in": 60 * DAY})
-    fake_graph.respond("GET", f"{TH_V}/debug_token", sign_in_debug(user_id))
+    fake_graph.respond("GET", f"{TH_V}/debug_token", sign_in_debug(user_id, scopes))
     fake_graph.on("GET", f"{TH_V}/me", {"id": user_id, "username": username, "name": "Language Ranch"})
 
 
-def sign_in_debug(user_id: str = THREADS_ID) -> httpx.Response:
+def sign_in_debug(user_id: str = THREADS_ID, scopes=EVERY_SCOPE) -> httpx.Response:
     data = {"type": "USER", "is_valid": True, "user_id": user_id, "issued_at": NOW, "expires_at": NOW + 60 * DAY}
-    return httpx.Response(200, json={"data": {**data, "scopes": ["threads_basic"]}})
+    return httpx.Response(200, json={"data": {**data, "scopes": list(scopes)}})
 
 
 def threads_login(config_dir, *, token: str = "THAAold", issued_at: int = NOW - 40 * DAY, **overrides) -> None:
@@ -58,9 +62,6 @@ def threads_login(config_dir, *, token: str = "THAAold", issued_at: int = NOW - 
 
 def with_threads_app(config_dir) -> None:
     write_app(config_dir, threads_app_id="9", threads_app_secret="th-secret")
-
-
-# --- first run ------------------------------------------------------------------------------------
 
 
 def test_a_first_run_walks_the_threads_dashboard_checks_the_pair_then_takes_the_pasted_address(
@@ -147,9 +148,6 @@ def test_a_threads_pair_meta_rejects_is_not_saved_and_asked_again(
     assert json.loads((isolated_env / "app.json").read_text())["meta"]["threads_app_id"] == "9"
 
 
-# --- the paste ------------------------------------------------------------------------------------
-
-
 def test_enter_instead_of_a_paste_explains_redirect_and_tester_errors_then_opens_again(
     capsys, config_dir, fake_graph, at_terminal, browser
 ):
@@ -195,9 +193,6 @@ def test_an_address_from_another_sign_in_is_refused_and_asked_again(
     assert code == 0, err
     assert "That address isn't from this sign-in" in err
     assert len([call for call in fake_graph.calls if call.method == "POST"]) == 1
-
-
-# --- another account, or the same one again ------------------------------------------------------
 
 
 def test_signing_in_the_connected_account_again_only_renews_its_token_and_says_so(
@@ -255,7 +250,36 @@ def test_a_threads_login_meta_no_longer_accepts_is_offered_as_missing(
     assert stored(isolated_env, f"threads-{THREADS_ID}")["token"] == LONG_TOKEN
 
 
-# --- refresh --------------------------------------------------------------------------------------
+def test_a_missing_threads_permission_names_the_commands_and_s_skips_it(
+    capsys, config_dir, fake_graph, at_terminal, browser
+):
+    with_threads_app(config_dir)
+    answer_sign_in(fake_graph, scopes=WITHOUT_DELETE)
+    at_terminal.extend(["", LANDED, "s"])
+
+    code, out, err = run(capsys, "auth", "login", "threads")
+
+    assert code == 0, err
+    assert "skit th post delete" in err
+    assert "needs threads_delete" in err
+    assert "Access the Threads API → Customize → Permissions" in err
+    assert stored(config_dir, f"threads-{THREADS_ID}")["skipped"] == ["threads_delete"]
+    assert out["logins"][0]["skipped"] == ["threads_delete"]
+
+
+def test_enter_on_a_missing_threads_permission_signs_in_again(capsys, config_dir, fake_graph, at_terminal, browser):
+    with_threads_app(config_dir)
+    answer_sign_in(fake_graph)
+    fake_graph.respond(
+        "GET", f"{TH_V}/debug_token", sign_in_debug(scopes=WITHOUT_DELETE), sign_in_debug(scopes=EVERY_SCOPE)
+    )
+    at_terminal.extend(["", LANDED, "", LANDED])
+
+    code, _, err = run(capsys, "auth", "login", "threads")
+
+    assert code == 0, err
+    assert len([call for call in fake_graph.calls if call.method == "POST"]) == 2
+    assert "threads_delete" in stored(config_dir, f"threads-{THREADS_ID}")["scopes"]
 
 
 @pytest.fixture
@@ -343,4 +367,18 @@ def test_auth_refresh_reports_a_refresh_meta_refuses(capsys, config_dir, fake_gr
 
     assert code == 0
     assert f"threads-{THREADS_ID}" in out["note"]
+    assert "Token is too new to refresh" in out["note"]
+
+
+def test_auth_refresh_rediscovers_even_when_the_token_refresh_is_refused(capsys, config_dir, fake_graph):
+    with_threads_app(config_dir)
+    threads_login(config_dir, issued_at=NOW - 3600)
+    fake_graph.error("GET", f"{TH}/refresh_access_token", code=190, message="Token is too new to refresh.")
+    fake_graph.on("GET", f"{TH_V}/me", {"id": THREADS_ID, "username": "renamed"})
+
+    code, out, _ = run(capsys, "auth", "refresh")
+
+    assert code == 0
+    assert tokens_sent(fake_graph, "/v1.0/me") == ["THAAold"]
+    assert out["assets"]["threads"][0]["username"] == "renamed"
     assert "Token is too new to refresh" in out["note"]

@@ -8,6 +8,7 @@ import time
 from collections.abc import Callable
 from typing import Any, Literal
 
+from ..core import notices
 from ..core.errors import InvalidRequest, SkitError, TimedOut
 from ..core.media.tunnel import Tunnel
 from .graph import THREADS_HOST, Graph
@@ -43,6 +44,7 @@ def wait(
 ) -> None:
     """Return once the container is FINISHED. `check` is the command that shows whether a post went out."""
     code_field, status_field = STATUS_FIELDS.get(graph.host, ("status_code", "status"))
+    notices.progress("container_processing", f"waiting for Meta to process the {kind}", container=container)
 
     def finished() -> bool:
         data = graph.get(f"/{container}", fields=f"{code_field},{status_field}")

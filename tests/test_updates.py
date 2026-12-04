@@ -84,9 +84,6 @@ def remember(latest: str, checked: timedelta = timedelta(0)) -> None:
     updates.STATE_FILE.write_text(json.dumps({"latest": latest, "checked_at": stamp}))
 
 
-# ---------- install detection ----------
-
-
 @pytest.mark.parametrize(
     ("marker", "argv"),
     [
@@ -160,9 +157,6 @@ def test_this_checkout_is_an_editable_install():
     assert updates.install() is None
 
 
-# ---------- quiet ----------
-
-
 def test_quiet_under_ci_and_in_an_editable_install(check_on, monkeypatch):
     remember("0.7.0")
     assert updates.pending() is not None
@@ -181,9 +175,6 @@ def test_no_opt_out_variables(check_on, monkeypatch, variable):
     monkeypatch.setenv(variable, "1")
 
     assert updates.pending() is not None
-
-
-# ---------- notices ----------
 
 
 def test_pending_reads_only_the_cache(check_on, pypi):
@@ -253,9 +244,6 @@ def test_a_damaged_cache_counts_as_unknown(check_on, content, latest):
     assert (update and update.latest) == latest
 
 
-# ---------- checking ----------
-
-
 def test_refresh_starts_one_detached_check_a_day(check_on, spawned):
     remember("0.6.0", checked=timedelta(hours=1))
     updates.refresh_in_background()
@@ -321,9 +309,6 @@ def test_a_pypi_error_status_is_a_network_error(check_on, pypi):
 
     with pytest.raises(NetworkError, match="HTTP 503"):
         updates.latest_release()
-
-
-# ---------- upgrading ----------
 
 
 def fake_run(monkeypatch, *, after: str = "0.7.0", returncode: int = 0) -> list[list[str]]:
@@ -435,8 +420,6 @@ def test_editable_installs_are_left_to_git(check_on, monkeypatch, pypi):
         updates.upgrade()
     assert pypi.requests == []
 
-
-# ---------- adapters ----------
 
 PROFILE_URL = f"graph.facebook.com/v26.0/{IG_ID}"
 NOTICE = {

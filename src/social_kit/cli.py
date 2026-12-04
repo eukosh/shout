@@ -48,16 +48,16 @@ SETUP = "Setup"  # commands about skit itself, grouped apart in --help
 def _build_tree(operations: list[Callable]) -> None:
     apps: dict[tuple[str, ...], cyclopts.App] = {}
     for operation in operations:
-        meta = info(operation)
-        platform = meta.platform
+        op_info = info(operation)
+        platform = op_info.platform
         if (platform.name,) not in apps:
             apps[(platform.name,)] = cyclopts.App(name=platform.name, help=f"{platform.title}.")
             app.command(apps[(platform.name,)], name=[platform.name, platform.alias])
-        if (platform.name, meta.noun) not in apps:
-            apps[(platform.name, meta.noun)] = apps[(platform.name,)].command(cyclopts.App(name=meta.noun))
+        if (platform.name, op_info.noun) not in apps:
+            apps[(platform.name, op_info.noun)] = apps[(platform.name,)].command(cyclopts.App(name=op_info.noun))
         # A verb of several words nests: `page settings set` is `set` under the `page settings` command.
-        *heads, verb = meta.verb.split()
-        parent = apps[(platform.name, meta.noun)]
+        *heads, verb = op_info.verb.split()
+        parent = apps[(platform.name, op_info.noun)]
         for head in heads:
             parent = parent[head] if head in parent else parent.command(cyclopts.App(name=head))
         if verb in parent:
@@ -101,7 +101,7 @@ def _command(operation: Callable) -> Callable:
 _build_tree(surface.OPERATIONS)
 
 auth_app = app.command(cyclopts.App(name="auth", help="Log in, and manage the stored logins.", group=SETUP))
-PlatformName = Literal["instagram", "facebook", "threads", "ig", "fb", "th"]
+PlatformName = Literal[tuple(name for p in platforms.PLATFORMS.values() for name in (p.name, p.alias))]  # type: ignore[valid-type]
 
 
 @auth_app.command(name="login")
@@ -137,15 +137,16 @@ def auth_login(
 
 def _login_with_token(platform: str | None) -> logins.Status:
     interactive = _interactive()
+    wanted = meta_auth.app_for_platform(platform) if platform else None
     if sys.stdin.isatty():
-        _say(meta_auth.THREADS_STEPS if platform == "threads" else meta_auth.SYSTEM_USER_STEPS)
+        _say(meta_auth.THREADS_STEPS if wanted is meta_auth.THREADS else meta_auth.SYSTEM_USER_STEPS)
         text = getpass.getpass("Token (input hidden): ", stream=sys.stderr).strip()
     else:
         text = sys.stdin.read().strip()
     if not text:
         raise errors.InvalidRequest("No token was pasted. Pipe it on stdin or paste it at the prompt.")
     kind = meta_auth.app_for_token(text)
-    if platform and (kind is meta_auth.THREADS) != (platform == "threads"):
+    if wanted and kind is not wanted:
         raise errors.InvalidRequest(
             f"That's a {kind.title} token, but you asked to log in to {platform}. "
             "Run `skit auth login --token` without a platform to take it as it is."
@@ -160,7 +161,7 @@ def _login_with_token(platform: str | None) -> logins.Status:
     pasted = meta_auth.inspect(text, credentials)
     note = None
     if pasted.app is meta_auth.FACEBOOK and pasted.expires_at:
-        days = int((pasted.expires_at - time.time()) // 86400)
+        days = int((pasted.expires_at - time.time()) // logins.DAY)
         on = datetime.fromtimestamp(pasted.expires_at, UTC).strftime("%Y-%m-%d")
         note = f"This token expires in {days} days, on {on}, and skit can't renew it. {meta_auth.KEEP_NEVER}"
         if interactive:
@@ -227,9 +228,14 @@ def auth_refresh() -> logins.Status:
     """Renew each Threads token, then read every login's Pages, Instagram accounts and Threads account again."""
     failed = []
     for login_id, login in logins.load().items():
-        try:
-            if login.get("kind") == "threads":
+        if meta_auth.app_for_login(login) is meta_auth.THREADS:
+            try:
                 login = meta_auth.refresh_threads(login_id, login)
+            except errors.NetworkError:
+                raise
+            except errors.SkitError as e:
+                failed.append(f"{login_id}: {e}")
+        try:
             meta_auth.rediscover(login_id, login)
         except errors.NetworkError:
             raise
@@ -298,6 +304,48 @@ def upgrade() -> updates.UpgradeResult:
         return updates.upgrade()
 
 
+class _Stderr:
+    """Where notices go. A percentage is a line rewritten in place for a person, a JSON line per 10 % for agents."""
+
+    def __init__(self, human: bool) -> None:
+        self.human = human
+        self.line_open = False
+        self.steps: dict[str, int] = {}
+
+    def __call__(self, notice: dict) -> None:
+        progress = notice.get("progress") or {}
+        percent = (progress.get("details") or {}).get("percent")
+        if not self.human:
+            if percent is None or self._new_step(progress["reason"], percent):
+                print(json.dumps(notice, ensure_ascii=False), file=sys.stderr)
+            return
+        if percent is not None:
+            done = percent >= 100
+            print(f"\r{progress['message']} {percent}%", end="\n" if done else "", file=sys.stderr, flush=True)
+            self.line_open = not done
+            return
+        self.end_line()
+        if "warning" in notice:
+            Console(stderr=True, highlight=False).print(
+                f"Warning: {notice['warning']['message']}", style="yellow", markup=False, soft_wrap=True
+            )
+        else:
+            Console(stderr=True, highlight=False).print(progress["message"], markup=False, soft_wrap=True)
+
+    def _new_step(self, reason: str, percent: int) -> bool:
+        step = percent // 10
+        if percent and step <= self.steps.get(reason, -1):
+            return False
+        self.steps[reason] = step
+        return True
+
+    def end_line(self) -> None:
+        """Finish a percentage line cut short, so what follows starts on its own line."""
+        if self.line_open:
+            print(file=sys.stderr)
+            self.line_open = False
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     # JSON goes out as UTF-8 even where the console default isn't (Windows before Python 3.15). A lone
@@ -306,7 +354,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         if isinstance(stream, io.TextIOWrapper):
             stream.reconfigure(encoding="utf-8", errors="backslashreplace")
     human = sys.stderr.isatty()
-    notices.set_sink(functools.partial(_notice, human=human))
+    stderr = _Stderr(human)
+    notices.set_sink(stderr)
     # mcp owns stdio and puts the notice in its instructions; upgrade reports versions itself.
     remind = argv[:1] not in (["mcp"], ["upgrade"])
     if remind:
@@ -314,7 +363,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     # Own stamp, so agent runs don't use up the person's daily reminder.
     if remind and not human and (update := updates.notice(stamp="noticed_agent")):
         print(json.dumps({"update": jsonable(update)}, ensure_ascii=False), file=sys.stderr)
-    code = _run(argv, human)
+    code = _run(argv, human, stderr)
     # After the output, never after an error.
     if remind and human and code == 0 and (update := updates.notice()):
         Console(stderr=True, highlight=False).print(
@@ -325,7 +374,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     return code
 
 
-def _run(argv: list[str], human: bool) -> int:
+def _run(argv: list[str], human: bool, stderr: _Stderr) -> int:
     def call() -> object:
         return app(argv, exit_on_error=False, print_error=human, result_action="return_value")
 
@@ -351,11 +400,12 @@ def _run(argv: list[str], human: bool) -> int:
             print(json.dumps({"error": error}, ensure_ascii=False), file=sys.stderr)
         return 2
     except errors.SkitError as e:
-        return _fail(e)
+        return _fail(e, stderr)
     except KeyboardInterrupt:
+        stderr.end_line()
         return 130
     except Exception as e:  # noqa: BLE001  -- keep the JSON contract even for bugs and odd responses
-        return _fail(errors.SkitError(f"{type(e).__name__}: {e}"))
+        return _fail(errors.SkitError(f"{type(e).__name__}: {e}"), stderr)
     if result is not None:
         _print(result)
     return 0
@@ -392,17 +442,7 @@ def _print(result: object) -> None:
         sys.stdout = None  # stop the interpreter's final flush from raising again
 
 
-def _notice(notice: dict, *, human: bool) -> None:
-    if not human:
-        print(json.dumps(notice, ensure_ascii=False), file=sys.stderr)
-    elif "warning" in notice:
-        Console(stderr=True, highlight=False).print(
-            f"Warning: {notice['warning']['message']}", style="yellow", markup=False, soft_wrap=True
-        )
-    else:
-        Console(stderr=True, highlight=False).print(notice["progress"]["message"], markup=False, soft_wrap=True)
-
-
-def _fail(error: errors.SkitError) -> int:
+def _fail(error: errors.SkitError, stderr: _Stderr) -> int:
+    stderr.end_line()
     print(json.dumps({"error": error.envelope()}, ensure_ascii=False), file=sys.stderr)
     return error.exit_code

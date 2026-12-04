@@ -25,13 +25,13 @@ def ask(confirm: str | None, *, target: str, plan: dict[str, Any]) -> None:
     """Without a confirmation, stop with the plan and the exact command that deletes it."""
     if confirm is not None:
         return
-    meta = running()
-    if meta is None:
+    op_info = running()
+    if op_info is None:
         raise RuntimeError("Only code inside an @operation may ask to confirm a delete.")
     asset = assets.current()
     quoted = shlex.quote(target)
     # --as pins the asset the plan was read as, whatever the default is by the time it runs.
-    rerun = f"skit {meta.platform.alias} {meta.noun} {meta.verb} {quoted} --confirm {quoted} --as {asset.id}"
+    rerun = f"skit {op_info.platform.alias} {op_info.noun} {op_info.verb} {quoted} --confirm {quoted} --as {asset.id}"
     raise ConfirmationRequired(
         "Nothing was deleted. Show the user what would be deleted (details) and ask; "
         "only if they agree, run details.rerun.",
