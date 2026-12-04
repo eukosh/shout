@@ -212,6 +212,33 @@ def test_adding_with_nothing_new_opens_the_browser(capsys, config_dir, fake_grap
     assert len(browser.opened) == 1
 
 
+def test_leads_signs_in_again_asking_for_the_lead_permissions_too(capsys, config_dir, fake_graph, at_terminal, browser):
+    write_login(config_dir, scopes=EVERY_SCOPE, issued_at=NOW - 10)
+    answer_checks(fake_graph)
+    answer_sign_in(fake_graph, scopes=[*EVERY_SCOPE, *setup.LEAD_SCOPES])
+    browser.outcomes.append(APPROVED)
+
+    code, _, err = run(capsys, "auth", "login", "facebook", "--leads")
+
+    assert code == 0, err
+    asked = browser.query()["scope"][0].split(",")
+    assert asked == [*setup.FACEBOOK_SCOPES, *setup.LEAD_SCOPES]
+    assert set(setup.LEAD_SCOPES) <= set(stored(config_dir, f"facebook-{USER_ID}")["scopes"])
+
+
+def test_without_leads_the_lead_permissions_are_neither_asked_for_nor_missed(
+    capsys, config_dir, check_the_app, fake_graph, at_terminal, browser
+):
+    answer_sign_in(fake_graph)
+    browser.outcomes.append(APPROVED)
+
+    code, _, err = run(capsys, "auth", "login", "facebook")
+
+    assert code == 0, err
+    assert "leads_retrieval" not in browser.query()["scope"][0]
+    assert "leads_retrieval" not in err
+
+
 # --- the sign-in ----------------------------------------------------------------------------------
 
 

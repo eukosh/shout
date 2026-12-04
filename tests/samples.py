@@ -557,6 +557,102 @@ SAMPLES: dict[tuple[str, ...], Sample] = {
         lambda graph: graph.on("POST", f"{GRAPH}/me/messages", {"recipient_id": "9", "message_id": "m_9"}),
         {"comment": FB_COMMENT, "text": "Check your inbox"},
     ),
+    ("fb_post_write", "like"): Sample(
+        lambda graph: graph.on("POST", f"{GRAPH}/{FB_POST}/likes", {"success": True}), {"post": FB_POST}
+    ),
+    ("fb_post_write", "unlike"): Sample(
+        lambda graph: graph.on("DELETE", f"{GRAPH}/{FB_POST}/likes", {"success": True}), {"post": FB_POST}
+    ),
+    ("fb_post_write", "create", "link extras"): Sample(
+        lambda graph: (
+            graph.on("POST", f"{GRAPH}/{PAGE_ID}/feed", {"id": FB_POST}),
+            graph.on("GET", f"{GRAPH}/{FB_POST}", fb_post(status_type="shared_story")),
+        ),
+        {"link": "https://x.example", "button": "LEARN_MORE", "place": "1", "link_title": "X"},
+    ),
+    ("fb_post_read", "tagged"): Sample(
+        lambda graph: graph.on(
+            "GET",
+            f"{GRAPH}/{PAGE_ID}/tagged",
+            graph_page([{"id": "9_1", "message": "Hi", "from": {"id": "9", "name": "Visitor"}}]),
+        )
+    ),
+    ("fb_comment_write", "like"): Sample(
+        lambda graph: graph.on("POST", f"{GRAPH}/{FB_COMMENT}/likes", {"success": True}), {"comment": FB_COMMENT}
+    ),
+    ("fb_comment_write", "unlike"): Sample(
+        lambda graph: graph.on("DELETE", f"{GRAPH}/{FB_COMMENT}/likes", {"success": True}), {"comment": FB_COMMENT}
+    ),
+    ("fb_comment_write", "update"): Sample(
+        lambda graph: (
+            graph.on("POST", f"{GRAPH}/{FB_COMMENT}", {"success": True}),
+            graph.on("GET", f"{GRAPH}/{FB_COMMENT}", fb_comment(message="Edited")),
+        ),
+        {"comment": FB_COMMENT, "text": "Edited"},
+    ),
+    ("fb_comment_write", "block"): Sample(
+        lambda graph: (
+            graph.on("GET", f"{GRAPH}/{FB_COMMENT}", fb_comment()),
+            graph.on("POST", f"{GRAPH}/{PAGE_ID}/blocked", {"9000000000000001": True}),
+        ),
+        {"comment": FB_COMMENT},
+    ),
+    ("fb_page_read", "settings"): Sample(
+        lambda graph: graph.on(
+            "GET", f"{GRAPH}/{PAGE_ID}/settings", {"data": [{"setting": "USERS_CAN_MESSAGE", "value": True}]}
+        )
+    ),
+    ("fb_page_read", "blocked"): Sample(
+        lambda graph: graph.on("GET", f"{GRAPH}/{PAGE_ID}/blocked", graph_page([{"id": "9", "name": "Visitor"}]))
+    ),
+    ("fb_page_write", "update"): Sample(
+        lambda graph: (
+            graph.on("POST", f"{GRAPH}/{PAGE_ID}", {"success": True}),
+            graph.on(
+                "GET",
+                f"{GRAPH}/{PAGE_ID}",
+                {"id": PAGE_ID, "about": "Hi", "emails": ["a@b.example"], "hours": {"mon_1_open": "09:00"}},
+            ),
+        ),
+        {"about": "Hi", "email": ["a@b.example"], "hours": '{"mon_1_open": "09:00"}'},
+    ),
+    ("fb_page_write", "update", "read-back-failed"): Sample(
+        lambda graph: (
+            graph.on("POST", f"{GRAPH}/{PAGE_ID}", {"success": True}),
+            graph.on("GET", f"{GRAPH}/{PAGE_ID}", {}, status=400),
+        ),
+        {"website": "x.example"},
+    ),
+    ("fb_page_write", "settings set"): Sample(
+        lambda graph: (
+            graph.on("POST", f"{GRAPH}/{PAGE_ID}/settings", {"success": True}),
+            graph.on(
+                "GET", f"{GRAPH}/{PAGE_ID}/settings", {"data": [{"setting": "USERS_CAN_MESSAGE", "value": False}]}
+            ),
+        ),
+        {"name": "USERS_CAN_MESSAGE", "value": "false"},
+    ),
+    ("fb_page_write", "unblock"): Sample(
+        lambda graph: graph.on("DELETE", f"{GRAPH}/{PAGE_ID}/blocked", {"success": True}), {"user": "9"}
+    ),
+    ("fb_lead_read", "forms"): Sample(
+        lambda graph: graph.on(
+            "GET", f"{GRAPH}/{PAGE_ID}/leadgen_forms", graph_page([{"id": "13", "name": "Camp"}], after="A")
+        ),
+        {"limit": 1},
+    ),
+    ("fb_lead_read", "list"): Sample(
+        lambda graph: graph.on(
+            "GET",
+            f"{GRAPH}/13/leads",
+            graph_page([{"id": "14", "field_data": [{"name": "email", "values": ["a@b.example"]}]}]),
+        ),
+        {"form": "13", "since": "3d"},
+    ),
+    ("fb_lead_read", "get"): Sample(
+        lambda graph: graph.on("GET", f"{GRAPH}/14", {"id": "14", "created_time": "2026-12-01T09:00:00+0000"}),
+        {"lead": "14"},
+    ),
     ("threads_profile_read", "get"): Sample(
         lambda graph: graph.on("GET", f"{THREADS}/{TH_ID}", {"id": TH_ID, "username": "language_ranch"})
     ),
@@ -567,6 +663,97 @@ SAMPLES: dict[tuple[str, ...], Sample] = {
             graph_page([th_post(), th_post("2", "B", media_type="REPOST_FACADE")], after="A", edge=f"{TH_ID}/threads"),
         ),
         {"limit": 2},
+    ),
+    ("threads_post_read", "list", "ghost"): Sample(
+        lambda graph: graph.on(
+            "GET",
+            f"{THREADS}/{TH_ID}/ghost_posts",
+            graph_page(
+                [th_post(ghost_post_status="ACTIVE", ghost_post_expiration_timestamp="2026-12-02T10:00:00+0000")],
+                edge=f"{TH_ID}/ghost_posts",
+            ),
+        ),
+        {"ghost": True},
+    ),
+    ("threads_post_read", "search"): Sample(
+        lambda graph: graph.on("GET", f"{THREADS}/keyword_search", graph_page([th_post()], edge="keyword_search")),
+        {"query": "ranch", "recent": True, "type": "text"},
+    ),
+    ("threads_post_read", "search", "history"): Sample(
+        lambda graph: graph.on(
+            "GET",
+            f"{THREADS}/{TH_ID}",
+            {"id": TH_ID, "recently_searched_keywords": [{"query": "ranch", "timestamp": 1796000000}]},
+        ),
+        {"history": True},
+    ),
+    ("threads_post_write", "repost"): Sample(
+        lambda graph: (
+            graph.on("POST", f"{THREADS}/{TH_POST}/repost", {"id": "18000000000000555"}),
+            graph.on(
+                "GET",
+                f"{THREADS}/18000000000000555",
+                th_post("18000000000000555", media_type="REPOST_FACADE", reposted_post={"id": TH_POST}),
+            ),
+        ),
+        {"post": TH_POST},
+    ),
+    ("threads_post_write", "unrepost"): Sample(
+        lambda graph: (
+            graph.on(
+                "GET",
+                f"{THREADS}/{TH_ID}/threads",
+                graph_page(
+                    [th_post("18000000000000555", media_type="REPOST_FACADE", reposted_post={"id": TH_POST})],
+                    edge=f"{TH_ID}/threads",
+                ),
+            ),
+            graph.on("DELETE", f"{THREADS}/18000000000000555", {"success": True}),
+        ),
+        {"post": TH_POST},
+    ),
+    ("threads_post_write", "unrepost", "none"): Sample(
+        lambda graph: graph.on("GET", f"{THREADS}/{TH_ID}/threads", graph_page([], edge=f"{TH_ID}/threads")),
+        {"post": TH_POST},
+    ),
+    ("threads_profile_read", "get", "discovery"): Sample(
+        lambda graph: graph.on(
+            "GET",
+            f"{THREADS}/profile_lookup",
+            {"username": "threads", "name": "Threads", "biography": "Say more.", "follower_count": 1200},
+        ),
+        {"user": "@threads"},
+    ),
+    ("threads_profile_read", "follow"): Sample(lambda graph: None, {"user": "@threads"}),
+    ("threads_mention_read", "list"): Sample(
+        lambda graph: graph.on(
+            "GET",
+            f"{THREADS}/{TH_ID}/mentions",
+            graph_page([th_post(username="tester")], after="A", edge=f"{TH_ID}/mentions"),
+        ),
+        {"limit": 1},
+    ),
+    ("threads_reply_read", "pending"): Sample(
+        lambda graph: graph.on(
+            "GET",
+            f"{THREADS}/{TH_POST}/pending_replies",
+            graph_page([th_reply(reply_approval_status="pending")], edge=f"{TH_POST}/pending_replies"),
+        ),
+        {"post": TH_POST},
+    ),
+    ("threads_reply_write", "approve"): Sample(
+        lambda graph: (
+            graph.on("POST", f"{THREADS}/{TH_REPLY}/manage_pending_reply", {"success": True}),
+            graph.on("GET", f"{THREADS}/{TH_REPLY}", th_reply(TH_REPLY)),
+        ),
+        {"reply": TH_REPLY},
+    ),
+    ("threads_reply_write", "ignore"): Sample(
+        lambda graph: (
+            graph.on("POST", f"{THREADS}/{TH_REPLY}/manage_pending_reply", {"success": True}),
+            graph.on("GET", f"{THREADS}/{TH_REPLY}", {}, status=500),
+        ),
+        {"reply": TH_REPLY},
     ),
     ("threads_post_read", "get"): Sample(
         lambda graph: graph.on("GET", f"{THREADS}/{TH_POST}", th_post(TH_POST, media_type="CAROUSEL_ALBUM")),

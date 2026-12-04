@@ -12,7 +12,7 @@ import httpx
 from ..core.assets import Asset
 from ..core.errors import Forbidden, InvalidRequest, NetworkError, NotAuthorized, NotFound, RateLimited, SkitError
 from ..core.operation import OperationInfo
-from . import usage
+from . import setup, usage
 
 THREADS_HOST = "graph.threads.net"
 INSTAGRAM_DM_NOTE = (
@@ -165,9 +165,11 @@ def _permission(asset: Asset | None, operation: OperationInfo | None, details: d
     if not missing:
         return None, ""
     details["missing_scopes"] = missing
+    # The lead permissions are asked for only on request.
+    login = "skit auth login facebook --leads" if set(missing) & set(setup.LEAD_SCOPES) else "skit auth login"
     return (
         "permission_missing",
-        f"This login lacks {', '.join(missing)}. Run `skit auth login` and grant {'it' if len(missing) == 1 else 'them'}.",
+        f"This login lacks {', '.join(missing)}. Run `{login}` and grant {'it' if len(missing) == 1 else 'them'}.",
     )
 
 

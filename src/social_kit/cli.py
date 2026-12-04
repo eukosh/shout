@@ -55,7 +55,15 @@ def _build_tree(operations: list[Callable]) -> None:
             app.command(apps[(platform.name,)], name=[platform.name, platform.alias])
         if (platform.name, meta.noun) not in apps:
             apps[(platform.name, meta.noun)] = apps[(platform.name,)].command(cyclopts.App(name=meta.noun))
-        apps[(platform.name, meta.noun)].command(_command(operation), name=meta.verb)
+        # A verb of several words nests: `page settings set` is `set` under the `page settings` command.
+        *heads, verb = meta.verb.split()
+        parent = apps[(platform.name, meta.noun)]
+        for head in heads:
+            parent = parent[head] if head in parent else parent.command(cyclopts.App(name=head))
+        if verb in parent:
+            parent[verb].default(_command(operation))
+        else:
+            parent.command(_command(operation), name=verb)
 
 
 def _command(operation: Callable) -> Callable:
@@ -98,7 +106,7 @@ PlatformName = Literal["instagram", "facebook", "threads", "ig", "fb", "th"]
 
 @auth_app.command(name="login")
 def auth_login(
-    platform: PlatformName | None = None, /, *, token: bool = False, no_browser: bool = False
+    platform: PlatformName | None = None, /, *, token: bool = False, no_browser: bool = False, leads: bool = False
 ) -> logins.Status:
     """Connect your Instagram accounts, Facebook Pages or Threads account.
 
@@ -112,6 +120,8 @@ def auth_login(
             Instagram) or a long-lived Threads token. It is read from a hidden prompt or stdin, never an argument.
         no_browser: Print the sign-in link instead of opening a browser, and take the address the browser lands
             on as a paste. For SSH.
+        leads: Sign in to Facebook again, also asking for the permissions `skit fb lead` needs (leads_retrieval,
+            pages_manage_ads, ads_management). Your app must offer them, and you must be able to advertise on the Page.
     """
     name = platforms.named(platform).name if platform else None
     if token:
@@ -121,7 +131,7 @@ def auth_login(
             "Signing in through the browser needs a terminal: run `skit auth login` in one. "
             "Or pipe a system-user or Threads token to `skit auth login --token`."
         )
-    meta_login.run(name, no_browser=no_browser)
+    meta_login.run(name, no_browser=no_browser, leads=leads)
     return logins.status()
 
 

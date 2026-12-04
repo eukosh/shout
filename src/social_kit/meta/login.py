@@ -14,7 +14,7 @@ import webbrowser
 from dataclasses import dataclass, field
 
 from ..core import cloudflared, config, logins
-from ..core.errors import NetworkError, NotAuthorized
+from ..core.errors import InvalidRequest, NetworkError, NotAuthorized
 from . import auth, callback, setup
 
 FB, IG, TH = setup.FB, setup.IG, setup.TH
@@ -73,6 +73,8 @@ class Want:
     """Add another asset: re-discover with the stored token before opening the browser."""
     redo: bool = False
     """Sign in through the browser even when a login exists."""
+    leads: bool = False
+    """Ask Facebook Login for the lead permissions too."""
 
 
 @dataclass
@@ -87,9 +89,14 @@ class Seen:
     missing: list[str] = field(default_factory=list)
 
 
-def run(platform: str | None, *, no_browser: bool) -> None:
+def run(platform: str | None, *, no_browser: bool, leads: bool = False) -> None:
+    if leads and platform == TH:
+        raise InvalidRequest("Leads are Facebook's: run `skit auth login facebook --leads`.")
     seen = _summary()
-    want = _menu(seen) if platform is None else _target(platform, seen)
+    if leads:
+        want: Want | None = Want({platform or FB}, redo=True, leads=True)
+    else:
+        want = _menu(seen) if platform is None else _target(platform, seen)
     if want is not None:
         _connect(want, no_browser=no_browser)
 
@@ -273,13 +280,13 @@ def _facebook(want: Want, *, no_browser: bool, shown_dashboard: bool) -> str:
     elif not current and not shown_dashboard:
         _say(f"\nBefore you sign in, check the app. {CHECK_THE_APP}\n{setup.facebook_steps()}")
         _ask("Press Enter when done: ")
-    return _sign_in(no_browser=no_browser)
+    return _sign_in(no_browser=no_browser, leads=want.leads)
 
 
-def _sign_in(*, no_browser: bool, rerequest: bool = False) -> str:
+def _sign_in(*, no_browser: bool, rerequest: bool = False, leads: bool = False) -> str:
     while True:
         state = secrets.token_urlsafe(16)
-        got = _consent(auth.login_url(state, rerequest=rerequest), no_browser=no_browser)
+        got = _consent(auth.login_url(state, rerequest=rerequest, leads=leads), no_browser=no_browser)
         if got.get("error"):
             if got["error"] == "access_denied":
                 _say("Facebook sign-in was cancelled.")
@@ -360,7 +367,7 @@ def _permissions(login_id: str, want: Want, *, no_browser: bool) -> str:
             logins.update(login_id, {"skipped": sorted({*login.get("skipped", []), *missing})})
             _say("Noted in the login. `skit auth login facebook` brings it back once Meta grants it.")
             return login_id
-        login_id = _sign_in(no_browser=no_browser, rerequest=True)
+        login_id = _sign_in(no_browser=no_browser, rerequest=True, leads=want.leads)
 
 
 def _link_instagram(login_id: str, want: Want, *, no_browser: bool) -> None:
@@ -379,7 +386,7 @@ def _link_instagram(login_id: str, want: Want, *, no_browser: bool) -> None:
             _say("Noted in the login. `skit auth refresh` finds the account once it is linked.")
             return
         if answer == "r":
-            login_id = _sign_in(no_browser=no_browser, rerequest=True)
+            login_id = _sign_in(no_browser=no_browser, rerequest=True, leads=want.leads)
             continue
         found = [entry for entry in auth.rediscover(login_id, login) if entry["platform"] == IG]
         if found:

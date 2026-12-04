@@ -1,12 +1,13 @@
 import contextlib
 import re
 from collections.abc import Sequence
+from datetime import UTC, datetime
 from typing import Literal
 
 from ...core import assets, insights, links, pages, times
 from ...core import deletes as core_deletes
 from ...core.assets import Asset
-from ...core.errors import Forbidden, InvalidRequest, NotFound, SkitError
+from ...core.errors import Forbidden, InvalidRequest, NetworkError, NotFound, SkitError
 from ...core.insights import Insights
 from ...core.models import ActingAsset
 from ...core.operation import operation
@@ -14,18 +15,22 @@ from ...meta import insights as meta_insights
 from ...meta.pages import edge, stamped
 from .. import PLATFORM, deletes, graph, reach
 from .. import insights as th_insights
-from ..models import Deleted, ListedPost, Post, Quota, Quotas, WrittenPost
+from ..models import Deleted, ListedPost, Post, Quota, Quotas, SearchedKeyword, Unreposted, WrittenPost
 from ..publish import WhoCanReply, draft, publish
 
 FIELDS = (
     "id,media_type,media_url,thumbnail_url,alt_text,link_attachment_url,topic_tag,permalink,shortcode,text,"
-    "timestamp,username,is_quote_post"
+    "timestamp,username,is_quote_post,reposted_post"
 )
+OTHERS_FIELDS = FIELDS.replace("topic_tag,", "")
+"""Another account's posts, as discovery and search document them."""
+GHOST_FIELDS = f"{FIELDS},ghost_post_status,ghost_post_expiration_timestamp"
 SITES = ("threads.com", "threads.net")
 SHORTCODE = re.compile(r"[A-Za-z0-9_-]+")
 PAGE_CAP = 100
 """The most posts one /threads request asks for."""
 SCOPES = ("threads_basic",)
+DISCOVERY = "threads_profile_discovery"
 QUOTAS = (
     ("posts", "", None),
     ("replies", "reply_", "threads_manage_replies"),
@@ -45,12 +50,16 @@ KINDS = {
 Mine = Literal["threads", "replies"]
 MINE: dict[Mine, str] = {"threads": "posts", "replies": "replies"}
 """Your own edges a link or shortcode is looked up in, and what they hold."""
+EITHER: tuple[Mine, ...] = ("threads", "replies")
+"""A post given by link or shortcode is one of your posts, else one of your replies."""
 
 
-@operation(platform=PLATFORM, noun="post", verb="list", safety="read", scopes=SCOPES, paginated=True)
+@operation(platform=PLATFORM, noun="post", verb="list", safety="read", scopes=(*SCOPES, DISCOVERY), paginated=True)
 @insights.documented(th_insights.POST)
 def list_posts(
+    user: str | None = None,
     *,
+    ghost: bool = False,
     limit: int = 25,
     cursor: str | None = None,
     since: str | None = None,
@@ -58,34 +67,56 @@ def list_posts(
     insights: bool = False,
     metric: list[str] | None = None,
 ) -> pages.Listing[ListedPost]:
-    """Your posts and reposts, newest first. Replies are not posts: see `reply list`.
+    """Posts and reposts, newest first: yours, your ghost posts, or another account's public posts.
+    Replies are not posts: see `reply list`.
 
-    With insights or metric, each post carries its lifetime insights, read in the same request as the
-    page. A repost has none.
+    Another account's posts come through discovery: public profiles with 100 or more followers, 1,000 lookups
+    a day; until the app passes App Review, only @threads, @meta, @instagram and @facebook.
+
+    With insights or metric, each of your posts carries its lifetime insights, read in the same request as
+    the page. A repost has none.
 
     Args:
+        user: Another account's @username or profile link. Omit for your own posts.
+        ghost: Your ghost posts, active and archived, instead.
         limit: How many posts, 1 to 500.
         cursor: The next_cursor of the previous page, to read on.
         since: Only posts published from then: ISO date or datetime (naive is local time), or a span back like 12h, 3d, 2w.
         until: Only posts published before then, in the same forms as since.
-        insights: Add each post's default insights: what `post insights` reads.
+        insights: Add each post's default insights: what `post insights` reads. Your own posts only.
         metric: A metric to read instead of the default set; repeat for several. Sent as typed. Known: {metrics}.
     """
     asset = assets.current()
-    start, end = (None if value is None else times.parse(value) for value in (since, until))
-    if start and end and start >= end:
-        raise InvalidRequest("since must be before until.")
+    if user is not None and ghost:
+        raise InvalidRequest("Ghost posts are listed for your own account only. Pass a user or ghost, not both.")
     names = _listed(insights, metric)
-    fetch = edge(
-        graph,
-        f"/{asset.id}/threads",
-        fields=f"{FIELDS},{meta_insights.expanded(names)}" if names else FIELDS,
-        since=start and int(start.timestamp()),
-        until=end and int(end.timestamp()),
-    )
-    fetch = pages.back_to(fetch, start, stamped("timestamp"))
-    with meta_insights.refusals(names, th_insights.POST, "th post list") if names else contextlib.nullcontext():
-        read = pages.read(fetch, listing="threads post list", limit=limit, cursor=cursor, cap=PAGE_CAP)
+    if user is not None and names:
+        raise InvalidRequest("Insights are read for your own posts only. Leave out user.")
+    start, end = span(since, until)
+    if user is not None:
+        name = links.username(user, sites=SITES)
+        path, fields, listing, params = (
+            "/profile_posts",
+            OTHERS_FIELDS,
+            f"threads post list @{name}",
+            {"username": name},
+        )
+    elif ghost:
+        path, fields, listing, params = f"/{asset.id}/ghost_posts", GHOST_FIELDS, "threads post list --ghost", {}
+    else:
+        path, fields, listing, params = f"/{asset.id}/threads", FIELDS, "threads post list", {}
+    if names:
+        fields = f"{fields},{meta_insights.expanded(names)}"
+    fetch = edge(graph, path, fields=fields, since=start, until=end, **params)
+    if start is not None:
+        fetch = pages.back_to(fetch, datetime.fromtimestamp(start, UTC), stamped("timestamp"))
+    try:
+        with meta_insights.refusals(names, th_insights.POST, "th post list") if names else contextlib.nullcontext():
+            read = pages.read(fetch, listing=listing, limit=limit, cursor=cursor, cap=PAGE_CAP)
+    except SkitError as e:
+        if user is None:
+            raise
+        raise reach.discovery(e) from e
     items = [{**item, "insights": _item_insights(item, names)} for item in read.items]
     return pages.Listing(items=[to_post(item, asset, ListedPost) for item in items], next_cursor=read.next_cursor)
 
@@ -99,6 +130,14 @@ def _item_insights(item: dict, names: list[str]) -> dict | None:
         return None
     found = th_insights.read((item.get("insights") or {}).get("data") or [])
     return {name: found[name] for name in names if name in found}
+
+
+def span(since: str | None, until: str | None) -> tuple[int | None, int | None]:
+    """since and until as unix times for Graph."""
+    start, end = (None if value is None else times.parse(value) for value in (since, until))
+    if start and end and start >= end:
+        raise InvalidRequest("since must be before until.")
+    return (start and int(start.timestamp())), (end and int(end.timestamp()))
 
 
 @operation(platform=PLATFORM, noun="post", verb="get", safety="read", scopes=SCOPES)
@@ -116,6 +155,73 @@ def get_post(post: str) -> Post:
         return to_post(graph.get(f"/{post.strip()}", fields=FIELDS), asset)
     except (NotFound, Forbidden) as e:
         raise reach.beyond(e) from e
+
+
+@operation(
+    platform=PLATFORM,
+    noun="post",
+    verb="search",
+    safety="read",
+    scopes=(*SCOPES, "threads_keyword_search"),
+    paginated=True,
+)
+def search_posts(
+    query: str | None = None,
+    *,
+    history: bool = False,
+    topic: bool = False,
+    recent: bool = False,
+    author: str | None = None,
+    type: Literal["text", "image", "video"] | None = None,
+    since: str | None = None,
+    until: str | None = None,
+    limit: int = 25,
+    cursor: str | None = None,
+) -> pages.Listing[Post] | pages.Listing[SearchedKeyword]:
+    """Public posts matching a keyword or topic, the most popular first; or, with history, your recent searches.
+
+    Until the app passes App Review, Threads searches only your own posts. 2,200 searches per 24 h; one that
+    finds nothing doesn't count.
+
+    Args:
+        query: The keyword(s), or with topic the topic tag. Needed unless history.
+        history: The keywords you searched recently, instead of searching. Takes no other option.
+        topic: Search the query as a topic tag instead of a keyword.
+        recent: The most recent posts first instead of the most popular.
+        author: Only posts by this account: @username or profile link.
+        type: Only text, image or video posts.
+        since: Only posts published from then: ISO date or datetime (naive is local time), or a span back like 12h, 3d, 2w.
+        until: Only posts published before then, in the same forms as since.
+        limit: How many posts, 1 to 500.
+        cursor: The next_cursor of the previous page, to read on.
+    """
+    asset = assets.current()
+    if history:
+        options = {"query": query, "topic": topic, "recent": recent, "author": author, "type": type}
+        options |= {"since": since, "until": until, "cursor": cursor}
+        if given := [name for name, value in options.items() if value not in (None, False)]:
+            raise InvalidRequest(f"history takes no other option; leave out {', '.join(given)}.")
+        data = graph.get(f"/{asset.id}", fields="recently_searched_keywords")
+        return pages.Listing(
+            items=[SearchedKeyword.model_validate(item) for item in data.get("recently_searched_keywords") or []]
+        )
+    if query is None or not query.strip():
+        raise InvalidRequest("Pass what to search for, or history for your recent searches.")
+    start, end = span(since, until)
+    fetch = edge(
+        graph,
+        "/keyword_search",
+        fields=OTHERS_FIELDS,
+        q=query.strip(),
+        search_type="RECENT" if recent else "TOP",
+        search_mode="TAG" if topic else "KEYWORD",
+        media_type=type and type.upper(),
+        author_username=author and links.username(author, sites=SITES),
+        since=start,
+        until=end,
+    )
+    read = pages.read(fetch, listing=f"threads post search {query.strip()}", limit=limit, cursor=cursor, cap=PAGE_CAP)
+    return pages.Listing(items=[to_post(item, asset) for item in read.items], next_cursor=read.next_cursor)
 
 
 @operation(
@@ -218,6 +324,89 @@ def create_post(
             asset=ActingAsset.of(asset),
             note="Published, but reading it back failed, so url is your profile. `skit th post list` shows it.",
         )
+
+
+@operation(
+    platform=PLATFORM,
+    noun="post",
+    verb="repost",
+    safety="write",
+    pacing="publish",
+    scopes=(*SCOPES, "threads_content_publish"),
+)
+def repost(post: str) -> WrittenPost:
+    """Repost a post to your profile. `post unrepost` takes it back.
+
+    In development mode Threads reaches your own posts, the replies under them and Threads Testers' posts only.
+
+    Args:
+        post: The post's id; your own posts and replies also by link or shortcode.
+    """
+    asset = assets.current()
+    target = post_id(post, EITHER)
+    try:
+        made = graph.post(f"/{target}/repost")["id"]
+    except (NotFound, Forbidden) as e:
+        raise reach.beyond(e) from e
+    except NetworkError as e:
+        raise NetworkError(str(e), reason=e.reason, details={**e.details, "check": CHECK}) from e
+    try:
+        return to_post(graph.get(f"/{made}", fields=FIELDS), asset, WrittenPost)
+    except SkitError:
+        return WrittenPost(
+            id=made,
+            kind="repost",
+            reposted_post=target,
+            url=f"https://www.threads.com/@{asset.username or ''}",
+            asset=ActingAsset.of(asset),
+            note="Reposted, but reading it back failed, so url is your profile. `skit th post list` shows it.",
+        )
+
+
+@operation(
+    platform=PLATFORM,
+    noun="post",
+    verb="unrepost",
+    safety="write",
+    pacing="publish",
+    scopes=(*SCOPES, "threads_delete"),
+)
+def unrepost(post: str) -> Unreposted:
+    """Take back your repost of a post, found among your posts newest first. Counts against the 100 deletes
+    per 24 h (`post quota`). No repost of it is success, with already_gone.
+
+    Args:
+        post: The reposted post's id; your own posts and replies also by link or shortcode.
+    """
+    asset = assets.current()
+    target = post_id(post, EITHER)
+    count, found = 0, None
+    for item in pages.every(edge(graph, f"/{asset.id}/threads", fields=FIELDS), cap=PAGE_CAP):
+        count += 1
+        if item.get("media_type") == "REPOST_FACADE" and (item.get("reposted_post") or {}).get("id") == target:
+            found = item["id"]
+            break
+    gone = Unreposted(
+        reposted_post=target,
+        already_gone=True,
+        note=f"None of your {count} posts is a repost of {target}: it isn't reposted, or not by "
+        f"{asset.label()}. If another of your Threads accounts reposted it, act as that one.",
+        asset=ActingAsset.of(asset),
+    )
+    if found is None:
+        return gone
+    try:
+        # Undocumented: Meta takes a DELETE on the repost's id (live).
+        answer = graph.delete(f"/{found}")
+    except NotFound:
+        return gone
+    if answer.get("success") is False:
+        raise SkitError(
+            f"Meta answered that it did not take back the repost {found}. Check whether it is still there before "
+            "retrying.",
+            details={"check": f"{CHECK} --as {asset.id}"},
+        )
+    return Unreposted(id=found, reposted_post=target, asset=ActingAsset.of(asset))
 
 
 @operation(platform=PLATFORM, noun="post", verb="delete", safety="delete", scopes=(*SCOPES, "threads_delete"))

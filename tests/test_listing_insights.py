@@ -137,6 +137,14 @@ def test_th_post_list_metric_is_sent_as_typed(capsys, threads_login, fake_graph)
     assert fake_graph.params["fields"].endswith(",insights.metric(quotes)")
 
 
+def test_th_insights_are_for_your_own_posts_only(capsys, threads_login, fake_graph):
+    code, result = run(capsys, "th", "post", "list", "@zuck", "--insights")
+
+    assert code == 2
+    assert "own posts" in result["error"]["message"]
+    assert fake_graph.calls == []
+
+
 POSTS = f"{GRAPH}/{PAGE_ID}/published_posts"
 REELS = f"{GRAPH}/{PAGE_ID}/video_reels"
 FB_POST_SET = "post_media_view,post_total_media_view_unique,post_clicks,post_reactions_by_type_total"

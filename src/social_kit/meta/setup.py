@@ -32,6 +32,8 @@ FACEBOOK_SCOPES = (
     "instagram_manage_engagement",
 )
 """What Facebook Login asks for. The live check signed in with exactly these."""
+LEAD_SCOPES = ("leads_retrieval", "pages_manage_ads", "ads_management")
+"""Only `fb lead` uses them, and only `skit auth login facebook --leads` asks for them: never missed at sign-in."""
 THREADS_SCOPES = (
     "threads_basic",
     "threads_content_publish",
@@ -154,6 +156,7 @@ def used_scopes(platforms: set[str]) -> set[str]:
         for each in map(operation.info, operation.OPERATIONS)
         if each.platform.name in platforms
         for scope in each.scopes
+        if scope not in LEAD_SCOPES
     }
 
 
