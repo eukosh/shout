@@ -80,16 +80,6 @@ def defaults(config_dir) -> dict:
     return json.loads(path.read_text()) if path.exists() else {}
 
 
-@pytest.fixture
-def at_terminal(monkeypatch):
-    """stdin and stderr are TTYs; `answers` feeds prompts and hidden prompts in order."""
-    answers: list[str] = []
-    monkeypatch.setattr(sys.stdin, "isatty", lambda: True, raising=False)
-    monkeypatch.setattr("builtins.input", lambda prompt="": answers.pop(0))
-    monkeypatch.setattr("getpass.getpass", lambda prompt="", stream=None: answers.pop(0))
-    return answers
-
-
 @pytest.fixture(autouse=True)
 def now(monkeypatch):
     monkeypatch.setattr("time.time", lambda: float(NOW))

@@ -134,6 +134,8 @@ def from_response(
         hint = f"It does not exist, or this login can't see it (acting as {who})."
     elif reason == "role_required":
         details["note"] = INSTAGRAM_DM_NOTE
+    elif reason == "login_expired" and asset:
+        details["login"] = asset.login
     if row.error is RateLimited and (seen := usage.parse(response.headers)):
         details["usage"] = seen
         if (seconds := usage.retry_after(seen)) is not None:

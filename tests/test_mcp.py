@@ -94,6 +94,20 @@ async def test_errors_carry_type_reason_and_details(mcp, config_dir, fake_graph)
     assert json.loads(details) == {"reason": "meta_unavailable"}
 
 
+async def test_an_expired_login_is_login_expired_and_never_opens_a_sign_in(mcp, config_dir, fake_graph, monkeypatch):
+    write_login(config_dir)
+    fake_graph.error("GET", PROFILE_URL, code=190, subcode=463, message="Session has expired.")
+    monkeypatch.setattr("webbrowser.open", lambda *args, **kwargs: pytest.fail("MCP opened a browser"))
+
+    with pytest.raises(ToolError) as caught:
+        await mcp.call_tool("ig_profile_read", {"method": "get"})
+
+    message, _, details = str(caught.value).partition(" Details: ")
+    assert message.endswith("(not_authorized, login_expired)")
+    assert "skit auth login" in message
+    assert json.loads(details)["login"] == "facebook-1"
+
+
 async def test_unexpected_errors_are_masked(mcp, config_dir, fake_graph):
     write_login(config_dir)
     fake_graph.on("GET", PROFILE_URL, {"unexpected": "shape"})

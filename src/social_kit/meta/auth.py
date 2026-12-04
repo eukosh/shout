@@ -1,4 +1,5 @@
-"""Meta logins: pasted tokens checked with `debug_token`, asset discovery, and live checks of stored logins.
+"""Meta logins: Facebook Login's code exchange, pasted tokens checked with `debug_token`, asset discovery, and live
+checks of stored logins.
 
 Facebook tokens (system user or user) are debugged with the app token `{app_id}|{app_secret}`, Threads
 tokens with `TH|{threads_app_id}|{threads_app_secret}`; app-token calls carry no `appsecret_proof`.
@@ -7,10 +8,11 @@ tokens with `TH|{threads_app_id}|{threads_app_secret}`; app-token calls carry no
 import time
 from dataclasses import dataclass
 from typing import Any
+from urllib.parse import urlencode
 
 from ..core import config, logins
 from ..core.errors import InvalidRequest, NetworkError, NotAuthorized, SkitError
-from . import graph
+from . import graph, setup
 from .graph import FACEBOOK_HOST, THREADS_HOST
 
 PROVIDER = "meta"
@@ -130,8 +132,69 @@ def _facebook_kind(data: dict) -> str:
     return "oauth" if kind == "USER" else "system_user"
 
 
-def save(pasted: Pasted) -> str:
-    """Discover the token's assets and store the login; returns its id."""
+def check_app(app_id: str, secret: str) -> str:
+    """Meta's name for the app, which proves the id and secret belong together."""
+    try:
+        answer = graph.send(
+            "GET", _url(FACEBOOK_HOST, f"/{app_id}"), {"fields": "id,name", "access_token": f"{app_id}|{secret}"}
+        )
+    except NetworkError:
+        raise
+    except SkitError as e:
+        raise NotAuthorized(
+            "Meta rejected that App ID and secret. Both are on App settings → Basic in your app's dashboard; "
+            "click Show to reveal the secret.",
+            reason="app_rejected",
+            details=e.details,
+        ) from e
+    return str(answer.get("name") or app_id)
+
+
+def login_url(state: str, *, rerequest: bool = False) -> str:
+    """Facebook Login's consent page; `rerequest` asks again for permissions the user declined."""
+    params = {
+        "client_id": config.app_credential(PROVIDER, FACEBOOK.id_key),
+        "redirect_uri": setup.FACEBOOK_REDIRECT,
+        "state": state,
+        "response_type": "code",
+        "scope": ",".join(setup.FACEBOOK_SCOPES),
+    }
+    if rerequest:
+        params["auth_type"] = "rerequest"
+    return f"https://www.facebook.com/{graph.VERSIONS[FACEBOOK_HOST]}/dialog/oauth?{urlencode(params)}"
+
+
+def exchange(code: str) -> str:
+    """The sign-in's code, traded for a short-lived user token and that for a long-lived one."""
+    app = {
+        "client_id": config.app_credential(PROVIDER, FACEBOOK.id_key),
+        "client_secret": config.app_credential(PROVIDER, FACEBOOK.secret_key),
+    }
+    url = _url(FACEBOOK_HOST, "/oauth/access_token")
+    try:
+        short = graph.send("GET", url, {**app, "redirect_uri": setup.FACEBOOK_REDIRECT, "code": code})
+        long = graph.send(
+            "GET", url, {**app, "grant_type": "fb_exchange_token", "fb_exchange_token": short["access_token"]}
+        )
+    except NetworkError:
+        raise
+    except SkitError as e:
+        raise NotAuthorized(f"Facebook refused the sign-in ({e}). Sign in again.", details=e.details) from e
+    return str(long["access_token"])
+
+
+def declined(token: str) -> list[str]:
+    """Permissions the user unticked in Facebook's dialog."""
+    secret = config.app_credential(PROVIDER, FACEBOOK.secret_key) or ""
+    answer = _get(FACEBOOK_HOST, "/me/permissions", token, secret)
+    return sorted(entry["permission"] for entry in answer.get("data", []) if entry.get("status") == "declined")
+
+
+def save(pasted: Pasted, *, declined: list[str] | None = None) -> str:
+    """Discover the token's assets and store the login; returns its id.
+
+    `declined` comes from a browser sign-in. Skips stored earlier stay until Meta grants what was skipped.
+    """
     secret = pasted.credentials[pasted.app.secret_key]
     who, found = _discover(pasted.app, pasted.token, secret)
     if pasted.app is FACEBOOK and not any(entry["platform"] == "facebook" for entry in found):
@@ -150,20 +213,35 @@ def save(pasted: Pasted) -> str:
         "scopes": data.get("scopes", []),
         "assets": found,
     }
+    if declined is not None:
+        login["declined"] = declined
+    if skipped := still_skipped(logins.load().get(login_id, {}).get("skipped", []), login):
+        login["skipped"] = skipped
     if pasted.new_credentials:
         config.save_app_credentials(PROVIDER, pasted.credentials)
     logins.save(login_id, login)
     return login_id
 
 
-def rediscover(login_id: str, login: dict) -> None:
-    """Read the login's assets again with its stored token."""
+def rediscover(login_id: str, login: dict) -> list[dict]:
+    """Read the login's assets again with its stored token; returns them."""
     app = app_for_login(login)
     secret = config.app_credential(PROVIDER, app.secret_key)
     if not secret:
         raise NotAuthorized(f"No {app.title} app credentials are set up. Set {app.variables()}.")
     who, found = _discover(app, login.get("token", ""), secret)
-    logins.update(login_id, {**who, "assets": found})
+    changes: dict[str, Any] = {**who, "assets": found}
+    if "skipped" in login:
+        changes["skipped"] = still_skipped(login["skipped"], {**login, "assets": found})
+    logins.update(login_id, changes)
+    return found
+
+
+def still_skipped(skipped: list[str], login: dict) -> list[str]:
+    """What stays skipped: permissions still not granted, and "instagram" while no Instagram account is linked."""
+    granted = set(login.get("scopes", []))
+    linked = any(entry.get("platform") == "instagram" for entry in login.get("assets", []))
+    return [item for item in skipped if (not linked if item == "instagram" else item not in granted)]
 
 
 def check(login_id: str, login: dict) -> None:
