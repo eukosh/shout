@@ -9,7 +9,7 @@ from urllib.parse import parse_qs, urlsplit
 import httpx
 import pytest
 
-from social_kit.meta import callback
+from social_kit.meta import callback, setup
 
 from .fakes import IG_ID, PAGE_ID, ig_user, meta_error, write_app, write_json, write_login
 from .test_auth import FB, NOW, defaults, error_of, graph_page, run, stored
@@ -19,7 +19,8 @@ LONG_TOKEN = "EAAlong-lived"
 APPROVED = {"code": "AQD123", "state": "STATE"}
 DENIED = {"error": "access_denied", "error_reason": "user_denied", "state": "STATE"}
 LANDED = "http://localhost:8765/callback?code=AQD123&state=STATE#_=_"
-EVERY_SCOPE = ["pages_show_list", "instagram_basic", "pages_read_engagement"]
+EVERY_SCOPE = list(setup.FACEBOOK_SCOPES)
+ALL_BUT_ONE = [scope for scope in EVERY_SCOPE if scope != "pages_read_engagement"]
 
 
 @pytest.fixture(autouse=True)
@@ -354,7 +355,7 @@ def test_no_browser_prints_the_link_and_takes_the_landed_address(
 def test_a_missing_permission_names_the_commands_that_wont_work_and_the_dashboard_fix(
     capsys, config_dir, check_the_app, fake_graph, at_terminal, browser
 ):
-    limited = ["pages_show_list", "instagram_basic"]
+    limited = ALL_BUT_ONE
     answer_sign_in(fake_graph)
     fake_graph.pages("GET", f"{FB}/debug_token", user_debug(limited), user_debug(EVERY_SCOPE))
     browser.outcomes.extend([APPROVED, APPROVED])
@@ -376,7 +377,7 @@ def test_a_missing_permission_names_the_commands_that_wont_work_and_the_dashboar
 def test_a_declined_permission_is_told_apart_and_s_skips_it_for_good(
     capsys, config_dir, check_the_app, fake_graph, at_terminal, browser
 ):
-    answer_sign_in(fake_graph, scopes=["pages_show_list", "instagram_basic"], declined=["pages_read_engagement"])
+    answer_sign_in(fake_graph, scopes=ALL_BUT_ONE, declined=["pages_read_engagement"])
     browser.outcomes.append(APPROVED)
     at_terminal.append("s")
 
@@ -392,7 +393,7 @@ def test_a_declined_permission_is_told_apart_and_s_skips_it_for_good(
 
 @pytest.mark.parametrize(
     ("granted", "skipped"),
-    [(["pages_show_list", "instagram_basic"], ["pages_read_engagement"]), (EVERY_SCOPE, None)],
+    [(ALL_BUT_ONE, ["pages_read_engagement"]), (EVERY_SCOPE, None)],
     ids=["still missing: not asked", "granted now: cleared"],
 )
 def test_a_skip_is_not_asked_again_and_clears_once_meta_grants_it(
