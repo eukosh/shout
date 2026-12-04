@@ -9,6 +9,7 @@ import importlib.util
 import inspect
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -53,6 +54,53 @@ def test_every_operation_is_a_cli_command_under_its_platform_and_alias(operation
             command = command[word]
         command = command.default_command
         assert command.__wrapped__ is operation
+
+
+SKILL = PACKAGE.parent.parent / "skills" / "social-kit"
+
+
+def _command_lines(path: Path) -> list[str]:
+    """The lines of the file's fenced code blocks, where its command map lives."""
+    return [line for block in path.read_text().split("```")[1::2] for line in block.splitlines()]
+
+
+def _listed(lines: list[str], prefix: str, verb: str) -> bool:
+    # `skit ig comment hide|unhide COMMENT` lists both verbs; a verb elsewhere on the line doesn't count.
+    verbs = rf" (?:[a-z]+\|)*{re.escape(verb)}(?:\|[a-z]+)*" if verb else ""
+    command = re.compile(rf"{re.escape(prefix)}{verbs}(?![\w-])")
+    return any(command.search(line) for line in lines)
+
+
+@pytest.mark.parametrize("platform", ["instagram", "facebook", "threads"])
+def test_each_platform_reference_lists_every_command_of_its_platform(platform):
+    lines = _command_lines(SKILL / "references" / f"{platform}.md")
+    operations = [info(op) for op in surface.OPERATIONS if info(op).platform.name == platform]
+    assert operations
+    missing = [
+        f"{meta.noun} {meta.verb}"
+        for meta in operations
+        if not _listed(lines, f"skit {meta.platform.alias} {meta.noun}", meta.verb)
+    ]
+    assert missing == []
+
+
+def test_skill_lists_every_command_outside_the_platforms():
+    lines = _command_lines(SKILL / "SKILL.md")
+    platforms = {name for op in surface.OPERATIONS for name in (info(op).platform.name, info(op).platform.alias)}
+    commands = [
+        (name, verb)
+        for name in app
+        if not name.startswith("-") and name not in platforms | {"mcp"}  # MCP clients don't start the server
+        for verb in ([""] if app[name].default_command else [verb for verb in app[name] if not verb.startswith("-")])
+    ]
+    assert ("auth", "login") in commands
+    missing = [f"{name} {verb}".strip() for name, verb in commands if not _listed(lines, f"skit {name}", verb)]
+    assert missing == []
+
+
+def test_skill_stays_under_its_line_tripwire():
+    # Past about 500 lines, move what only some tasks need into references/.
+    assert len((SKILL / "SKILL.md").read_text().splitlines()) <= 500
 
 
 @pytest.mark.parametrize(
