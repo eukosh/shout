@@ -404,7 +404,8 @@ def test_status_lists_logins_assets_and_defaults_without_a_token(capsys, config_
     assert USER_TOKEN not in json.dumps(out)
     assert "app-secret" not in json.dumps(out)
     assert out["app"] == {"meta": {"app_id": "1", "app_secret": "set"}}
-    assert out["defaults"] == {"instagram": IG_ID}
+    # The only Page is the default without one stored.
+    assert out["defaults"] == {"instagram": IG_ID, "facebook": PAGE_ID}
     assert out["assets"]["instagram"] == [
         {
             "id": IG_ID,
@@ -422,6 +423,18 @@ def test_status_lists_logins_assets_and_defaults_without_a_token(capsys, config_
     assert "Page tokens never expire" in oauth["note"]
     assert oauth["check"] == "unchecked"
     assert "pages_read_engagement" in oauth["missing"]
+
+
+def test_status_defaults_are_what_a_command_would_act_as(capsys, config_dir, monkeypatch):
+    other = instagram("17841400000000002", username="other", via="200")
+    write_login(config_dir, page(), page("200", name="Second Page"), instagram(), other)
+    monkeypatch.setenv("SKIT_INSTAGRAM", "@other")
+
+    _, out, _ = run(capsys, "auth", "status")
+
+    # The variable picks Instagram; two Pages and no stored default leave Facebook to ask.
+    assert out["defaults"] == {"instagram": "17841400000000002"}
+    assert [asset.get("default") for asset in out["assets"]["instagram"]] == [None, True]
 
 
 def test_status_warns_under_seven_days_and_shows_days_left(capsys, isolated_env):

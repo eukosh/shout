@@ -16,7 +16,18 @@ from social_kit.core.operation import operation
 from social_kit.instagram import PLATFORM
 from social_kit.mcp_server import build_server
 
-from .fakes import FB_COMMENT, IG_ID, fb_comment, ig_media, ig_user, instagram, page, write_login
+from .fakes import (
+    FB_COMMENT,
+    IG_ID,
+    PAGE_TOKEN,
+    USER_TOKEN,
+    fb_comment,
+    ig_media,
+    ig_user,
+    instagram,
+    page,
+    write_login,
+)
 
 pytestmark = pytest.mark.anyio
 PROFILE_URL = f"graph.facebook.com/v26.0/{IG_ID}"
@@ -219,7 +230,45 @@ async def test_platform_and_read_only_flags_fix_the_tool_list():
     async with Client(build_server({"instagram"}, read_only=True)) as only_ig:
         assert "ig_profile_read" in {tool.name for tool in await only_ig.list_tools()}
     async with Client(build_server(set())) as none:
-        assert await none.list_tools() == []
+        assert {tool.name for tool in await none.list_tools()} == LOCAL_TOOLS
+
+
+LOCAL_TOOLS = {"setup_guide", "auth_status"}
+
+
+async def test_auth_status_lists_logins_assets_and_the_default_per_platform_without_a_token(
+    mcp, config_dir, fake_graph
+):
+    write_login(config_dir)
+
+    result = (await mcp.call_tool("auth_status", {})).structured_content
+
+    assert [login["id"] for login in result["logins"]] == ["facebook-1"]
+    assert [asset["id"] for asset in result["assets"]["instagram"]] == [IG_ID]
+    assert result["defaults"]["instagram"] == IG_ID
+    assert USER_TOKEN not in json.dumps(result) and PAGE_TOKEN not in json.dumps(result)
+    assert not fake_graph.calls
+
+
+async def test_setup_guide_says_what_is_ready_and_the_steps_left(mcp, config_dir, fake_graph, monkeypatch):
+    monkeypatch.setenv("PATH", "")
+    write_login(config_dir, page())
+
+    result = (await mcp.call_tool("setup_guide", {})).structured_content
+
+    assert result["ready"] == {"instagram": False, "facebook": True, "threads": False}
+    assert "Link Instagram to a Page" in [step["title"] for step in result["steps"]]
+    assert result["cloudflared"] == "not installed"
+    assert not fake_graph.calls
+
+
+async def test_setup_guide_and_auth_status_are_read_only_and_served_under_every_flag():
+    async with Client(build_server({"threads"}, read_only=True)) as served:
+        tools = {tool.name: tool for tool in await served.list_tools()}
+    assert set(tools) >= LOCAL_TOOLS
+    for name in LOCAL_TOOLS:
+        assert tools[name].annotations.read_only_hint is True
+        assert tools[name].input_schema["properties"] == {}
 
 
 async def test_output_schema_is_an_object_root_one_of_with_its_discriminator(mcp):
@@ -243,7 +292,7 @@ async def test_skit_mcp_serves_over_stdio_with_its_flags(isolated_env):
     async with Client(transport) as served:
         names = {tool.name for tool in await served.list_tools()}
     assert {"ig_post_read", "ig_profile_read", "ig_story_read"} <= names
-    assert all(name.startswith("ig_") and name.endswith("_read") for name in names)
+    assert all(name.startswith("ig_") and name.endswith("_read") for name in names - LOCAL_TOOLS)
 
 
 def test_skit_mcp_refuses_an_unknown_platform(capsys):

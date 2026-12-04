@@ -167,17 +167,21 @@ class Status(BaseModel):
     app: dict[str, dict[str, str]] = Field(description="App credentials per provider; secrets show as 'set'.")
     logins: list[LoginStatus]
     assets: dict[str, list[AssetStatus]] = Field(description="Assets per platform.")
-    defaults: dict[str, str]
+    defaults: dict[str, str] = Field(
+        description="Per platform, the id of the asset commands act as when none is named; absent when they'd ask."
+    )
     note: str | None = None
 
 
 def status(note: str | None = None) -> Status:
     stored = load()
-    defaults = {name: str(value) for name, value in config.read_json(defaults_path()).items()}
+    defaults: dict[str, str] = {}
     by_platform: dict[str, list[AssetStatus]] = {}
     for platform in PLATFORMS.values():
         seen = assets.logged_in(platform)
         if seen:
+            if chosen := assets.default(platform):
+                defaults[platform.name] = chosen.id
             by_platform[platform.name] = [
                 AssetStatus(
                     id=item.asset.id,

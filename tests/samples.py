@@ -49,6 +49,9 @@ def _hashtag(graph: FakeGraph) -> None:
 
 
 SAMPLES: dict[tuple[str, ...], Sample] = {
+    # Tools without parameters read local files only; "" stands for their one method.
+    ("setup_guide", ""): Sample(lambda graph: None),
+    ("auth_status", ""): Sample(lambda graph: None),
     ("ig_profile_read", "get"): Sample(lambda graph: graph.on("GET", f"{GRAPH}/{IG_ID}", ig_user())),
     ("ig_post_read", "list"): Sample(
         lambda graph: graph.on("GET", MEDIA, graph_page([ig_media(), ig_media("2", "B", caption=None)], after="A")),
