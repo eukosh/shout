@@ -27,6 +27,7 @@ from .fakes import (
     meta_error,
     series_insight,
     th_post,
+    th_reply,
 )
 
 GRAPH = "graph.facebook.com/v26.0"
@@ -37,6 +38,7 @@ POST = "17900000000000009"
 STORY = "17900000000000077"
 THREADS = "graph.threads.net/v1.0"
 TH_POST = "18000000000000009"
+TH_REPLY = "18000000000000101"
 
 
 @dataclass(frozen=True)
@@ -347,6 +349,42 @@ SAMPLES: dict[tuple[str, ...], Sample] = {
             graph.on("DELETE", f"{THREADS}/{TH_POST}", {"success": True, "deleted_id": TH_POST}),
         ),
         {"id": TH_POST, "confirm": TH_POST},
+    ),
+    ("threads_reply_read", "list"): Sample(
+        lambda graph: graph.on(
+            "GET",
+            f"{THREADS}/{TH_POST}/conversation",
+            graph_page([th_reply(), th_reply("2", "B", replied_to={"id": TH_REPLY})], edge=f"{TH_POST}/conversation"),
+        ),
+        {"target": TH_POST, "all": True},
+    ),
+    ("threads_reply_write", "create"): Sample(
+        lambda graph: _threads_published(graph, th_reply(TH_POST, media_type="IMAGE", is_reply_owned_by_me=True)),
+        {"target": TH_REPLY, "media": ["https://cdn.example/photo.jpg"], "text": "Thanks!"},
+    ),
+    ("threads_reply_write", "create", "read-back-failed"): Sample(
+        lambda graph: _threads_published(graph, None), {"target": TH_REPLY, "text": "Thanks!"}
+    ),
+    ("threads_reply_write", "hide"): Sample(
+        lambda graph: (
+            graph.on("POST", f"{THREADS}/{TH_REPLY}/manage_reply", {"success": True}),
+            graph.on("GET", f"{THREADS}/{TH_REPLY}", th_reply(TH_REPLY, hide_status="HIDDEN")),
+        ),
+        {"reply": TH_REPLY},
+    ),
+    ("threads_reply_write", "unhide"): Sample(
+        lambda graph: (
+            graph.on("POST", f"{THREADS}/{TH_REPLY}/manage_reply", {"success": True}),
+            graph.on("GET", f"{THREADS}/{TH_REPLY}", {}, status=500),
+        ),
+        {"reply": TH_REPLY},
+    ),
+    ("threads_delete", "reply"): Sample(
+        lambda graph: (
+            graph.on("GET", f"{THREADS}/{TH_REPLY}", th_reply(TH_REPLY, is_reply_owned_by_me=True)),
+            graph.on("DELETE", f"{THREADS}/{TH_REPLY}", {"success": True, "deleted_id": TH_REPLY}),
+        ),
+        {"id": TH_REPLY, "confirm": TH_REPLY},
     ),
     ("ig_post_write", "create", "reel"): Sample(
         lambda graph: _published(graph, ig_media(POST, media_type="VIDEO", media_product_type="REELS")),
