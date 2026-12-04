@@ -26,3 +26,8 @@ def text(value: str | None, text_file: str | None) -> str:
     if not found.strip():
         raise InvalidRequest("The text is blank. Give something to say.")
     return found
+
+
+def optional_text(value: str | None, text_file: str | None) -> str | None:
+    """As `text`, but None when neither is given."""
+    return None if value is None and text_file is None else text(value, text_file)

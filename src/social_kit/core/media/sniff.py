@@ -25,6 +25,16 @@ CONTENT_TYPES = {
     "video/quicktime": "mov",
     "video/x-m4v": "m4v",
 }
+MIME = {
+    "jpg": "image/jpeg",
+    "png": "image/png",
+    "webp": "image/webp",
+    "gif": "image/gif",
+    "mp4": "video/mp4",
+    "mov": "video/quicktime",
+    "m4v": "video/x-m4v",
+}
+"""Each format's Content-Type, for uploads."""
 HEIF_BRANDS = {b"heic", b"heix", b"heim", b"heis", b"hevc", b"hevx", b"hevm", b"hevs", b"mif1", b"msf1"}
 # Old QuickTime files open with one of these atoms instead of `ftyp`.
 QUICKTIME_ATOMS = {b"moov", b"mdat", b"wide", b"free", b"skip", b"pnot"}
