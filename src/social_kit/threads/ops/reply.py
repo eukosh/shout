@@ -6,16 +6,15 @@ from ...meta.pages import edge
 from .. import PLATFORM, deletes, graph, reach
 from ..models import Deleted, Reply, WrittenReply
 from ..publish import WhoCanReply, publish
+from .post import EITHER, PAGE_CAP, deleted, post_id, shortcode, to_post
 from .post import FIELDS as POST_FIELDS
-from .post import PAGE_CAP, deleted, post_id, shortcode, to_post
 
 FIELDS = f"{POST_FIELDS},root_post,replied_to,is_reply_owned_by_me,hide_status,has_replies"
+PENDING_FIELDS = f"{FIELDS},reply_approval_status"
 SCOPES = ("threads_basic", "threads_read_replies")
 WRITE_SCOPES = ("threads_basic", "threads_manage_replies")
 CHECK = "skit th reply list --limit 3"
 """Shows whether a reply whose outcome is unknown went out."""
-EITHER = ("threads", "replies")
-"""A target given by link or shortcode is one of your posts, else one of your replies."""
 
 
 @operation(platform=PLATFORM, noun="reply", verb="list", safety="read", scopes=SCOPES, paginated=True)
@@ -45,6 +44,61 @@ def list_replies(
         listing = f"threads reply list {path} {on}"
     read = pages.read(fetch, listing=listing, limit=limit, cursor=cursor, cap=PAGE_CAP)
     return pages.Listing(items=[to_post(item, asset, Reply) for item in read.items], next_cursor=read.next_cursor)
+
+
+@operation(platform=PLATFORM, noun="reply", verb="pending", safety="read", scopes=SCOPES, paginated=True)
+def pending_replies(
+    post: str, *, ignored: bool = False, limit: int = 25, cursor: str | None = None
+) -> pages.Listing[Reply]:
+    """Replies to your post awaiting your approval, newest first; they stay hidden until approved.
+    Only posts published with reply approval have them. `reply approve` or `reply ignore` each.
+
+    Args:
+        post: Your post: its id, link or shortcode.
+        ignored: The replies you ignored instead; they can still be approved.
+        limit: How many replies, 1 to 500.
+        cursor: The next_cursor of the previous page, to read on.
+    """
+    asset = assets.current()
+    on = post_id(post, EITHER)
+    status = "ignored" if ignored else "pending"
+    fetch = edge(graph, f"/{on}/pending_replies", fields=PENDING_FIELDS, approval_status=status)
+    read = pages.read(fetch, listing=f"threads reply pending {status} {on}", limit=limit, cursor=cursor, cap=PAGE_CAP)
+    return pages.Listing(items=[to_post(item, asset, Reply) for item in read.items], next_cursor=read.next_cursor)
+
+
+@operation(platform=PLATFORM, noun="reply", verb="approve", safety="write", pacing="reply", scopes=WRITE_SCOPES)
+def approve_reply(reply: str) -> WrittenReply:
+    """Approve a reply awaiting approval, pending or ignored, which publishes it under your post.
+
+    Args:
+        reply: The reply's id, as `reply pending` lists it.
+    """
+    return _manage_pending(reply, True)
+
+
+@operation(platform=PLATFORM, noun="reply", verb="ignore", safety="write", pacing="reply", scopes=WRITE_SCOPES)
+def ignore_reply(reply: str) -> WrittenReply:
+    """Ignore a reply awaiting approval: it stays hidden, listed by `reply pending --ignored`, and can still be
+    approved.
+
+    Args:
+        reply: The reply's id, as `reply pending` lists it.
+    """
+    return _manage_pending(reply, False)
+
+
+def _manage_pending(reply: str, approve: bool) -> WrittenReply:
+    target = post_id(reply, ("replies",))
+    graph.post(f"/{target}/manage_pending_reply", approve="true" if approve else "false")
+    status = None if approve else "ignored"
+    done = _read_back(
+        target,
+        {},
+        note=f"{'Approved' if approve else 'Ignored'}, but reading it back failed. "
+        f"`skit th reply {'list' if approve else 'pending --ignored'} POST` shows it.",
+    )
+    return done.model_copy(update={"reply_approval_status": status})
 
 
 @operation(

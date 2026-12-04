@@ -6,7 +6,7 @@
     "read_only_hint": false,
     "title": null
   },
-  "description": "method create: Publish a post: no media is a text post, one image or video an image or video post, 2 to 20 a carousel.\n\nA local file reaches Meta through a temporary Cloudflare Quick Tunnel that lasts only this command\n(needs cloudflared installed); a URL must be public. Images: JPEG or PNG up to 8 MB. Videos: MP4 or MOV\nup to 5 min and 1 GB. Text: up to 500 characters, emoji counting as their UTF-8 bytes; Meta checks it.\nAt most 5 unique links per post. 250 posts per 24 h (`post quota`).",
+  "description": "method create: Publish a post: no media is a text post, one image or video an image or video post, 2 to 20 a carousel.\n\nA local file reaches Meta through a temporary Cloudflare Quick Tunnel that lasts only this command\n(needs cloudflared installed); a URL must be public. Images: JPEG or PNG up to 8 MB. Videos: MP4 or MOV\nup to 5 min and 1 GB. Text: up to 500 characters, emoji counting as their UTF-8 bytes; Meta checks it.\nAt most 5 unique links per post. 250 posts per 24 h (`post quota`).\n\nmethod repost: Repost a post to your profile. `post unrepost` takes it back.\n\nIn development mode Threads reaches your own posts, the replies under them and Threads Testers' posts only.\n\nmethod unrepost: Take back your repost of a post, found among your posts newest first. Counts against the 100 deletes\nper 24 h (`post quota`). No repost of it is success, with already_gone.",
   "input_schema": {
     "additionalProperties": false,
     "properties": {
@@ -35,7 +35,7 @@
           }
         ],
         "default": null,
-        "description": "Which of your Threads accounts to act as: id, @username or exact name. Omit for the default. Applies to: create."
+        "description": "Which of your Threads accounts to act as: id, @username or exact name. Omit for the default. Applies to: create, repost, unrepost."
       },
       "link": {
         "anyOf": [
@@ -66,9 +66,23 @@
       },
       "method": {
         "enum": [
-          "create"
+          "create",
+          "repost",
+          "unrepost"
         ],
         "type": "string"
+      },
+      "post": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "repost: The post's id; your own posts and replies also by link or shortcode. unrepost: The reposted post's id; your own posts and replies also by link or shortcode. Applies to: repost, unrepost."
       },
       "text": {
         "anyOf": [
@@ -194,6 +208,19 @@
                 },
                 "type": "object"
               },
+              "ghost_post_expiration_timestamp": {
+                "description": "On a ghost post: when it expires or expired.",
+                "format": "date-time",
+                "type": "string"
+              },
+              "ghost_post_status": {
+                "description": "On a ghost post: ACTIVE, or ARCHIVED once expired.",
+                "enum": [
+                  "ACTIVE",
+                  "ARCHIVED"
+                ],
+                "type": "string"
+              },
               "id": {
                 "type": "string"
               },
@@ -223,6 +250,10 @@
                 "type": "string"
               },
               "permalink": {
+                "type": "string"
+              },
+              "reposted_post": {
+                "description": "On a repost: the id of the post it reposts.",
                 "type": "string"
               },
               "shortcode": {
@@ -255,6 +286,237 @@
               "id",
               "kind",
               "url",
+              "asset"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "method",
+          "result"
+        ],
+        "type": "object"
+      },
+      {
+        "properties": {
+          "method": {
+            "const": "repost"
+          },
+          "result": {
+            "description": "The post as published.",
+            "properties": {
+              "alt_text": {
+                "type": "string"
+              },
+              "asset": {
+                "description": "The asset that acted.",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "username": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id"
+                ],
+                "type": "object"
+              },
+              "details": {
+                "properties": {
+                  "pacing": {
+                    "description": "How fast this asset was being written to before this write, from every skit process on this machine.",
+                    "properties": {
+                      "last_write": {
+                        "description": "When the latest of them was.",
+                        "format": "date-time",
+                        "type": "string"
+                      },
+                      "limit": {
+                        "description": "Meta's block or limit on this asset still in effect, as its reason.",
+                        "type": "string"
+                      },
+                      "limit_until": {
+                        "description": "When that limit should end.",
+                        "format": "date-time",
+                        "type": "string"
+                      },
+                      "writes_last_hour": {
+                        "description": "Earlier writes on this asset in the past hour.",
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "writes_last_hour"
+                    ],
+                    "type": "object"
+                  }
+                },
+                "type": "object"
+              },
+              "ghost_post_expiration_timestamp": {
+                "description": "On a ghost post: when it expires or expired.",
+                "format": "date-time",
+                "type": "string"
+              },
+              "ghost_post_status": {
+                "description": "On a ghost post: ACTIVE, or ARCHIVED once expired.",
+                "enum": [
+                  "ACTIVE",
+                  "ARCHIVED"
+                ],
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "is_quote_post": {
+                "type": "boolean"
+              },
+              "kind": {
+                "description": "text also covers posts with a GIF or a poll.",
+                "enum": [
+                  "text",
+                  "image",
+                  "video",
+                  "carousel",
+                  "audio",
+                  "repost"
+                ],
+                "type": "string"
+              },
+              "link_attachment_url": {
+                "type": "string"
+              },
+              "media_url": {
+                "description": "The image or video file.",
+                "type": "string"
+              },
+              "note": {
+                "type": "string"
+              },
+              "permalink": {
+                "type": "string"
+              },
+              "reposted_post": {
+                "description": "On a repost: the id of the post it reposts.",
+                "type": "string"
+              },
+              "shortcode": {
+                "type": "string"
+              },
+              "text": {
+                "type": "string"
+              },
+              "thumbnail_url": {
+                "description": "A video's cover image.",
+                "type": "string"
+              },
+              "timestamp": {
+                "description": "When it was published.",
+                "format": "date-time",
+                "type": "string"
+              },
+              "topic_tag": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string"
+              },
+              "username": {
+                "description": "The author.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "kind",
+              "url",
+              "asset"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "method",
+          "result"
+        ],
+        "type": "object"
+      },
+      {
+        "properties": {
+          "method": {
+            "const": "unrepost"
+          },
+          "result": {
+            "description": "A repost taken back.",
+            "properties": {
+              "already_gone": {
+                "description": "True when you had no repost of it; success too.",
+                "type": "boolean"
+              },
+              "asset": {
+                "description": "The asset that acted.",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "username": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id"
+                ],
+                "type": "object"
+              },
+              "details": {
+                "properties": {
+                  "pacing": {
+                    "description": "How fast this asset was being written to before this write, from every skit process on this machine.",
+                    "properties": {
+                      "last_write": {
+                        "description": "When the latest of them was.",
+                        "format": "date-time",
+                        "type": "string"
+                      },
+                      "limit": {
+                        "description": "Meta's block or limit on this asset still in effect, as its reason.",
+                        "type": "string"
+                      },
+                      "limit_until": {
+                        "description": "When that limit should end.",
+                        "format": "date-time",
+                        "type": "string"
+                      },
+                      "writes_last_hour": {
+                        "description": "Earlier writes on this asset in the past hour.",
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "writes_last_hour"
+                    ],
+                    "type": "object"
+                  }
+                },
+                "type": "object"
+              },
+              "id": {
+                "description": "The repost deleted. Absent when there was none.",
+                "type": "string"
+              },
+              "note": {
+                "type": "string"
+              },
+              "reposted_post": {
+                "description": "The post it reposted.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "reposted_post",
               "asset"
             ],
             "type": "object"
