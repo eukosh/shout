@@ -3,6 +3,7 @@
 import json
 import os
 import sys
+from typing import Literal
 
 import pytest
 from fastmcp import Client
@@ -203,3 +204,87 @@ async def test_a_nullable_field_left_out_of_the_result_still_validates(registry,
 
 def test_an_empty_platform_list_is_refused(capsys):
     assert main(["mcp", "--platform", ""]) == 2
+
+
+async def listed(served: Client, name: str = "ig_test_read"):
+    return next(tool for tool in await served.list_tools() if tool.name == name)
+
+
+def register(verb: str, fn) -> None:
+    fn.__name__ = verb
+    operation(platform=PLATFORM, noun="test", verb=verb, safety="read")(fn)
+
+
+@pytest.mark.parametrize(
+    ("one", "two"), [(int | str, str | int), (Literal["a", "b"], Literal["b", "a"])], ids=["union", "literal"]
+)
+async def test_shared_parameters_spelled_in_another_order_have_one_type(registry, one, two):
+    register_test_tool(one=(one, "a"), two=(two, "a"))
+
+    build_server()
+
+
+class Job(BaseModel):
+    status: Literal["pending", "finished", None]  # noqa: PYI061  -- the spelling under test
+
+
+async def test_a_nullable_choice_left_out_of_the_result_still_validates(registry, config_dir):
+    write_login(config_dir)
+
+    def job() -> Job:
+        """Get a job."""
+        return Job(status=None)
+
+    register("job", job)
+
+    async with Client(build_server()) as served:
+        result = await served.call_tool("ig_test_read", {"method": "job"})
+
+    assert result.structured_content == {"method": "job", "result": {}}
+
+
+async def test_a_method_that_finds_nothing_returns_a_null_result(registry, config_dir):
+    write_login(config_dir)
+
+    def find() -> Counted | None:
+        """Find a count."""
+        return None
+
+    register("find", find)
+
+    async with Client(build_server()) as served:
+        result = await served.call_tool("ig_test_read", {"method": "find"})
+
+    assert result.structured_content == {"method": "find", "result": None}
+
+
+async def test_a_shared_parameter_keeps_each_methods_description(registry):
+    for noun in ("posts", "replies"):
+
+        def count(limit: int = 5) -> Counted:
+            return Counted(value=None)
+
+        count.__doc__ = f"Count {noun}.\n\nArgs:\n    limit: How many {noun}.\n"
+        register(noun, count)
+
+    async with Client(build_server()) as served:
+        description = (await listed(served)).input_schema["properties"]["limit"]["description"]
+
+    assert "posts: How many posts." in description
+    assert "replies: How many replies." in description
+
+
+@pytest.mark.parametrize("indent", ["  ", "        "], ids=["two", "eight"])
+async def test_the_asset_line_follows_the_args_indentation(registry, indent):
+    def count(limit: int = 5, cursor: str | None = None) -> Counted:
+        return Counted(value=None)
+
+    count.__doc__ = f"Count things.\n\nArgs:\n{indent}limit: How many.\n{indent}cursor: Where to start.\n"
+    register("count", count)
+
+    async with Client(build_server()) as served:
+        properties = (await listed(served)).input_schema["properties"]
+
+    assert properties["limit"]["description"].startswith("How many.")
+    assert properties["cursor"]["description"].startswith("Where to start.")
+    assert "How many" not in properties["asset"]["description"]

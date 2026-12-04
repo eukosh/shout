@@ -95,7 +95,7 @@ def test_cli_startup_does_not_import_fastmcp():
 
 
 def _imported(path: Path, tree: ast.AST) -> list[str]:
-    """Every module name the file imports, relative imports resolved from the file's own package."""
+    """Every name the file imports as a dotted path (`from a import b` is `a.b`), relative ones resolved."""
     parts = path.relative_to(PACKAGE.parent).with_suffix("").parts
     package = ".".join(parts if path.name == "__init__.py" else parts[:-1]).removesuffix(".__init__")
     names = []
@@ -104,14 +104,15 @@ def _imported(path: Path, tree: ast.AST) -> list[str]:
             names += [alias.name for alias in node.names]
         elif isinstance(node, ast.ImportFrom):
             module = importlib.util.resolve_name("." * node.level + (node.module or ""), package)
-            names += [module, *(f"{module}.{alias.name}" for alias in node.names)]
+            names += [f"{module}.{alias.name}" for alias in node.names]
     return names
 
 
 def _outside_core(name: str) -> bool:
     top = name.split(".")[0]
     in_package = name == "social_kit" or name.startswith("social_kit.")
-    return top in ("cyclopts", "fastmcp") or (in_package and not name.startswith("social_kit.core"))
+    in_core = name == "social_kit.core" or name.startswith("social_kit.core.")
+    return top in ("cyclopts", "fastmcp") or (in_package and not in_core)
 
 
 @pytest.mark.parametrize("path", sorted(CORE.rglob("*.py")), ids=lambda path: path.name)
@@ -132,10 +133,24 @@ def test_core_imports_only_core_and_never_prints_or_exits(path):
         ("core/media/tunnel.py", "from ... import instagram"),
         ("core/assets.py", "from social_kit.tiktok import client"),
         ("core/__init__.py", "from .. import meta"),
+        ("core/assets.py", "import social_kit.coretools"),
     ],
 )
 def test_the_core_import_check_catches_nested_and_future_packages(file, source):
     assert any(_outside_core(name) for name in _imported(CORE.parent / file, ast.parse(source)))
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "from social_kit import core",
+        "from social_kit.core import errors",
+        "from .. import core",
+        "from . import config",
+    ],
+)
+def test_the_core_import_check_allows_core_however_it_is_spelled(source):
+    assert not [name for name in _imported(CORE / "assets.py", ast.parse(source)) if _outside_core(name)]
 
 
 def test_every_operations_module_is_loaded_by_the_surface():

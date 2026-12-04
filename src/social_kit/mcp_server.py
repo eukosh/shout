@@ -107,7 +107,7 @@ def _input_schema(operations: list[Callable]) -> dict:
     """The flat union of the methods' parameters, each defaulting to null; the description says which
     methods take it and with what default. A parameter must have one type across the tool's methods."""
     shapes: dict[str, dict] = {}
-    descriptions: dict[str, str] = {}
+    descriptions: dict[str, dict[str, str]] = defaultdict(dict)
     defaults: dict[str, dict[str, Any]] = defaultdict(dict)
     defs: dict[str, Any] = {}
     for operation in operations:
@@ -117,19 +117,39 @@ def _input_schema(operations: list[Callable]) -> dict:
         signature = inspect.signature(operation).parameters
         for param, prop in schema.get("properties", {}).items():
             shape = _nullable({key: value for key, value in prop.items() if key not in ("default", "description")})
-            if shapes.setdefault(param, shape) != shape:
+            if _comparable(shapes.setdefault(param, shape)) != _comparable(shape):
                 raise TypeError(
                     f"{param!r} has different types in {', '.join(defaults[param])} and {verb}, methods of one"
                     " MCP tool. Rename one or give them the same type."
                 )
-            descriptions.setdefault(param, prop.get("description", ""))
+            descriptions[param][verb] = prop.get("description", "")
             defaults[param][verb] = signature[param].default
     properties: dict[str, dict] = {"method": {"type": "string", "enum": [info(op).verb for op in operations]}}
     for param, by_method in defaults.items():
-        description = " ".join(filter(None, [descriptions[param], *_defaults_note(by_method)]))
+        description = " ".join(filter(None, [*_described(descriptions[param]), *_defaults_note(by_method)]))
         properties[param] = {**shapes[param], "default": None, "description": description}
     schema = {"type": "object", "properties": properties, "required": ["method"], "additionalProperties": False}
     return {**schema, "$defs": defs} if defs else schema
+
+
+def _comparable(schema: Any) -> Any:
+    """`schema` with the order of union members and choices, and titles, made irrelevant."""
+    if isinstance(schema, list):
+        return [_comparable(item) for item in schema]
+    if not isinstance(schema, dict):
+        return schema
+    comparable = {key: _comparable(value) for key, value in schema.items() if key != "title"}
+    for key in ("anyOf", "enum"):
+        if key in comparable:
+            comparable[key] = sorted(comparable[key], key=lambda item: json.dumps(item, sort_keys=True))
+    return comparable
+
+
+def _described(by_method: dict[str, str]) -> list[str]:
+    """One description when the methods agree, else each labelled with its method."""
+    if len(set(by_method.values())) == 1:
+        return [next(iter(by_method.values()))]
+    return [f"{verb}: {text}" for verb, text in by_method.items() if text]
 
 
 def _defaults_note(by_method: dict[str, Any]) -> list[str]:
@@ -157,7 +177,10 @@ def _output_schema(operations: list[Callable]) -> dict:
     defs: dict[str, Any] = {}
     branches = []
     for operation in operations:
-        returned = TypeAdapter(get_type_hints(operation)["return"]).json_schema(ref_template="#/$defs/{model}")
+        # Fields inside the result lose their null; a result that may be None keeps it, as `result` is always sent.
+        returned = _never_null(
+            TypeAdapter(get_type_hints(operation)["return"]).json_schema(ref_template="#/$defs/{model}")
+        )
         defs.update(returned.pop("$defs", {}))
         branches.append(
             {
@@ -169,7 +192,7 @@ def _output_schema(operations: list[Callable]) -> dict:
     schema = {"type": "object", "oneOf": branches}
     # Inlining $defs strips any discriminator, so it goes on afterwards; FastMCP would inline them later.
     inlined = compress_schema(dereference_refs({**schema, "$defs": defs}), prune_titles=True)
-    return {**_never_null(inlined), "discriminator": {"propertyName": "method"}}
+    return {**inlined, "discriminator": {"propertyName": "method"}}
 
 
 def _never_null(schema: Any) -> Any:
@@ -183,7 +206,7 @@ def _never_null(schema: Any) -> Any:
     }
     properties = schema.get("properties")
     if schema.get("type") == "object" and isinstance(properties, dict):
-        nullable = {name for name, prop in properties.items() if _NULL in prop.get("anyOf", [])}
+        nullable = {name for name, prop in properties.items() if _allows_null(prop)}
         schema["properties"] = {
             name: _without_null(prop) if name in nullable else prop for name, prop in properties.items()
         }
@@ -194,8 +217,22 @@ def _never_null(schema: Any) -> Any:
     return schema
 
 
+def _allows_null(prop: dict) -> bool:
+    types = prop.get("type")
+    return (
+        _NULL in prop.get("anyOf", []) or None in prop.get("enum", []) or (isinstance(types, list) and "null" in types)
+    )
+
+
 def _without_null(prop: dict) -> dict:
     rest = {key: value for key, value in prop.items() if key != "anyOf" and not (key == "default" and value is None)}
+    if "enum" in rest:
+        rest["enum"] = [value for value in rest["enum"] if value is not None]
+    if isinstance(types := rest.get("type"), list):
+        types = [kind for kind in types if kind != "null"]
+        rest["type"] = types[0] if len(types) == 1 else types
+    if "anyOf" not in prop:
+        return rest
     variants = [variant for variant in prop["anyOf"] if variant != _NULL]
     return {**variants[0], **rest} if len(variants) == 1 else {**rest, "anyOf": variants}
 

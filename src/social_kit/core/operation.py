@@ -6,6 +6,7 @@ asset for the call, so operation bodies never see tokens.
 
 import functools
 import inspect
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Literal
@@ -70,15 +71,16 @@ def _add_asset_parameter(wrapper: Callable, platform: Platform) -> None:
     """Publish the keyword-only `asset` in the signature, annotations and Args section."""
     parameter = inspect.Parameter(ASSET, inspect.Parameter.KEYWORD_ONLY, default=None, annotation=str | None)
     publish_parameters(wrapper, [*inspect.signature(wrapper).parameters.values(), parameter])
-    line = (
-        f"    {ASSET}: Which of your {platform.asset_kind}s to act as: id, @username or exact name."
-        " Omit for the default."
+    text = (
+        f"{ASSET}: Which of your {platform.asset_kind}s to act as: id, @username or exact name. Omit for the default."
     )
     doc = inspect.cleandoc(wrapper.__doc__ or "")
-    # Right under the header, so a later section (Returns:) can't swallow it.
-    wrapper.__doc__ = (
-        doc.replace("\nArgs:\n", f"\nArgs:\n{line}\n", 1) if "\nArgs:\n" in doc else f"{doc}\n\nArgs:\n{line}"
-    )
+    if args := re.search(r"^Args:\n([ \t]+)", doc, re.MULTILINE):
+        # Right under the header, indented like the other arguments, so no section or argument swallows it.
+        start = args.start(1)
+        wrapper.__doc__ = f"{doc[:start]}{args[1]}{text}\n{doc[start:]}"
+    else:
+        wrapper.__doc__ = f"{doc}\n\nArgs:\n    {text}"
 
 
 def publish_parameters(fn: Callable, parameters: list[inspect.Parameter]) -> None:

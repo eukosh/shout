@@ -92,7 +92,7 @@ def resolve(platform: Platform, ref: str | None) -> Asset:
 
 def _default(platform: Platform, found: list[Asset]) -> Asset:
     default = config.read_json(config.config_dir() / "defaults.json").get(platform.name)
-    if by_default := [asset for asset in found if asset.id == str(default)]:
+    if default is not None and (by_default := [asset for asset in found if asset.id == str(default)]):
         return by_default[0]
     if len(found) == 1:
         return found[0]
@@ -114,8 +114,8 @@ def _logged_in(platform: str) -> list[_Seen]:
     seen: dict[str, _Seen] = {}
     for login_id, login in logins:
         for entry in login.get("assets", []):
-            asset_id = str(entry.get("id"))
-            if entry.get("platform") != platform or asset_id in seen:
+            asset_id = str(entry.get("id") or "").strip()
+            if entry.get("platform") != platform or not asset_id or asset_id in seen:
                 continue
             asset = Asset(platform, asset_id, entry.get("username"), entry.get("name"), login_id)
             seen[asset_id] = _Seen(asset, entry, login)
@@ -156,8 +156,10 @@ def _match(platform: Platform, ref: str, found: list[Asset], *, source: str | No
     if len(matches) == 1:
         return matches[0]
     if matches:
+        named = f"{source} is set to {ref!r}, which" if source else repr(ref)
+        fix = f"Set {source} to an id, or name one with --as" if source else "Name one by id"
         raise InvalidRequest(
-            f"{ref!r} matches several {platform.asset_kind}s: {_labels(matches)}. Name one by id.",
+            f"{named} matches several {platform.asset_kind}s: {_labels(matches)}. {fix}.",
             details={"assets": [_brief(asset) for asset in matches]},
         )
     named = f"{source} is set to {ref!r}, but no" if source else "No"

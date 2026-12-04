@@ -80,10 +80,11 @@ def serve_mcp(*, platform: str | None = None, read_only: bool = False) -> None:
 
 def main(argv: Sequence[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
-    # JSON goes out as UTF-8 even where the console default isn't (Windows before Python 3.15).
+    # JSON goes out as UTF-8 even where the console default isn't (Windows before Python 3.15). A lone
+    # surrogate, which UTF-8 can't encode, goes out as a \udXXX escape: still valid JSON, never a crash.
     for stream in (sys.stdout, sys.stderr):
         if isinstance(stream, io.TextIOWrapper):
-            stream.reconfigure(encoding="utf-8")
+            stream.reconfigure(encoding="utf-8", errors="backslashreplace")
     human = sys.stderr.isatty()
     try:
         result = app(argv, exit_on_error=False, print_error=human, result_action="return_value")

@@ -10,11 +10,12 @@ import subprocess
 import sys
 from importlib.metadata import version
 
+import httpx
 import pytest
 
 from social_kit.cli import main
 
-from .fakes import APP_SECRET, IG_ID, PAGE_TOKEN, ig_user, instagram, page, write_json, write_login
+from .fakes import APP_SECRET, IG_ID, PAGE_ID, PAGE_TOKEN, ig_user, instagram, page, write_json, write_login
 
 PROFILE_URL = f"graph.facebook.com/v26.0/{IG_ID}"
 
@@ -163,6 +164,7 @@ def test_a_terminal_gets_indented_coloured_json(capsys, config_dir, fake_graph, 
     monkeypatch.setattr(sys.stdout, "isatty", lambda: True)
     monkeypatch.setenv("TERM", "xterm-256color")
     monkeypatch.delenv("NO_COLOR", raising=False)
+    monkeypatch.setenv("TTY_COMPATIBLE", "1")
 
     code, out, _ = run(capsys, "ig", "profile", "get")
 
@@ -264,3 +266,34 @@ def test_output_is_utf8_whatever_the_stream_encoding(config_dir, fake_graph, mon
     assert main(["ig", "profile", "get"]) == 0
     stdout.flush()
     assert json.loads(stdout.buffer.getvalue().decode())["biography"] == "Ranch 🤠"
+
+
+def test_an_asset_without_an_id_is_ignored(capsys, config_dir, fake_graph):
+    write_login(config_dir, page(), instagram(), {"platform": "instagram", "username": "no_id", "via": PAGE_ID})
+    fake_graph.on("GET", PROFILE_URL, ig_user())
+
+    assert run(capsys, "ig", "profile", "get")[0] == 0
+    assert [call.url.path for call in fake_graph.calls] == [f"/v26.0/{IG_ID}"]
+
+
+def test_an_ambiguous_platform_variable_is_named_in_the_error(capsys, config_dir, monkeypatch):
+    write_login(config_dir, page(), instagram(), instagram("17841400000000002", "other"))
+    monkeypatch.setenv("SKIT_INSTAGRAM", "Language Ranch")
+
+    code, _, err = run(capsys, "ig", "profile", "get")
+
+    assert code == 2
+    assert "SKIT_INSTAGRAM" in json.loads(err)["error"]["message"]
+
+
+def test_an_error_with_a_broken_character_still_prints_the_envelope(config_dir, fake_graph, monkeypatch):
+    write_login(config_dir)
+    host, _, path = PROFILE_URL.partition("/")
+    broken = rb'{"error": {"message": "Cut \ud83d", "code": 100}}'
+    fake_graph.responses[("GET", host, f"/{path}")] = httpx.Response(400, content=broken)
+    stderr = io.TextIOWrapper(io.BytesIO(), encoding="cp1252")
+    monkeypatch.setattr(sys, "stderr", stderr)
+
+    assert main(["ig", "profile", "get"]) == 1
+    stderr.flush()
+    assert json.loads(stderr.buffer.getvalue().decode())["error"]["message"].endswith("Cut \ud83d")
