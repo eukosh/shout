@@ -1,0 +1,104 @@
+{
+  "annotations": {
+    "destructive_hint": null,
+    "idempotent_hint": null,
+    "open_world_hint": null,
+    "read_only_hint": true,
+    "title": null
+  },
+  "description": "method get: Your Threads profile: name, bio, picture and whether it is verified.",
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "asset": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Which of your Threads accounts to act as: id, @username or exact name. Omit for the default. Applies to: get."
+      },
+      "method": {
+        "enum": [
+          "get"
+        ],
+        "type": "string"
+      }
+    },
+    "required": [
+      "method"
+    ],
+    "type": "object"
+  },
+  "output_schema": {
+    "discriminator": {
+      "propertyName": "method"
+    },
+    "oneOf": [
+      {
+        "properties": {
+          "method": {
+            "const": "get"
+          },
+          "result": {
+            "properties": {
+              "asset": {
+                "description": "The asset that acted.",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "username": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id"
+                ],
+                "type": "object"
+              },
+              "id": {
+                "type": "string"
+              },
+              "is_verified": {
+                "type": "boolean"
+              },
+              "name": {
+                "type": "string"
+              },
+              "threads_biography": {
+                "type": "string"
+              },
+              "threads_profile_picture_url": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string"
+              },
+              "username": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "username",
+              "url",
+              "asset"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "method",
+          "result"
+        ],
+        "type": "object"
+      }
+    ],
+    "type": "object"
+  }
+}

@@ -41,6 +41,7 @@ class Graph:
     def __init__(
         self, host: str, *, secret: str = "app_secret", renew: Callable[[assets.Asset], str] | None = None
     ) -> None:
+        self.host = host
         self.base = f"https://{host}/{VERSIONS[host]}"
         self.secret = secret
         """Which of the Meta app credentials signs the calls."""
@@ -57,11 +58,22 @@ class Graph:
         """Create a media container: the one write retried like a read, as nothing is public until it is published."""
         return self._call("POST", path, data, retry=True, timeout=CREATE_TIMEOUT)
 
+    def upload(self, path: str, files: dict[str, tuple[str, bytes, str]], **data: Any) -> dict:
+        """A write sending `files` as multipart bytes, each (filename, content, content type)."""
+        return self._call("POST", path, data, files=files, timeout=CREATE_TIMEOUT)
+
     def delete(self, path: str, **params: Any) -> dict:
         return self._call("DELETE", path, params)
 
     def _call(
-        self, method: str, path: str, params: dict[str, Any], *, retry: bool = False, timeout: httpx.Timeout = TIMEOUT
+        self,
+        method: str,
+        path: str,
+        params: dict[str, Any],
+        *,
+        retry: bool = False,
+        timeout: httpx.Timeout = TIMEOUT,
+        files: dict | None = None,
     ) -> dict:
         asset = assets.current()
         secret = config.app_credential("meta", self.secret)
@@ -71,6 +83,8 @@ class Graph:
         auth = {"access_token": token, "appsecret_proof": appsecret_proof(secret, token)}
         request = {"params": {**params, **auth}} if method != "POST" else {"params": auth, "data": params}
         request["timeout"] = timeout
+        if files:
+            request["files"] = files
         delays = RETRY_DELAYS if method == "GET" or retry else ()
         for attempt in range(len(delays) + 1):
             try:

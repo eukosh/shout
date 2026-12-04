@@ -9,12 +9,14 @@ from typing import Any, Literal
 
 from ..core.errors import InvalidRequest, SkitError, TimedOut
 from ..core.media.tunnel import Tunnel
-from .graph import Graph
+from .graph import THREADS_HOST, Graph
 
 LIMIT_SECONDS = {"image": 120.0, "video": 900.0}
 FIRST_WAIT_SECONDS = 2.0
 LONGEST_WAIT_SECONDS = 15.0
 BACKOFF = 1.5
+STATUS_FIELDS = {THREADS_HOST: ("status", "error_message")}
+"""Per host, the container's state field and the field explaining an ERROR; Instagram's are the default."""
 
 _now = time.monotonic
 _sleep = time.sleep
@@ -41,9 +43,10 @@ def wait(
     """Return once the container is FINISHED. `check` is the command that shows whether a post went out."""
     deadline = _now() + LIMIT_SECONDS[kind]
     delay = FIRST_WAIT_SECONDS
+    code_field, status_field = STATUS_FIELDS.get(graph.host, ("status_code", "status"))
     while True:
-        data = graph.get(f"/{container}", fields="status_code,status")
-        code, status = data.get("status_code"), data.get("status")
+        data = graph.get(f"/{container}", fields=f"{code_field},{status_field}")
+        code, status = data.get(code_field), data.get(status_field)
         if code == "FINISHED":
             return
         if code in ("ERROR", "EXPIRED"):

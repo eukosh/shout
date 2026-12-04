@@ -14,6 +14,7 @@ from .fakes import (
     FB_POST,
     IG_ID,
     PAGE_ID,
+    TH_ID,
     FakeGraph,
     account_insight,
     fb_comment,
@@ -27,6 +28,7 @@ from .fakes import (
     media_insight,
     meta_error,
     series_insight,
+    th_post,
 )
 
 GRAPH = "graph.facebook.com/v26.0"
@@ -35,6 +37,8 @@ COMMENT = "17950000000000001"
 HASHTAG_ID = "17843853986012965"
 POST = "17900000000000009"
 STORY = "17900000000000077"
+THREADS = "graph.threads.net/v1.0"
+TH_POST = "18000000000000009"
 
 
 @dataclass(frozen=True)
@@ -52,6 +56,9 @@ def _hashtag(graph: FakeGraph) -> None:
 
 
 SAMPLES: dict[tuple[str, ...], Sample] = {
+    # Tools without parameters read local files only; "" stands for their one method.
+    ("setup_guide", ""): Sample(lambda graph: None),
+    ("auth_status", ""): Sample(lambda graph: None),
     ("ig_profile_read", "get"): Sample(lambda graph: graph.on("GET", f"{GRAPH}/{IG_ID}", ig_user())),
     ("ig_post_read", "list"): Sample(
         lambda graph: graph.on("GET", MEDIA, graph_page([ig_media(), ig_media("2", "B", caption=None)], after="A")),
@@ -291,6 +298,41 @@ SAMPLES: dict[tuple[str, ...], Sample] = {
         lambda graph: graph.respond("GET", f"{GRAPH}/2_9", meta_error(100, subcode=33)),
         {"id": "2_9", "confirm": "2_9"},
     ),
+    ("fb_post_write", "create"): Sample(
+        lambda graph: (
+            graph.on("POST", f"{GRAPH}/{PAGE_ID}/photos", {"id": "501", "post_id": FB_POST}),
+            graph.on("GET", f"{GRAPH}/{FB_POST}", fb_post(status_type="added_photos")),
+        ),
+        {"media": ["https://cdn.example/photo.jpg"], "text": "Ranch day", "alt_text": ["A red barn"]},
+    ),
+    ("fb_post_write", "create", "read-back-failed"): Sample(
+        lambda graph: (
+            graph.on("POST", f"{GRAPH}/{PAGE_ID}/feed", {"id": FB_POST}),
+            graph.on("GET", f"{GRAPH}/{FB_POST}", {}, status=500),
+        ),
+        {"text": "Ranch day"},
+    ),
+    ("fb_post_write", "update"): Sample(
+        lambda graph: (
+            graph.on("POST", f"{GRAPH}/{FB_POST}", {"success": True}),
+            graph.on("GET", f"{GRAPH}/{FB_POST}", fb_post(message="Edited")),
+        ),
+        {"post": FB_POST, "text": "Edited"},
+    ),
+    ("fb_post_write", "update", "read-back-failed"): Sample(
+        lambda graph: (
+            graph.on("POST", f"{GRAPH}/{FB_POST}", {"success": True}),
+            graph.on("GET", f"{GRAPH}/{FB_POST}", {}, status=500),
+        ),
+        {"post": FB_POST, "text": "Edited"},
+    ),
+    ("fb_delete", "post"): Sample(
+        lambda graph: (
+            graph.on("GET", f"{GRAPH}/{FB_POST}", fb_post(is_published=False, scheduled_publish_time=1796000000)),
+            graph.on("DELETE", f"{GRAPH}/{FB_POST}", {"success": True}),
+        ),
+        {"id": FB_POST, "confirm": FB_POST},
+    ),
     ("ig_post_write", "create"): Sample(
         lambda graph: _published(graph, ig_media(POST, caption="Ranch day")),
         {"media": ["https://cdn.example/photo.jpg"], "caption": "Ranch day", "ai_generated": True},
@@ -298,6 +340,42 @@ SAMPLES: dict[tuple[str, ...], Sample] = {
     ("ig_post_write", "create", "read-back-failed"): Sample(
         lambda graph: _published(graph, None),
         {"media": ["https://cdn.example/photo.jpg"]},
+    ),
+    ("threads_profile_read", "get"): Sample(
+        lambda graph: graph.on("GET", f"{THREADS}/{TH_ID}", {"id": TH_ID, "username": "language_ranch"})
+    ),
+    ("threads_post_read", "list"): Sample(
+        lambda graph: graph.on(
+            "GET",
+            f"{THREADS}/{TH_ID}/threads",
+            graph_page([th_post(), th_post("2", "B", media_type="REPOST_FACADE")], after="A", edge=f"{TH_ID}/threads"),
+        ),
+        {"limit": 2},
+    ),
+    ("threads_post_read", "get"): Sample(
+        lambda graph: graph.on("GET", f"{THREADS}/{TH_POST}", th_post(TH_POST, media_type="CAROUSEL_ALBUM")),
+        {"post": TH_POST},
+    ),
+    ("threads_post_read", "quota"): Sample(
+        lambda graph: graph.on(
+            "GET",
+            f"{THREADS}/{TH_ID}/threads_publishing_limit",
+            {"data": [{"quota_usage": 2, "config": {"quota_total": 250, "quota_duration": 86400}}]},
+        )
+    ),
+    ("threads_post_write", "create"): Sample(
+        lambda graph: _threads_published(graph, th_post(TH_POST, media_type="IMAGE")),
+        {"media": ["https://cdn.example/photo.jpg"], "text": "Ranch day", "alt_text": ["A horse"]},
+    ),
+    ("threads_post_write", "create", "read-back-failed"): Sample(
+        lambda graph: _threads_published(graph, None), {"text": "Ranch day", "who_can_reply": "followers"}
+    ),
+    ("threads_delete", "post"): Sample(
+        lambda graph: (
+            graph.on("GET", f"{THREADS}/{TH_POST}", th_post(TH_POST)),
+            graph.on("DELETE", f"{THREADS}/{TH_POST}", {"success": True, "deleted_id": TH_POST}),
+        ),
+        {"id": TH_POST, "confirm": TH_POST},
     ),
     ("ig_post_write", "create", "reel"): Sample(
         lambda graph: _published(graph, ig_media(POST, media_type="VIDEO", media_product_type="REELS")),
@@ -366,6 +444,13 @@ def _mention_node(request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, json={"mentioned_media": mention, "id": IG_ID})
     media = {"data": [{"id": POST, "permalink": "https://www.instagram.com/p/DfARgC_sXEI/"}], "paging": {}}
     return httpx.Response(200, json={"business_discovery": {"media": media}, "id": IG_ID})
+
+
+def _threads_published(graph: FakeGraph, post: dict | None) -> None:
+    graph.on("POST", f"{THREADS}/{TH_ID}/threads", {"id": "TC1"})
+    graph.on("GET", f"{THREADS}/TC1", {"status": "FINISHED"})
+    graph.on("POST", f"{THREADS}/{TH_ID}/threads_publish", {"id": TH_POST})
+    graph.on("GET", f"{THREADS}/{TH_POST}", post or {}, status=200 if post else 500)
 
 
 def _published(graph: FakeGraph, post: dict | None) -> None:

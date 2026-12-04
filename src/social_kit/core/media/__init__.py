@@ -26,6 +26,10 @@ class Media:
     url: str | None = None
     path: Path | None = None
 
+    @property
+    def content_type(self) -> str:
+        return sniff.MIME_TYPES[self.ext]
+
 
 def items(values: list[str]) -> list[Media]:
     """Every path is checked before any URL is read."""
