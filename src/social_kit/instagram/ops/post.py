@@ -30,7 +30,7 @@ SCOPES = ("instagram_basic", "pages_read_engagement")
     noun="post",
     verb="list",
     safety="read",
-    scopes=(*SCOPES, "instagram_manage_insights"),
+    scopes=SCOPES,
     paginated=True,
 )
 def list_posts(

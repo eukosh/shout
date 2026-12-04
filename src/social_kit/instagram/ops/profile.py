@@ -14,7 +14,7 @@ FIELDS = "id,username,name,biography,website,profile_picture_url,followers_count
     noun="profile",
     verb="get",
     safety="read",
-    scopes=("instagram_basic", "pages_read_engagement", "instagram_manage_insights"),
+    scopes=("instagram_basic", "pages_read_engagement"),
 )
 def get_profile(user: str | None = None) -> Profile:
     """An Instagram profile: name, bio, website, picture, and follower, following and post counts.
