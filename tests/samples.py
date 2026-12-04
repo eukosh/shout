@@ -7,6 +7,8 @@ so every new method needs an entry here. A third key part names another sample o
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
+import httpx
+
 from .fakes import (
     FB_COMMENT,
     FB_POST,
@@ -36,6 +38,8 @@ COMMENT = "17950000000000001"
 HASHTAG_ID = "17843853986012965"
 POST = "17900000000000009"
 STORY = "17900000000000077"
+IG_CONVERSATION = "aWdfZAG06MTpJR01lc3NhZA2VUaHJlYWQ6MTc4NDE0MDAwMDAwMDAwMToz"
+FB_CONVERSATION = "t_10223000000000001"
 THREADS = "graph.threads.net/v1.0"
 TH_POST = "18000000000000009"
 TH_REPLY = "18000000000000101"
@@ -129,6 +133,33 @@ SAMPLES: dict[tuple[str, ...], Sample] = {
             {"data": [{"media_id": "1", "media_owner_username": "friend"}], "paging": {"cursors": {"after": "A"}}},
         ),
         {"limit": 1},
+    ),
+    ("ig_collab_write", "accept"): Sample(
+        lambda graph: graph.on("POST", f"{GRAPH}/{IG_ID}/collaboration_invites", {"success": True}),
+        {"invite": POST},
+    ),
+    ("ig_collab_write", "decline"): Sample(
+        lambda graph: graph.on("POST", f"{GRAPH}/{IG_ID}/collaboration_invites", {"success": True}),
+        {"invite": POST},
+    ),
+    ("ig_post_write", "like"): Sample(
+        lambda graph: graph.on("POST", f"{GRAPH}/{IG_ID}/likes", {"success": True}),
+        {"post": POST},
+    ),
+    ("ig_post_write", "unlike"): Sample(
+        lambda graph: graph.on("DELETE", f"{GRAPH}/{IG_ID}/likes", {"success": True}),
+        {"post": POST},
+    ),
+    ("ig_mention_read", "get"): Sample(
+        lambda graph: graph.respond("GET", f"{GRAPH}/{IG_ID}", _mention_node),
+        {"link": "https://www.instagram.com/p/DfARgC_sXEI/", "from_": "@uncle_sams_donuts"},
+    ),
+    ("ig_mention_write", "reply"): Sample(
+        lambda graph: (
+            graph.respond("GET", f"{GRAPH}/{IG_ID}", _mention_node),
+            graph.on("POST", f"{GRAPH}/{IG_ID}/mentions", {"id": COMMENT}),
+        ),
+        {"link": "DfARgC_sXEI", "text": "Thanks!", "from_": "uncle_sams_donuts", "comment": COMMENT},
     ),
     ("ig_audio_read", "search"): Sample(
         lambda graph: graph.on(
@@ -314,6 +345,47 @@ SAMPLES: dict[tuple[str, ...], Sample] = {
         lambda graph: _published(graph, None),
         {"media": ["https://cdn.example/photo.jpg"]},
     ),
+    ("ig_dm_read", "list"): Sample(
+        lambda graph: graph.on("GET", f"{GRAPH}/me/conversations", {"data": [_conversation(IG_CONVERSATION)]}),
+        {"waiting": True, "since": "2026-01-01"},
+    ),
+    ("ig_dm_read", "get"): Sample(
+        lambda graph: graph.on("GET", f"{GRAPH}/{IG_CONVERSATION}", _conversation(IG_CONVERSATION, more=True)),
+        {"conversation": IG_CONVERSATION},
+    ),
+    ("ig_dm_write", "send"): Sample(
+        lambda graph: (
+            graph.on("GET", f"{GRAPH}/{IG_CONVERSATION}", _conversation(IG_CONVERSATION)),
+            graph.on("POST", f"{GRAPH}/me/messages", {"recipient_id": "9", "message_id": "m_9"}),
+        ),
+        {"target": IG_CONVERSATION, "text": "Hello", "media": ["https://cdn.example/photo.jpg"]},
+    ),
+    ("ig_comment_write", "dm"): Sample(
+        lambda graph: graph.on("POST", f"{GRAPH}/me/messages", {"recipient_id": "9", "message_id": "m_9"}),
+        {"comment": COMMENT, "text": "Sent you the link"},
+    ),
+    ("ig_comment_write", "dm", "already replied"): Sample(
+        lambda graph: graph.respond("POST", f"{GRAPH}/me/messages", meta_error(10900, "Activity already replied to")),
+        {"comment": COMMENT, "text": "Again"},
+    ),
+    ("fb_dm_read", "list"): Sample(
+        lambda graph: graph.on(
+            "GET", f"{GRAPH}/me/conversations", {"data": [_conversation(FB_CONVERSATION, unread_count=1)]}
+        ),
+        {"unread": True},
+    ),
+    ("fb_dm_read", "get"): Sample(
+        lambda graph: graph.on("GET", f"{GRAPH}/{FB_CONVERSATION}", _conversation(FB_CONVERSATION)),
+        {"conversation": FB_CONVERSATION},
+    ),
+    ("fb_dm_write", "send"): Sample(
+        lambda graph: graph.on("POST", f"{GRAPH}/me/messages", {"recipient_id": "9", "message_id": "m_9"}),
+        {"target": "9", "text": "Hello"},
+    ),
+    ("fb_comment_write", "dm"): Sample(
+        lambda graph: graph.on("POST", f"{GRAPH}/me/messages", {"recipient_id": "9", "message_id": "m_9"}),
+        {"comment": FB_COMMENT, "text": "Check your inbox"},
+    ),
     ("threads_profile_read", "get"): Sample(
         lambda graph: graph.on("GET", f"{THREADS}/{TH_ID}", {"id": TH_ID, "username": "language_ranch"})
     ),
@@ -390,6 +462,19 @@ SAMPLES: dict[tuple[str, ...], Sample] = {
         lambda graph: _published(graph, ig_media(POST, media_type="VIDEO", media_product_type="REELS")),
         {"media": ["https://cdn.example/clip.mp4"], "cover": "https://cdn.example/cover.jpg", "no_feed": True},
     ),
+    ("ig_post_write", "create", "extras"): Sample(
+        lambda graph: _published(graph, ig_media(POST, media_type="VIDEO", media_product_type="REELS")),
+        {
+            "media": ["https://cdn.example/clip.mp4"],
+            "caption": "Which?",
+            "collaborator": ["@friend"],
+            "tag": ["@rider:0.2,0.3"],
+            "location": "110843418940484",
+            "audio": "587784541076604",
+            "trial": "auto",
+            "poll": "A|B",
+        },
+    ),
     ("ig_post_write", "create", "carousel"): Sample(
         lambda graph: _published(graph, ig_media(POST, media_type="CAROUSEL_ALBUM")),
         {"media": ["https://cdn.example/photo.jpg", "https://cdn.example/clip.mp4"]},
@@ -428,6 +513,48 @@ SAMPLES: dict[tuple[str, ...], Sample] = {
         {"id": STORY, "confirm": STORY},
     ),
 }
+
+
+def _conversation(conversation_id: str, *, more: bool = False, **extra) -> dict:
+    """A conversation with a message of each sort the schema has to carry, newest first."""
+    them = {"username": "visitor", "name": "Visitor", "id": "9"}
+    messages: dict = {
+        "data": [
+            {"id": "m_3", "created_time": "2026-12-01T10:00:00+0000", "from": them, "is_unsupported": True},
+            {
+                "id": "m_2",
+                "created_time": "2026-12-01T09:30:00+0000",
+                "from": them,
+                "message": "Look",
+                "attachments": {"data": [{"id": "a", "mime_type": "audio/mpeg", "file_url": "https://cdn.example/a"}]},
+                "reactions": {"data": [{"reaction": "love", "users": [{"id": IG_ID}]}]},
+                "reply_to": {"mid": "m_1"},
+                "story": {"reply_to": {"link": "https://instagram.com/stories/x/1", "id": "1"}},
+            },
+            {"id": "m_1", "created_time": "2026-12-01T09:00:00+0000", "from": {"id": IG_ID}, "message": "Hi"},
+        ]
+    }
+    if more:
+        messages["paging"] = {"next": f"https://graph.facebook.com/v26.0/{conversation_id}/messages?after=X"}
+    return {
+        "id": conversation_id,
+        "updated_time": "2026-12-01T10:00:00+0000",
+        "participants": {"data": [them, {"id": IG_ID}]},
+        "messages": messages,
+        **extra,
+    }
+
+
+def _mention_node(request: httpx.Request) -> httpx.Response:
+    """GET /{ig-user-id}: the author's posts through business discovery, or the mentioned post."""
+    if request.url.params["fields"].startswith("mentioned_media"):
+        comment = ig_comment(COMMENT)
+        mention = {**ig_media(POST, username="uncle_sams_donuts"), "comments": {"data": [comment]}}
+        for key in ("permalink", "shortcode", "is_comment_enabled", "media_product_type"):
+            mention.pop(key)
+        return httpx.Response(200, json={"mentioned_media": mention, "id": IG_ID})
+    media = {"data": [{"id": POST, "permalink": "https://www.instagram.com/p/DfARgC_sXEI/"}], "paging": {}}
+    return httpx.Response(200, json={"business_discovery": {"media": media}, "id": IG_ID})
 
 
 def _threads_published(graph: FakeGraph, post: dict | None) -> None:

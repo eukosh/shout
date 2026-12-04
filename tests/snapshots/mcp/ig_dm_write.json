@@ -1,0 +1,180 @@
+{
+  "annotations": {
+    "destructive_hint": true,
+    "idempotent_hint": false,
+    "open_world_hint": null,
+    "read_only_hint": false,
+    "title": null
+  },
+  "description": "method send: Send a message: the text, then the media. Images go together, 10 images a message; each video alone.\n\nInstagram takes text under 1,000 characters, PNG, JPEG and GIF images up to 8 MB, and MP4, MOV and WebM\nvideos up to 25 MB. Local files are uploaded as bytes; URLs must be public. Meta takes ordinary messages\nonly within 24 h of their last message (else reply_window_closed), and in development mode only to\npeople who hold a role on your app (else role_required).",
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "asset": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Which of your Instagram accounts to act as: id, @username or exact name. Omit for the default. Applies to: send."
+      },
+      "media": {
+        "anyOf": [
+          {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Photos or videos: local files, or URLs starting with http:// or https://. Applies to: send."
+      },
+      "method": {
+        "enum": [
+          "send"
+        ],
+        "type": "string"
+      },
+      "target": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "A conversation id, the person's @username, or their IGSID. Applies to: send."
+      },
+      "text": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "What to say. Applies to: send."
+      },
+      "text_file": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Read the text from this file instead (on the command line, - reads standard input). Applies to: send."
+      }
+    },
+    "required": [
+      "method"
+    ],
+    "type": "object"
+  },
+  "output_schema": {
+    "discriminator": {
+      "propertyName": "method"
+    },
+    "oneOf": [
+      {
+        "properties": {
+          "method": {
+            "const": "send"
+          },
+          "result": {
+            "description": "What went out: the text, then the media.",
+            "properties": {
+              "asset": {
+                "description": "The asset that acted.",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "username": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id"
+                ],
+                "type": "object"
+              },
+              "conversation_id": {
+                "description": "When the target was a conversation or found through one.",
+                "type": "string"
+              },
+              "details": {
+                "properties": {
+                  "pacing": {
+                    "description": "How fast this asset was being written to before this write, from every skit process on this machine.",
+                    "properties": {
+                      "last_write": {
+                        "description": "When the latest of them was.",
+                        "format": "date-time",
+                        "type": "string"
+                      },
+                      "limit": {
+                        "description": "Meta's block or limit on this asset still in effect, as its reason.",
+                        "type": "string"
+                      },
+                      "limit_until": {
+                        "description": "When that limit should end.",
+                        "format": "date-time",
+                        "type": "string"
+                      },
+                      "writes_last_hour": {
+                        "description": "Earlier writes on this asset in the past hour.",
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "writes_last_hour"
+                    ],
+                    "type": "object"
+                  }
+                },
+                "type": "object"
+              },
+              "message_ids": {
+                "description": "One per message sent, in order.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "recipient_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "recipient_id",
+              "message_ids",
+              "asset"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "method",
+          "result"
+        ],
+        "type": "object"
+      }
+    ],
+    "type": "object"
+  }
+}

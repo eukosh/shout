@@ -132,7 +132,7 @@ def from_response(
     elif row.error is NotFound:
         who = asset.label() if asset else "this login"
         hint = f"It does not exist, or this login can't see it (acting as {who})."
-    elif reason == "role_required":
+    elif reason == "role_required" and (operation is None or operation.platform.name == "instagram"):
         details["note"] = INSTAGRAM_DM_NOTE
     elif reason == "login_expired" and asset:
         details["login"] = asset.login

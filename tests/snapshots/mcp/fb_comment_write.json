@@ -6,7 +6,7 @@
     "read_only_hint": false,
     "title": null
   },
-  "description": "method create: Comment on a post or reel as your Page.\n\nmethod reply: Reply under a comment as your Page.\n\nmethod hide: Hide a comment on your Page's post from everyone but its author and their friends.\n\nmethod unhide: Show a hidden comment again.",
+  "description": "method create: Comment on a post or reel as your Page.\n\nmethod reply: Reply under a comment as your Page.\n\nmethod hide: Hide a comment on your Page's post from everyone but its author and their friends.\n\nmethod unhide: Show a hidden comment again.\n\nmethod dm: Answer a comment privately: a Messenger message from your Page to its author.\n\nOne per comment, within 7 days of it; a repeat is success with already_replied. Their answer shows in\n`fb dm list`.",
   "input_schema": {
     "additionalProperties": false,
     "properties": {
@@ -20,7 +20,7 @@
           }
         ],
         "default": null,
-        "description": "Which of your Facebook Pages to act as: id, @username or exact name. Omit for the default. Applies to: create, reply, hide, unhide."
+        "description": "Which of your Facebook Pages to act as: id, @username or exact name. Omit for the default. Applies to: create, reply, hide, unhide, dm."
       },
       "comment": {
         "anyOf": [
@@ -32,14 +32,15 @@
           }
         ],
         "default": null,
-        "description": "The comment's id. Applies to: reply, hide, unhide."
+        "description": "The comment's id or link. Applies to: reply, hide, unhide, dm."
       },
       "method": {
         "enum": [
           "create",
           "reply",
           "hide",
-          "unhide"
+          "unhide",
+          "dm"
         ],
         "type": "string"
       },
@@ -65,7 +66,7 @@
           }
         ],
         "default": null,
-        "description": "What to say. Applies to: create, reply."
+        "description": "What to say. Applies to: create, reply, dm."
       },
       "text_file": {
         "anyOf": [
@@ -77,7 +78,7 @@
           }
         ],
         "default": null,
-        "description": "Read the text from this file instead (on the command line, - reads standard input). Applies to: create, reply."
+        "description": "Read the text from this file instead (on the command line, - reads standard input). Applies to: create, reply, dm."
       }
     },
     "required": [
@@ -523,6 +524,91 @@
             },
             "required": [
               "id",
+              "asset"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "method",
+          "result"
+        ],
+        "type": "object"
+      },
+      {
+        "properties": {
+          "method": {
+            "const": "dm"
+          },
+          "result": {
+            "description": "A private reply to a comment's author.",
+            "properties": {
+              "already_replied": {
+                "description": "True when the comment already had its one private reply; success too, nothing sent.",
+                "type": "boolean"
+              },
+              "asset": {
+                "description": "The asset that acted.",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "username": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id"
+                ],
+                "type": "object"
+              },
+              "comment_id": {
+                "type": "string"
+              },
+              "details": {
+                "properties": {
+                  "pacing": {
+                    "description": "How fast this asset was being written to before this write, from every skit process on this machine.",
+                    "properties": {
+                      "last_write": {
+                        "description": "When the latest of them was.",
+                        "format": "date-time",
+                        "type": "string"
+                      },
+                      "limit": {
+                        "description": "Meta's block or limit on this asset still in effect, as its reason.",
+                        "type": "string"
+                      },
+                      "limit_until": {
+                        "description": "When that limit should end.",
+                        "format": "date-time",
+                        "type": "string"
+                      },
+                      "writes_last_hour": {
+                        "description": "Earlier writes on this asset in the past hour.",
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "writes_last_hour"
+                    ],
+                    "type": "object"
+                  }
+                },
+                "type": "object"
+              },
+              "message_id": {
+                "type": "string"
+              },
+              "note": {
+                "type": "string"
+              },
+              "recipient_id": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "comment_id",
               "asset"
             ],
             "type": "object"
