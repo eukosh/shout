@@ -211,6 +211,12 @@ def media_insight(media_id: str, name: str, value: int) -> dict:
     }
 
 
+def fb_insight(name: str, value, *, period: str = "day", end_time: str | None = None) -> dict:
+    """One insights entry with a `values` list, as Facebook (and Threads for lifetime and daily metrics) gives it."""
+    point = {"value": value} if end_time is None else {"value": value, "end_time": end_time}
+    return {"name": name, "period": period, "values": [point], "title": name.title(), "id": f"x/insights/{name}"}
+
+
 def ig_comment(comment_id: str = "17950000000000001", **overrides) -> dict:
     """One Instagram comment as Graph returns it, on the default post."""
     return {

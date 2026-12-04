@@ -7,6 +7,7 @@ from ...core.media.tunnel import Tunnel
 from ...core.models import ActingAsset
 from ...core.operation import operation
 from ...meta import containers
+from ...meta import insights as meta_insights
 from ...meta.pages import edge
 from .. import PLATFORM, deletes, graph, publishing
 from .. import insights as ig_insights
@@ -139,7 +140,7 @@ def story_insights(story: str, *, metric: list[str] | None = None, breakdown: li
         with ig_insights.refusals(names, ig_insights.STORY, "ig story insights"):
             data = graph.get(f"/{story_id}/insights", metric=",".join(names), **extra)
     except SkitError as e:
-        if ig_insights.meta_code(e) != 10 or "not enough viewers" not in str(e).casefold():
+        if meta_insights.meta_code(e) != 10 or "not enough viewers" not in str(e).casefold():
             raise
         note = "Fewer than 5 accounts viewed this story; Meta shows story insights from 5 viewers."
         return Insights(asset=ActingAsset.of(asset), metrics={}, note=note)

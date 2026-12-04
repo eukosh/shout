@@ -18,6 +18,7 @@ from .fakes import (
     FakeGraph,
     account_insight,
     fb_comment,
+    fb_insight,
     fb_post,
     fb_reel,
     graph_page,
@@ -229,6 +230,34 @@ SAMPLES: dict[tuple[str, ...], Sample] = {
     ),
     ("fb_page_read", "get"): Sample(
         lambda graph: graph.on("GET", f"{GRAPH}/{PAGE_ID}", {"id": PAGE_ID, "name": "Language Ranch", "link": None})
+    ),
+    ("fb_page_read", "insights"): Sample(
+        lambda graph: graph.on(
+            "GET",
+            f"{GRAPH}/{PAGE_ID}/insights",
+            {"data": [fb_insight("page_media_view", {"0": 9, "1": 1}, end_time="2026-12-02T08:00:00+0000")]},
+        ),
+        {"metric": ["page_media_view", "page_views_total"], "breakdown": ["is_from_ads"]},
+    ),
+    ("fb_page_read", "insights", "daily"): Sample(
+        lambda graph: graph.on(
+            "GET",
+            f"{GRAPH}/{PAGE_ID}/insights",
+            {"data": [fb_insight("page_follows", 42, end_time="2026-12-02T08:00:00+0000")]},
+        ),
+        {"metric": ["page_follows"], "daily": True, "since": "3d"},
+    ),
+    ("fb_post_read", "insights"): Sample(
+        lambda graph: graph.on(
+            "GET",
+            f"{GRAPH}/{FB_POST}",
+            {
+                "id": FB_POST,
+                "status_type": "added_photos",
+                "insights": {"data": [fb_insight("post_reactions_by_type_total", {"like": 3}, period="lifetime")]},
+            },
+        ),
+        {"post": FB_POST},
     ),
     ("fb_post_read", "list"): Sample(
         lambda graph: (
@@ -467,6 +496,32 @@ SAMPLES: dict[tuple[str, ...], Sample] = {
     ("threads_post_read", "get"): Sample(
         lambda graph: graph.on("GET", f"{THREADS}/{TH_POST}", th_post(TH_POST, media_type="CAROUSEL_ALBUM")),
         {"post": TH_POST},
+    ),
+    ("threads_profile_read", "insights"): Sample(
+        lambda graph: graph.on(
+            "GET",
+            f"{THREADS}/{TH_ID}/threads_insights",
+            {
+                "data": [
+                    fb_insight("views", 4, end_time="2026-12-01T08:00:00+0000"),
+                    {"name": "likes", "period": "day", "total_value": {"value": 2}},
+                    {"name": "clicks", "period": "day", "link_total_values": [{"value": 1, "link_url": "https://x"}]},
+                ]
+            },
+        ),
+        {"daily": True},
+    ),
+    ("threads_post_read", "insights"): Sample(
+        lambda graph: graph.on(
+            "GET", f"{THREADS}/{TH_POST}/insights", {"data": [fb_insight("likes", 3, period="lifetime")]}
+        ),
+        {"post": TH_POST},
+    ),
+    ("threads_reply_read", "insights"): Sample(
+        lambda graph: graph.on(
+            "GET", f"{THREADS}/{TH_REPLY}/insights", {"data": [fb_insight("views", 5, period="lifetime")]}
+        ),
+        {"reply": TH_REPLY, "metric": ["views"]},
     ),
     ("threads_post_read", "quota"): Sample(
         lambda graph: graph.on(
