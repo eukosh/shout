@@ -15,15 +15,25 @@ APP_SECRET = "app-secret"
 
 @dataclass
 class FakeGraph:
-    """Answers Graph calls from responses keyed by (method, host, path) and records every request."""
+    """Answers Graph calls from responses keyed by (method, host, path) and records every request.
 
-    responses: dict[tuple[str, str, str], httpx.Response] = field(default_factory=dict)
+    A key holding several responses answers them in turn, repeating the last.
+    """
+
+    responses: dict[tuple[str, str, str], list[httpx.Response]] = field(default_factory=dict)
     calls: list[httpx.Request] = field(default_factory=list)
 
     def on(self, method: str, url: str, json_body: dict | None = None, *, status: int = 200) -> None:
         """`url` is host plus path, e.g. "graph.facebook.com/v26.0/123"."""
+        self.respond(method, url, httpx.Response(status, json=json_body or {}))
+
+    def pages(self, method: str, url: str, *bodies: dict) -> None:
+        """Answer successive calls with `bodies`, e.g. the pages of a listing."""
+        self.respond(method, url, *(httpx.Response(200, json=body) for body in bodies))
+
+    def respond(self, method: str, url: str, *responses: httpx.Response) -> None:
         host, _, path = url.partition("/")
-        self.responses[(method, host, f"/{path}")] = httpx.Response(status, json=json_body or {})
+        self.responses[(method, host, f"/{path}")] = list(responses)
 
     def error(self, method: str, url: str, *, code: int, message: str = "Meta says no.", subcode=None, status=400):
         body = {"error": {"message": message, "type": "OAuthException", "code": code, "fbtrace_id": "trace"}}
@@ -36,7 +46,8 @@ class FakeGraph:
         key = (request.method, request.url.host, request.url.path)
         if key not in self.responses:
             return httpx.Response(404, json={"error": {"message": f"FakeGraph has no {key}", "code": 803}})
-        return self.responses[key]
+        queued = self.responses[key]
+        return queued.pop(0) if len(queued) > 1 else queued[0]
 
     @property
     def params(self) -> dict[str, str]:
@@ -100,3 +111,29 @@ def ig_user(**overrides) -> dict:
         "media_count": 42,
         **overrides,
     }
+
+
+def ig_media(media_id: str = "17900000000000001", shortcode: str = "DA1bC2dE3fG", **overrides) -> dict:
+    """One Instagram post as Graph returns it: a photo on the grid unless overridden."""
+    return {
+        "id": media_id,
+        "caption": "Ranch day",
+        "media_type": "IMAGE",
+        "media_product_type": "FEED",
+        "media_url": "https://scontent.example/1.jpg",
+        "permalink": f"https://www.instagram.com/p/{shortcode}/",
+        "shortcode": shortcode,
+        "timestamp": "2026-11-30T10:00:00+0000",
+        "like_count": 7,
+        "comments_count": 2,
+        "is_comment_enabled": True,
+        **overrides,
+    }
+
+
+def graph_page(items: list[dict], after: str | None = None, *, edge: str = f"{IG_ID}/media") -> dict:
+    """One page of a Graph edge; with `after`, Meta says there is more (`paging.next`)."""
+    paging: dict = {"cursors": {"before": "QVFIUbefore", "after": after or "QVFIUlast"}}
+    if after:
+        paging["next"] = f"https://graph.facebook.com/v26.0/{edge}?access_token=t&limit=25&fields=id&after={after}"
+    return {"data": items, "paging": paging}
