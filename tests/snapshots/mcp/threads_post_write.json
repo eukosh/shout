@@ -6,7 +6,7 @@
     "read_only_hint": false,
     "title": null
   },
-  "description": "method create: Publish a post: no media is a text post, one image or video an image or video post, 2 to 20 a carousel.\n\nA local file reaches Meta through a temporary Cloudflare Quick Tunnel that lasts only this command\n(needs cloudflared installed); a URL must be public. Images: JPEG or PNG up to 8 MB. Videos: MP4 or MOV\nup to 5 min and 1 GB. Text: up to 500 characters, emoji counting as their UTF-8 bytes; Meta checks it.\nAt most 5 unique links per post. 250 posts per 24 h (`post quota`).",
+  "description": "method create: Publish a post: no media is a text post, one image or video an image or video post, 2 to 20 a carousel.\n\nA local file reaches Meta through a temporary Cloudflare Quick Tunnel that lasts only this command\n(needs cloudflared installed); a URL must be public. Images: JPEG or PNG up to 8 MB. Videos: MP4 or MOV\nup to 5 min and 1 GB. Text: up to 500 characters, emoji counting as their UTF-8 bytes; Meta checks it.\nAt most 5 unique links per post. 250 posts per 24 h (`post quota`).\n\nMarkup: ||text|| in the text is a spoiler. In the long text **bold**, *italic*, ==highlight==,\n++underline++, ~~strike~~ and ***bold italic*** style the words between them; styles may nest but not\npartly overlap. A backslash before a marker keeps it as written.\n\nRefused before any call: long text (long_text or long_text_file) with poll; long_text with long_text_file;\nlong_text_link with link, or without long text; ghost with any option but the text; link, gif, poll and\nlong text with media; alt_text and spoiler without media.",
   "input_schema": {
     "additionalProperties": false,
     "properties": {
@@ -37,6 +37,42 @@
         "default": null,
         "description": "Which of your Threads accounts to act as: id, @username or exact name. Omit for the default. Applies to: create."
       },
+      "countries": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Show the post only in these countries: two-letter codes split by commas, e.g. DE,AT. Accounts Meta made eligible only. Applies to: create."
+      },
+      "ghost": {
+        "anyOf": [
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Publish a ghost post: text only, archived after 24 h. Default: false. Applies to: create."
+      },
+      "gif": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Add a GIF by its GIPHY id. Text posts only. Applies to: create."
+      },
       "link": {
         "anyOf": [
           {
@@ -48,6 +84,42 @@
         ],
         "default": null,
         "description": "A URL shown as a link card. Text posts only. Applies to: create."
+      },
+      "long_text": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Text up to 10,000 characters attached below the text, with styling. Text posts only. Applies to: create."
+      },
+      "long_text_file": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Read the long text from this file instead (on the command line, - reads standard input). Applies to: create."
+      },
+      "long_text_link": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "A URL shown at the end of the long text. Not with link. Applies to: create."
       },
       "media": {
         "anyOf": [
@@ -70,6 +142,66 @@
         ],
         "type": "string"
       },
+      "poll": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Add a poll: 2 to 4 options split by |, each 1 to 25 characters, e.g. \"Yes|No\". Text posts only; it can't be closed. Applies to: create."
+      },
+      "quote": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Quote a post: its id, or your own post's or reply's link or shortcode. In development mode only your own posts, the replies under them and Threads Testers' posts. Applies to: create."
+      },
+      "raw": {
+        "anyOf": [
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Send the text and long text as written: no spoilers, no styling, backslashes kept. Default: false. Applies to: create."
+      },
+      "reply_approval": {
+        "anyOf": [
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Hold replies until you approve them. Default: false. Applies to: create."
+      },
+      "spoiler": {
+        "anyOf": [
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Blur the media as a spoiler (on a carousel, every item). Default: false. Applies to: create."
+      },
       "text": {
         "anyOf": [
           {
@@ -80,7 +212,7 @@
           }
         ],
         "default": null,
-        "description": "What to say. Needed without media. Applies to: create."
+        "description": "What to say. Needed without media or a GIF. Applies to: create."
       },
       "text_file": {
         "anyOf": [
