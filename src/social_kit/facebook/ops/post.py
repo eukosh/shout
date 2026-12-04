@@ -1,21 +1,28 @@
+import json
 import re
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from typing import Literal
 
-from ...core import assets, links, pages, times
+from ...core import assets, inputs, links, pages, times
+from ...core import deletes as core_deletes
+from ...core import media as media_slot
 from ...core.assets import Asset
-from ...core.errors import InvalidRequest, NotFound
+from ...core.errors import InvalidRequest, NetworkError, NotFound, SkitError
+from ...core.media import Media
 from ...core.models import ActingAsset
 from ...core.operation import operation
 from ...meta.pages import edge
-from .. import PLATFORM, graph
-from ..models import Post, Reactions
+from .. import PLATFORM, deletes, graph
+from ..models import Deleted, Post, Reactions, WrittenPost
 
 POST_FIELDS = "id,message,created_time,permalink_url,status_type,full_picture,is_published,scheduled_publish_time"
 VIDEO_FIELDS = "id,description,title,created_time,permalink_url,picture,length"
 PAGE_CAP = 100
 """The most posts one request asks for (Meta's documented maximum on the feed edges)."""
 SCOPES = ("pages_read_engagement", "pages_read_user_content")
+WRITE_SCOPES = (*SCOPES, "pages_manage_posts")
+SCHEDULE_WINDOW = timedelta(days=29)
+"""How far ahead Meta schedules text, link and photo posts (live: 696 h accepted, 696.5 h refused)."""
 SITE = "https://www.facebook.com"
 KINDS = {"added_photos": "photo", "added_video": "video", "shared_story": "link"}
 """Meta's status_type to skit's kind; anything else is a text post."""
@@ -133,6 +140,199 @@ def get_post(post: str) -> Post:
     return to_post(data, asset).model_copy(update={"reactions": Reactions.model_validate(counts)})
 
 
+@operation(platform=PLATFORM, noun="post", verb="create", safety="write", pacing="publish", scopes=WRITE_SCOPES)
+def create_post(
+    media: list[str] | None = None,
+    *,
+    text: str | None = None,
+    text_file: str | None = None,
+    link: str | None = None,
+    alt_text: list[str] | None = None,
+    ai_generated: bool = False,
+    schedule: str | None = None,
+) -> WrittenPost:
+    """Publish a post as your Page: text, a link, a photo or several photos, now or scheduled.
+
+    The media decide the kind: none makes a text post (a link post with link), one image a photo post, two
+    or more images one multi-photo post. Local files go to Meta as bytes, no tunnel; a URL must be public.
+    Video and reel posts aren't supported yet; images and videos never mix. HEIC is refused: convert it to
+    JPEG first.
+
+    How far ahead schedule may be, by kind of post:
+
+    | Post | Up to |
+    |---|---|
+    | Text, link, photo, multi-photo | 29 days |
+    | Reel | 29 days |
+    | Long-form video | 6 months |
+
+    Args:
+        media: The photos: local files, or URLs starting with http:// or https://. Leave out for a text or link post.
+        text: The post's text; a photo post's caption.
+        text_file: Read the text from this file instead (on the command line, - reads standard input).
+        link: A URL to share, making a link post. Not with media.
+        alt_text: Text describing a photo for people using screen readers; repeat for several, in the photos' order.
+        ai_generated: Label the post as made with AI. Meta takes it on reels and video stories only.
+        schedule: Publish at this time instead of now: an ISO date or datetime (naive is local time, Z for UTC), within the window above.
+    """
+    asset = assets.current()
+    message = _message(text, text_file)
+    items = media_slot.items(media or [])
+    _check(items, message=message, link=link, alt_text=alt_text or [], ai_generated=ai_generated)
+    when = _schedule(schedule)
+    timing = {} if when is None else {"published": "false", "scheduled_publish_time": when}
+    alts = [*(alt_text or []), *[None] * len(items)]
+    check = f"skit fb post list{' --scheduled' if when else ''} --limit 3"
+    try:
+        if len(items) == 1 and when is None:
+            answer = _photo(asset.id, items[0], message=message, alt_text_custom=alts[0])
+            created = answer.get("post_id") or _photo_post(answer["id"])
+        elif items:
+            # A scheduled post takes only photos uploaded as temporary.
+            temporary = "true" if when is not None else None
+            uploaded = [
+                _photo(asset.id, item, published="false", temporary=temporary, alt_text_custom=alt)["id"]
+                for item, alt in zip(items, alts, strict=False)
+            ]
+            attached = {f"attached_media[{n}]": json.dumps({"media_fbid": photo}) for n, photo in enumerate(uploaded)}
+            created = graph.post(f"/{asset.id}/feed", **_given(message=message), **timing, **attached)["id"]
+        else:
+            created = graph.post(f"/{asset.id}/feed", **_given(message=message, link=link), **timing)["id"]
+    except NetworkError as e:
+        raise NetworkError(str(e), reason=e.reason, details={**e.details, "check": check}) from e
+    kind = "photo" if items else "link" if link else "text"
+    return _read_back(created, node="post", kind=kind, message=message, scheduled_publish_time=when)
+
+
+@operation(platform=PLATFORM, noun="post", verb="update", safety="write", pacing="publish", scopes=WRITE_SCOPES)
+def update_post(
+    post: str, *, text: str | None = None, text_file: str | None = None, schedule: str | None = None
+) -> WrittenPost:
+    """Edit a post's text, or move a scheduled post to another time.
+
+    Args:
+        post: The post's id or link, or a reel's video id, as `post get` takes them.
+        text: The new text; on a reel or video, its description.
+        text_file: Read the text from this file instead (on the command line, - reads standard input).
+        schedule: A scheduled post's new time to go out.
+    """
+    message = _message(text, text_file)
+    if message is None and schedule is None:
+        raise InvalidRequest("Give the new text or schedule.")
+    when = _schedule(schedule)
+    target, kind = node(post)
+    graph.post(
+        f"/{target}",
+        **_given(**{"message" if kind == "post" else "description": message, "scheduled_publish_time": when}),
+    )
+    return _read_back(target, node=kind, message=message, scheduled_publish_time=when)
+
+
+@operation(platform=PLATFORM, noun="post", verb="delete", safety="delete", scopes=WRITE_SCOPES)
+def delete_post(post: str, *, confirm: str | None = None) -> Deleted:
+    """Delete one of your Page's posts or reels; a scheduled post is cancelled.
+
+    Without confirm it deletes nothing and stops (confirmation_required) with what it would delete and the
+    exact call that deletes it. A post already gone is success, with already_gone.
+
+    Args:
+        post: The post's id or link, or a reel's video id, as `post get` takes them.
+        confirm: The post's id, once the user agreed to delete it.
+    """
+    asset = assets.current()
+    target, kind = node(post)
+
+    def plan(data: dict) -> Deleted:
+        found = to_post(data, asset)
+        return Deleted(
+            id=found.id,
+            kind=found.kind,
+            text=core_deletes.preview(found.message),
+            url=found.url,
+            created_time=found.created_time,
+            scheduled_publish_time=found.scheduled_publish_time,
+            asset=found.asset,
+        )
+
+    fields = POST_FIELDS if kind == "post" else VIDEO_FIELDS
+    return deletes.delete(target, confirm, names={post.strip()}, fields=fields, plan=plan)
+
+
+def _read_back(post: str, *, node: Literal["post", "video"], **known: object) -> WrittenPost:
+    """The post as Meta now has it; what the write itself told us when reading it fails, as the write is done."""
+    asset = assets.current()
+    try:
+        fields = POST_FIELDS if node == "post" else VIDEO_FIELDS
+        return to_post(graph.get(f"/{post}", fields=fields), asset, WrittenPost)
+    except SkitError:
+        return WrittenPost.model_validate(
+            {
+                **_given(**known),
+                "id": post,
+                "url": f"{SITE}/{post}",
+                "asset": ActingAsset.of(asset),
+                "note": f"Done, but reading the post back failed. `skit fb post get {post}` shows it.",
+            }
+        )
+
+
+def _check(
+    items: list[Media], *, message: str | None, link: str | None, alt_text: list[str], ai_generated: bool
+) -> None:
+    """Refuse, before any call, what no Page post takes."""
+    if not items and message is None and link is None:
+        raise InvalidRequest("Give the post's text, a link, or media.")
+    kinds = {item.kind for item in items}
+    if kinds == {"image", "video"}:
+        raise InvalidRequest("A post can't mix images and videos. Post the photos and the video separately.")
+    if "video" in kinds:
+        raise InvalidRequest(
+            "skit publishes text, link and photo posts for now; video posts and reels aren't supported yet."
+        )
+    if link is not None and items:
+        raise InvalidRequest("A link post has no media: pass the link or the photos, not both.")
+    if len(alt_text) > len(items):
+        raise InvalidRequest(
+            f"Got {len(alt_text)} alt texts for {len(items)} photos. Give at most one per photo, in the photos' order."
+        )
+    if ai_generated:
+        raise InvalidRequest(
+            "Meta takes the AI label on reels and video stories only, not on text, link or photo posts."
+        )
+
+
+def _schedule(value: str | None) -> int | None:
+    """The unix time to publish at, within Meta's window for text, link and photo posts."""
+    if value is None:
+        return None
+    when = times.at(value)
+    now = datetime.now(UTC)
+    if when <= now:
+        raise InvalidRequest(f"{value} is not in the future. Schedule a time ahead, or leave schedule out to post now.")
+    if when - now > SCHEDULE_WINDOW:
+        raise InvalidRequest(
+            f"{value} is too far ahead: Meta schedules text, link and photo posts up to 29 days ahead."
+        )
+    return int(when.timestamp())
+
+
+def _message(text: str | None, text_file: str | None) -> str | None:
+    return None if text is None and text_file is None else inputs.text(text, text_file)
+
+
+def _photo(page: str, item: Media, **params: object) -> dict:
+    """Upload one photo to the Page: Meta fetches a URL as given; a local file goes as bytes."""
+    if item.url:
+        return graph.post(f"/{page}/photos", url=item.url, **_given(**params))
+    assert item.path is not None
+    source = (item.path.name, item.path.read_bytes(), item.content_type)
+    return graph.upload(f"/{page}/photos", {"source": source}, **_given(**params))
+
+
+def _given(**params: object) -> dict:
+    return {key: value for key, value in params.items() if value is not None}
+
+
 Node = tuple[str, Literal["post", "video"]]
 
 
@@ -194,7 +394,7 @@ def _parse(post: str) -> tuple[str, Literal["photo", "video"] | None]:
     raise InvalidRequest(f"{given!r} is not a link to a Facebook post. Run `skit fb post list` for the post's id.")
 
 
-def to_post(data: dict, asset: Asset) -> Post:
+def to_post[T: Post](data: dict, asset: Asset, model: type[T] = Post) -> T:
     """A post or a video node (reel or video) as Graph returns it; only post ids hold an underscore."""
     if "_" in data["id"]:
         kind = KINDS.get(data.get("status_type") or "", "text")
@@ -207,4 +407,4 @@ def to_post(data: dict, asset: Asset) -> Post:
         kind = "video" if permalink and "/videos/" in permalink else "reel"
         fields = {"message": data.get("description"), "permalink_url": permalink}
         url = permalink or f"{SITE}/reel/{data['id']}/"
-    return Post.model_validate({**data, **fields, "kind": kind, "url": url, "asset": ActingAsset.of(asset)})
+    return model.model_validate({**data, **fields, "kind": kind, "url": url, "asset": ActingAsset.of(asset)})

@@ -220,7 +220,8 @@ async def test_ig_delete_rejects_an_unknown_kind_and_a_stray_parameter(mcp, conf
 async def test_ig_delete_lists_the_kinds_and_is_marked_destructive(mcp):
     [tool] = [tool for tool in await mcp.list_tools() if tool.name == "ig_delete"]
 
-    assert tool.input_schema["properties"]["kind"]["enum"] == ["post", "comment"]
+    assert tool.input_schema["properties"]["kind"]["enum"] == ["post", "comment", "story"]
+    assert tool.description.startswith("Delete a post, comment or story:")
     assert tool.input_schema["required"] == ["kind", "id"]
     assert (tool.annotations.destructive_hint, tool.annotations.idempotent_hint) == (True, False)
     assert tool.output_schema["discriminator"] == {"propertyName": "kind"}

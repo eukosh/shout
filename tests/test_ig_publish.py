@@ -27,9 +27,12 @@ GRAPH = "graph.facebook.com/v26.0"
 CREATE = f"{GRAPH}/{IG_ID}/media"
 PUBLISH = f"{GRAPH}/{IG_ID}/media_publish"
 CONTAINER = "17890000000000001"
+CAROUSEL = "17890000000000009"
 POST = "17900000000000001"
 JPEG = b"\xff\xd8\xff\xe0\x00\x10JFIF\x00" + b"\x01" * 200
+PNG = b"\x89PNG\r\n\x1a\n" + b"\x02" * 200
 PHOTO_URL = "https://cdn.example/photo.jpg"
+VIDEO_URL = "https://cdn.example/clip.mp4"
 
 
 def run(capsys, *argv: str) -> tuple[int, dict, list[dict]]:
@@ -240,19 +243,137 @@ def test_an_unreachable_url_of_your_own_stays_media_unreachable(capsys, logged_i
     assert (code, result["error"]["details"]["reason"]) == (2, "media_unreachable")
 
 
+def test_one_video_is_a_reel(capsys, logged_in, fake_graph):
+    fake_graph.on("POST", CREATE, {"id": CONTAINER})
+    published(fake_graph, media_type="VIDEO", media_product_type="REELS")
+
+    code, result, _ = run(capsys, "ig", "post", "create", VIDEO_URL, "--caption", "Ranch day")
+
+    assert code == 0
+    assert form(fake_graph.calls[0]) == {"media_type": "REELS", "video_url": VIDEO_URL, "caption": "Ranch day"}
+    assert form(fake_graph.calls[2]) == {"creation_id": CONTAINER}
+    assert (result["id"], result["kind"]) == (POST, "reel")
+
+
+def test_a_reel_takes_a_cover_a_thumb_offset_and_can_stay_off_the_grid(capsys, logged_in, fake_graph):
+    fake_graph.on("POST", CREATE, {"id": CONTAINER})
+    published(fake_graph, media_type="VIDEO", media_product_type="REELS")
+
+    code, _, _ = run(
+        capsys, "ig", "post", "create", VIDEO_URL, "--cover", PHOTO_URL, "--thumb-offset", "2500", "--no-feed"
+    )
+
+    assert code == 0
+    assert form(fake_graph.calls[0]) == {
+        "media_type": "REELS",
+        "video_url": VIDEO_URL,
+        "cover_url": PHOTO_URL,
+        "thumb_offset": "2500",
+        "share_to_feed": "false",
+    }
+
+
+def test_a_reel_still_processing_after_15_min_is_abandoned_unpublished(capsys, logged_in, fake_graph, clock):
+    fake_graph.on("POST", CREATE, {"id": CONTAINER})
+    fake_graph.on("GET", f"{GRAPH}/{CONTAINER}", {"status_code": "IN_PROGRESS"})
+
+    code, result, _ = run(capsys, "ig", "post", "create", VIDEO_URL)
+
+    assert (code, result["error"]["details"]["reason"]) == (10, "container_abandoned")
+    assert 120 < sum(clock) <= 900
+    assert not [call for call in fake_graph.calls if call.url.path.endswith("media_publish")]
+
+
 @pytest.mark.parametrize(
-    "media",
+    "argv",
     [
-        ["https://cdn.example/clip.mp4"],
-        [PHOTO_URL, PHOTO_URL],
+        [PHOTO_URL, "--cover", PHOTO_URL],
+        [PHOTO_URL, "--thumb-offset", "100"],
+        [PHOTO_URL, PHOTO_URL, "--no-feed"],
+        [VIDEO_URL, "--alt-text", "A horse"],
+        [VIDEO_URL, "--cover", VIDEO_URL],
     ],
-    ids=["video", "two"],
+    ids=["cover-on-photo", "thumb-offset-on-photo", "no-feed-on-carousel", "alt-text-on-reel", "video-cover"],
 )
-def test_only_a_single_photo_is_published_for_now(capsys, logged_in, fake_graph, media):
-    code, result, _ = run(capsys, "ig", "post", "create", *media)
+def test_options_that_dont_fit_the_post_fail_before_any_meta_call(capsys, logged_in, fake_graph, argv):
+    code, result, _ = run(capsys, "ig", "post", "create", *argv)
 
     assert (code, result["error"]["type"]) == (2, "invalid_request")
     assert not fake_graph.calls
+
+
+def carousel(fake_graph, *children: str) -> None:
+    """Containers for each child, then the carousel CAROUSEL, all FINISHED, then the published carousel."""
+    fake_graph.respond("POST", CREATE, *(httpx.Response(200, json={"id": child}) for child in (*children, CAROUSEL)))
+    for container in (*children, CAROUSEL):
+        fake_graph.on("GET", f"{GRAPH}/{container}", {"status_code": "FINISHED"})
+    fake_graph.on("POST", PUBLISH, {"id": POST})
+    fake_graph.on("GET", f"{GRAPH}/{POST}", ig_media(POST, media_type="CAROUSEL_ALBUM"))
+
+
+def test_two_or_more_items_are_a_carousel_of_child_containers(capsys, logged_in, fake_graph):
+    carousel(fake_graph, "C1", "C2")
+
+    code, result, _ = run(
+        capsys, "ig", "post", "create", PHOTO_URL, VIDEO_URL, "--caption", "Ranch day", "--ai-generated"
+    )
+
+    assert code == 0
+    creates = [form(call) for call in fake_graph.calls if call.url.path == f"/v26.0/{IG_ID}/media"]
+    assert creates == [
+        {"image_url": PHOTO_URL, "is_carousel_item": "true"},
+        {"media_type": "VIDEO", "video_url": VIDEO_URL, "is_carousel_item": "true"},
+        {"media_type": "CAROUSEL", "children": "C1,C2", "caption": "Ranch day", "is_ai_generated": "true"},
+    ]
+    assert form(fake_graph.calls[-2]) == {"creation_id": CAROUSEL}
+    assert (result["id"], result["kind"]) == (POST, "carousel")
+
+
+def finished_after(clock: list[float], seconds: float):
+    """Answers a container's polls IN_PROGRESS until `seconds` after its first poll, then FINISHED."""
+    start: list[float] = []
+
+    def status(request: httpx.Request) -> httpx.Response:
+        start.append(sum(clock)) if not start else None
+        done = sum(clock) - start[0] >= seconds
+        return httpx.Response(200, json={"status_code": "FINISHED" if done else "IN_PROGRESS"})
+
+    return status
+
+
+def test_each_carousel_child_waits_its_own_limit_and_the_carousel_2_more_min(capsys, logged_in, fake_graph, clock):
+    carousel(fake_graph, "C1", "C2")
+    fake_graph.respond("GET", f"{GRAPH}/C2", finished_after(clock, 850))
+    fake_graph.respond("GET", f"{GRAPH}/{CAROUSEL}", finished_after(clock, 110))
+
+    code, _, _ = run(capsys, "ig", "post", "create", PHOTO_URL, VIDEO_URL)
+
+    assert code == 0
+    assert sum(clock) > 900
+
+
+def test_a_carousel_still_processing_2_min_after_its_children_is_abandoned(capsys, logged_in, fake_graph, clock):
+    carousel(fake_graph, "C1", "C2")
+    fake_graph.respond("GET", f"{GRAPH}/C2", finished_after(clock, 300))
+    fake_graph.on("GET", f"{GRAPH}/{CAROUSEL}", {"status_code": "IN_PROGRESS"})
+
+    code, result, _ = run(capsys, "ig", "post", "create", PHOTO_URL, VIDEO_URL)
+
+    assert (code, result["error"]["details"]["reason"]) == (10, "container_abandoned")
+    assert result["error"]["details"]["container"] == CAROUSEL
+    assert 300 < sum(clock) <= 300 + 15 + 120
+    assert not [call for call in fake_graph.calls if call.url.path.endswith("media_publish")]
+
+
+def test_a_rejected_carousel_child_publishes_nothing(capsys, logged_in, fake_graph):
+    carousel(fake_graph, "C1", "C2")
+    fake_graph.on("GET", f"{GRAPH}/C2", {"status_code": "ERROR", "status": "Error: video too long"})
+
+    code, result, _ = run(capsys, "ig", "post", "create", PHOTO_URL, VIDEO_URL)
+
+    assert (code, result["error"]["details"]["reason"]) == (2, "media_rejected")
+    assert result["error"]["details"]["container"] == "C2"
+    assert not [call for call in fake_graph.calls if call.url.path.endswith("media_publish")]
 
 
 def test_a_missing_file_fails_before_any_meta_call(capsys, logged_in, fake_graph, tmp_path):
@@ -294,6 +415,45 @@ def test_a_local_photo_is_served_to_meta_through_the_tunnel(capsys, logged_in, f
             }
         }
     ]
+
+
+def test_one_tunnel_serves_every_local_file_of_a_carousel(capsys, logged_in, fake_graph, cloudflared, photo):
+    second = photo.with_name("second.png")
+    second.write_bytes(PNG)
+    served: list[bytes] = []
+    answers = iter(["C1", "C2", CAROUSEL])
+
+    def create(request: httpx.Request) -> httpx.Response:
+        if url := form(request).get("image_url"):
+            served.append(cloudflared.fetch(url).content)
+        return httpx.Response(200, json={"id": next(answers)})
+
+    carousel(fake_graph, "C1", "C2")
+    fake_graph.respond("POST", CREATE, create)
+
+    code, _, notices = run(capsys, "ig", "post", "create", str(photo), str(second))
+
+    assert code == 0
+    assert served == [JPEG, PNG]
+    assert notices[0]["progress"]["details"] == {"files": 2}
+    assert cloudflared.lookups == ["fake-words.trycloudflare.com"]
+
+
+def test_a_local_reel_cover_goes_through_the_tunnel(capsys, logged_in, fake_graph, cloudflared, photo):
+    covers: list[bytes] = []
+
+    def create(request: httpx.Request) -> httpx.Response:
+        covers.append(cloudflared.fetch(form(request)["cover_url"]).content)
+        return httpx.Response(200, json={"id": CONTAINER})
+
+    fake_graph.respond("POST", CREATE, create)
+    published(fake_graph, media_type="VIDEO", media_product_type="REELS")
+
+    code, _, _ = run(capsys, "ig", "post", "create", VIDEO_URL, "--cover", str(photo))
+
+    assert code == 0
+    assert covers == [JPEG]
+    assert form(fake_graph.calls[0])["video_url"] == VIDEO_URL
 
 
 def test_cloudflared_runs_with_an_empty_config_and_a_local_metrics_port(
