@@ -7,13 +7,12 @@ from typing import Literal
 
 from ..core import links
 from ..core.errors import InvalidRequest
+from ..meta import polls
 from . import discovery
 
 SITES = ("instagram.com",)
 MAX_COLLABORATORS = 3
 MAX_SPONSORS = 2
-POLL_LETTERS = "abcd"
-POLL_OPTION_CHARS = 25
 TRIAL_STRATEGIES = {"manual": "MANUAL", "auto": "SS_PERFORMANCE"}
 CENTRE = 0.5
 
@@ -88,7 +87,7 @@ def checked(
         "location_id": location.strip() if location is not None else None,
         "audio_configuration": _json({"audio_id": audio.strip()}) if audio is not None else None,
         "trial_params": _json({"graduation_strategy": TRIAL_STRATEGIES[trial]}) if trial is not None else None,
-        "poll_attachment": _json(_poll(poll)) if poll is not None else None,
+        "poll_attachment": _json(polls.attachment(poll)) if poll is not None else None,
         "is_comment_prompt_used": "true" if comment_prompt else None,
     }
     return Extras(
@@ -96,15 +95,6 @@ def checked(
         tags=[_tag(text) for text in tag or ()],
         sponsors=sponsors,
     )
-
-
-def _poll(text: str) -> dict[str, str]:
-    options = [option.strip() for option in text.split("|")]
-    if not 2 <= len(options) <= len(POLL_LETTERS):
-        raise InvalidRequest(f"A poll takes 2 to 4 options, split by |: {text!r} has {len(options)}.")
-    if bad := [option for option in options if not 1 <= len(option) <= POLL_OPTION_CHARS]:
-        raise InvalidRequest(f"Each poll option is 1 to {POLL_OPTION_CHARS} characters: {bad[0]!r} is not.")
-    return {f"option_{letter}": option for letter, option in zip(POLL_LETTERS, options, strict=False)}
 
 
 def _tag(text: str) -> Tag:

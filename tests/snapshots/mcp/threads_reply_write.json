@@ -6,7 +6,7 @@
     "read_only_hint": false,
     "title": null
   },
-  "description": "method create: Reply to a post or a reply. A reply is a post in its own right: no media is a text reply, one image or\nvideo an image or video reply, 2 to 20 a carousel.\n\nA local file reaches Meta through a temporary Cloudflare Quick Tunnel that lasts only this command\n(needs cloudflared installed); a URL must be public. Images: JPEG or PNG up to 8 MB. Videos: MP4 or MOV\nup to 5 min and 1 GB. Text: up to 500 characters, emoji counting as their UTF-8 bytes; Meta checks it.\n1,000 replies per 24 h (`post quota`). In development mode Threads reaches your own posts, the replies\nunder them and Threads Testers' posts only.\n\nmethod hide: Hide a top-level reply under your post, and the replies under it, from everyone but its author.\nMeta can't hide a nested reply on its own.\n\nmethod unhide: Show a hidden reply again.",
+  "description": "method create: Reply to a post or a reply. A reply is a post in its own right: no media is a text reply, one image or\nvideo an image or video reply, 2 to 20 a carousel.\n\nA local file reaches Meta through a temporary Cloudflare Quick Tunnel that lasts only this command\n(needs cloudflared installed); a URL must be public. Images: JPEG or PNG up to 8 MB. Videos: MP4 or MOV\nup to 5 min and 1 GB. Text: up to 500 characters, emoji counting as their UTF-8 bytes; Meta checks it.\n1,000 replies per 24 h (`post quota`). In development mode Threads reaches your own posts, the replies\nunder them and Threads Testers' posts only. No ghost replies and no geo-gating: Meta refuses both.\n\nMarkup: ||text|| in the text is a spoiler. In the long text **bold**, *italic*, ==highlight==,\n++underline++, ~~strike~~ and ***bold italic*** style the words between them; styles may nest but not\npartly overlap. A backslash before a marker keeps it as written.\n\nRefused before any call: long text (long_text or long_text_file) with poll; long_text with long_text_file;\nlong_text_link with link, or without long text; link, gif, poll and long text with media; alt_text and\nspoiler without media.\n\nmethod hide: Hide a top-level reply under your post, and the replies under it, from everyone but its author.\nMeta can't hide a nested reply on its own.\n\nmethod unhide: Show a hidden reply again.",
   "input_schema": {
     "additionalProperties": false,
     "properties": {
@@ -37,6 +37,18 @@
         "default": null,
         "description": "Which of your Threads accounts to act as: id, @username or exact name. Omit for the default. Applies to: create, hide, unhide."
       },
+      "gif": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Add a GIF by its GIPHY id. Text replies only. Applies to: create."
+      },
       "link": {
         "anyOf": [
           {
@@ -48,6 +60,42 @@
         ],
         "default": null,
         "description": "A URL shown as a link card. Text replies only. Applies to: create."
+      },
+      "long_text": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Text up to 10,000 characters attached below the text, with styling. Text replies only. Applies to: create."
+      },
+      "long_text_file": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Read the long text from this file instead (on the command line, - reads standard input). Applies to: create."
+      },
+      "long_text_link": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "A URL shown at the end of the long text. Not with link. Applies to: create."
       },
       "media": {
         "anyOf": [
@@ -72,6 +120,42 @@
         ],
         "type": "string"
       },
+      "poll": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Add a poll: 2 to 4 options split by |, each 1 to 25 characters, e.g. \"Yes|No\". Text replies only; it can't be closed. Applies to: create."
+      },
+      "quote": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Quote a post: its id, or your own post's or reply's link or shortcode. In development mode only your own posts, the replies under them and Threads Testers' posts. Applies to: create."
+      },
+      "raw": {
+        "anyOf": [
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Send the text and long text as written: no spoilers, no styling, backslashes kept. Default: false. Applies to: create."
+      },
       "reply": {
         "anyOf": [
           {
@@ -83,6 +167,30 @@
         ],
         "default": null,
         "description": "The reply's id, or your own reply's link or shortcode. Applies to: hide, unhide."
+      },
+      "reply_approval": {
+        "anyOf": [
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Hold replies to it until you approve them. Default: false. Applies to: create."
+      },
+      "spoiler": {
+        "anyOf": [
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Blur the media as a spoiler (on a carousel, every item). Default: false. Applies to: create."
       },
       "target": {
         "anyOf": [
@@ -106,7 +214,7 @@
           }
         ],
         "default": null,
-        "description": "What to say. Needed without media. Applies to: create."
+        "description": "What to say. Needed without media or a GIF. Applies to: create."
       },
       "text_file": {
         "anyOf": [
