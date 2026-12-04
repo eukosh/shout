@@ -8,10 +8,11 @@ from ...core.operation import operation
 from ...meta import messaging
 from ...meta.errors import INSTAGRAM_DM_NOTE
 from .. import PLATFORM, graph
-from ..models import Conversation, ConversationMessages, Conversations, SentMessage
+from ..models import Conversation, ConversationMessages, Conversations, DmAction, SentMessage
 from .post import SITES
 
 SCOPES = ("instagram_basic", "instagram_manage_messages", "pages_manage_metadata")
+MODERATION_SCOPES = ("instagram_basic", "instagram_manage_messages", "business_management")
 
 
 def _person(given: str) -> Callable[[dict], bool]:
@@ -73,7 +74,13 @@ def get_conversation(conversation: str, *, all: bool = False, save: str | None =
 
 @operation(platform=PLATFORM, noun="dm", verb="send", safety="write", pacing="dm", scopes=SCOPES)
 def send_message(
-    target: str, media: list[str] | None = None, *, text: str | None = None, text_file: str | None = None
+    target: str,
+    media: list[str] | None = None,
+    *,
+    text: str | None = None,
+    text_file: str | None = None,
+    reply_to: str | None = None,
+    human_agent: bool = False,
 ) -> SentMessage:
     """Send a message: the text, then the media. Images go together, 10 images a message; each video alone.
 
@@ -87,10 +94,82 @@ def send_message(
         media: Photos or videos: local files, or URLs starting with http:// or https://.
         text: What to say.
         text_file: Read the text from this file instead (on the command line, - reads standard input).
+        reply_to: The id of the message to answer, from `dm get`. When several messages go out, the first answers it.
+        human_agent: Send as a person answering by hand, under Meta's HUMAN_AGENT tag: open 7 days after their
+            last message. Meta may refuse it until App Review grants the Human Agent feature; its error is shown
+            as is.
     """
     message = inputs.optional_text(text, text_file)
-    sent = messaging.send(INBOX, target, message, media_slot.items(media or []))
+    sent = messaging.send(
+        INBOX, target, message, media_slot.items(media or []), reply_to=reply_to, human_agent=human_agent
+    )
     return SentMessage.model_validate({**sent, "asset": ActingAsset.of(assets.current())})
+
+
+@operation(platform=PLATFORM, noun="dm", verb="react", safety="write", pacing="dm", scopes=SCOPES)
+def react(message: str, *, reaction: str = "love") -> DmAction:
+    """React to a message in one of your conversations, theirs or yours.
+
+    Args:
+        message: The message's id, from `dm get`.
+        reaction: Meta's name for the reaction. Instagram documents love only.
+    """
+    return _done(messaging.react(INBOX, message, reaction))
+
+
+@operation(platform=PLATFORM, noun="dm", verb="unreact", safety="write", pacing="dm", scopes=SCOPES)
+def unreact(message: str) -> DmAction:
+    """Take back your reaction to a message.
+
+    Args:
+        message: The message's id, from `dm get`.
+    """
+    return _done(messaging.react(INBOX, message, None))
+
+
+@operation(platform=PLATFORM, noun="dm", verb="seen", safety="write", pacing="dm", scopes=SCOPES)
+def seen(target: str) -> DmAction:
+    """Mark a conversation seen, so they see you read it. Reading it with skit never does.
+
+    Args:
+        target: A conversation id, the person's @username, or their IGSID.
+    """
+    return _done(messaging.mark_seen(INBOX, target))
+
+
+@operation(platform=PLATFORM, noun="dm", verb="block", safety="write", pacing="dm", scopes=MODERATION_SCOPES)
+def block(target: str) -> DmAction:
+    """Block someone you have a conversation with: messages stop both ways and your profile, posts and stories
+    are hidden from them. Meta can't block someone linked to your account through Accounts Center.
+
+    Args:
+        target: A conversation id, the person's @username, or their IGSID.
+    """
+    return _done(messaging.moderate(INBOX, target, "block"))
+
+
+@operation(platform=PLATFORM, noun="dm", verb="unblock", safety="write", pacing="dm", scopes=MODERATION_SCOPES)
+def unblock(target: str) -> DmAction:
+    """Unblock someone: messages flow again and they can see your content.
+
+    Args:
+        target: A conversation id, the person's @username, or their IGSID.
+    """
+    return _done(messaging.moderate(INBOX, target, "unblock"))
+
+
+@operation(platform=PLATFORM, noun="dm", verb="spam", safety="write", pacing="dm", scopes=MODERATION_SCOPES)
+def spam(target: str) -> DmAction:
+    """Move a conversation to the spam folder of your inbox in Meta Business Suite.
+
+    Args:
+        target: A conversation id, the person's @username, or their IGSID.
+    """
+    return _done(messaging.moderate(INBOX, target, "spam"))
+
+
+def _done(found: dict) -> DmAction:
+    return DmAction.model_validate({**found, "asset": ActingAsset.of(assets.current())})
 
 
 def _conversation[T: Conversation](found: dict, model: type[T] = Conversation) -> T:

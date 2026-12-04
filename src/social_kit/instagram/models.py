@@ -243,6 +243,17 @@ class SentMessage(Written):
     asset: ActingAsset
 
 
+class DmAction(Written):
+    """What Meta took on in a conversation; nothing was sent as a message."""
+
+    action: Literal["react", "unreact", "seen", "block", "unblock", "spam"]
+    recipient_id: str = Field(description="The other person's Instagram-scoped id (IGSID).")
+    conversation_id: str | None = Field(None, description="When the target was a conversation or found through one.")
+    message_id: str | None = Field(None, description="The message reacted to.")
+    reaction: str | None = None
+    asset: ActingAsset
+
+
 class PrivateReply(Written):
     """A private reply to a comment's author."""
 
