@@ -70,6 +70,7 @@ LINK_INSTAGRAM = (
 """The two ways to link an Instagram account to a Page."""
 PROFESSIONAL = "The Instagram account must be a professional (business or creator) account."
 CLOUDFLARED_NEEDED_FOR = "needed to post local files to Instagram and Threads"
+THREADS_FIX = "Access the Threads API → Customize → Permissions: add every permission offered."
 REDIRECT_FIX = f"Facebook Login for Business → Settings → Valid OAuth Redirect URIs: add {FACEBOOK_REDIRECT}"
 
 
@@ -97,7 +98,7 @@ STEPS = (
     Step(MESSENGER_FIX, FB),
     Step(f"{REDIRECT_FIX}. Development mode accepts any localhost address anyway, so this is belt and braces.", FB),
     Step(
-        "Access the Threads API → Customize → Permissions: add every permission offered. Then Settings → Redirect "
+        f"{THREADS_FIX} Then Settings → Redirect "
         f"Callback URLs: add {THREADS_REDIRECT} (Threads refuses http). The Threads app ID and secret are on "
         "App settings → Basic.",
         TH,
@@ -179,4 +180,6 @@ def fix(scope: str) -> str:
         return INSTAGRAM_FIX
     if scope.startswith("pages_") or scope in ("read_insights", "business_management"):
         return PAGES_FIX
+    if scope.startswith("threads_"):
+        return THREADS_FIX
     return f"Add {scope} on your app's Use cases page."

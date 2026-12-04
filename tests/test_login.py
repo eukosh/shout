@@ -83,6 +83,29 @@ def test_a_first_run_walks_the_dashboard_checks_the_app_then_signs_in(
     assert out["assets"]["facebook"][0]["login"] == f"facebook-{USER_ID}"
 
 
+@pytest.mark.parametrize(
+    ("granular", "choice"),
+    [
+        ([{"scope": "pages_show_list"}], "all"),
+        ([{"scope": "pages_show_list", "target_ids": [PAGE_ID]}], "picked"),
+    ],
+    ids=["all current and future", "picked"],
+)
+def test_the_login_records_whether_the_user_shared_everything_or_picked(
+    capsys, config_dir, fake_graph, check_the_app, browser, granular, choice
+):
+    answer_sign_in(fake_graph)
+    debugged = user_debug(EVERY_SCOPE)
+    debugged["data"]["granular_scopes"] = granular
+    fake_graph.on("GET", f"{FB}/debug_token", debugged)
+    browser.outcomes.append(APPROVED)
+
+    code, _, err = run(capsys, "auth", "login", "facebook")
+
+    assert code == 0, err
+    assert stored(config_dir, f"facebook-{USER_ID}")["choice"] == choice
+
+
 def test_app_credentials_meta_rejects_are_not_saved_and_asked_again(
     capsys, isolated_env, fake_graph, at_terminal, browser
 ):
@@ -150,6 +173,7 @@ def test_the_summary_checks_each_login_once_stars_defaults_and_enter_stops(
     assert stored(isolated_env, "facebook-2")["check"] == {"at": NOW, "valid": True}
     assert "Instagram    @language_ranch ★, @other" in err
     assert "Threads      @language_ranch\n" in err
+    assert "App          app 1, Threads app 9\n" in err
     assert "cloudflared  2025.8.1" in err
     assert "Add another Instagram account or Facebook Page" in err
     assert "Choice [Enter to stop]" in err

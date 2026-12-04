@@ -323,6 +323,8 @@ def save(pasted: Pasted, *, declined: list[str] | None = None) -> str:
         "scopes": data.get("scopes", []),
         "assets": found,
     }
+    if pasted.kind == "oauth":
+        login["choice"] = _choice(data)
     if declined is not None:
         login["declined"] = declined
     if skipped := still_skipped(logins.load().get(login_id, {}).get("skipped", []), login):
@@ -331,6 +333,13 @@ def save(pasted: Pasted, *, declined: list[str] | None = None) -> str:
         config.save_app_credentials(PROVIDER, pasted.credentials)
     logins.save(login_id, login)
     return login_id
+
+
+def _choice(debug: dict) -> str:
+    """ "picked" when the user shared chosen assets (Meta lists their ids per scope), else "all" current and
+    future. Read off `granular_scopes`; unverified live."""
+    picked = any(entry.get("target_ids") for entry in debug.get("granular_scopes") or [])
+    return "picked" if picked else "all"
 
 
 def rediscover(login_id: str, login: dict) -> list[dict]:
