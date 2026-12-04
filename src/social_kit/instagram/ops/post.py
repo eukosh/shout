@@ -58,13 +58,27 @@ def get_post(post: str) -> Post:
         post: The post's id, its link, or the shortcode from its link.
     """
     asset = assets.current()
+    code = _shortcode(post)
+    if code is None:
+        return _post(graph.get(f"/{post.strip()}", fields=FIELDS), asset)
+    return _find(code, asset)
+
+
+def post_id(post: str) -> str:
+    """The id of a post given by id, or of your own post given by link or shortcode."""
+    code = _shortcode(post)
+    return post.strip() if code is None else _find(code, assets.current()).id
+
+
+def _shortcode(post: str) -> str | None:
+    """The shortcode a post is given by; None when it is given by id."""
     given = post.strip()
     code = links.post_code(given, sites=SITES, kinds=POST_PATHS)
     if code is None and given.isdigit():
-        return _post(graph.get(f"/{given}", fields=FIELDS), asset)
+        return None
     if code is None and not SHORTCODE.fullmatch(given):
         raise InvalidRequest(f"{given!r} is not a post id, link or shortcode.")
-    return _find(code or given, asset)
+    return code or given
 
 
 def _find(code: str, asset: Asset) -> Post:

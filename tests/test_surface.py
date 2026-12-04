@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from typing import get_type_hints
 
 import jsonschema
 import pytest
@@ -19,6 +20,7 @@ from fastmcp import Client
 
 from social_kit import surface
 from social_kit.cli import app
+from social_kit.core.models import Written
 from social_kit.core.operation import info
 from social_kit.mcp_server import build_server
 
@@ -47,6 +49,14 @@ def test_every_operation_is_a_cli_command_under_its_platform_and_alias(operation
     for platform in (meta.platform.name, meta.platform.alias):
         command = app[platform][meta.noun][meta.verb].default_command
         assert command.__wrapped__ is operation
+
+
+@pytest.mark.parametrize(
+    "operation", [op for op in surface.OPERATIONS if info(op).safety == "write"], ids=lambda op: op.__name__
+)
+def test_write_operations_declare_pacing_and_return_a_result_that_carries_it(operation):
+    assert info(operation).pacing is not None
+    assert issubclass(get_type_hints(operation)["return"], Written)
 
 
 @pytest.mark.anyio
