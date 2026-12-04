@@ -4,3 +4,4 @@ from . import comment as comment
 from . import dm as dm
 from . import page as page
 from . import post as post
+from . import story as story
