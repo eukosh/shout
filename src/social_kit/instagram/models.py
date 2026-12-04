@@ -69,6 +69,21 @@ class WrittenComment(Comment, Written):
     """The comment as it stands after the write."""
 
 
+class Deleted(BaseModel):
+    """A post or comment deleted, as it stood just before."""
+
+    id: str
+    kind: Literal["photo", "reel", "carousel", "comment", "reply"] | None = Field(
+        None, description="Absent when it was already gone."
+    )
+    text: str | None = Field(None, description="The caption or comment, cut to 100 characters.")
+    url: str | None = None
+    timestamp: Time | None = Field(None, description="When it was published.")
+    already_gone: bool | None = Field(None, description="True when Meta had no such thing to delete; success too.")
+    note: str | None = None
+    asset: ActingAsset
+
+
 class Audio(BaseModel):
     """A track or original sound a reel can use."""
 

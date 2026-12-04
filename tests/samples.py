@@ -16,6 +16,7 @@ from .fakes import (
     ig_media,
     ig_user,
     media_insight,
+    meta_error,
     series_insight,
 )
 
@@ -153,6 +154,24 @@ SAMPLES: dict[tuple[str, ...], Sample] = {
             graph.on("GET", f"{GRAPH}/{COMMENT}", ig_comment(hidden=True)),
         ),
         {"comment": COMMENT},
+    ),
+    ("ig_delete", "post"): Sample(
+        lambda graph: (
+            graph.on("GET", f"{GRAPH}/{POST}", ig_media(POST)),
+            graph.on("DELETE", f"{GRAPH}/{POST}", {"success": True, "deleted_id": POST}),
+        ),
+        {"id": POST, "confirm": POST},
+    ),
+    ("ig_delete", "post", "already_gone"): Sample(
+        lambda graph: graph.respond("GET", f"{GRAPH}/{POST}", meta_error(100, "Unsupported get request.", subcode=33)),
+        {"id": POST},
+    ),
+    ("ig_delete", "comment"): Sample(
+        lambda graph: (
+            graph.on("GET", f"{GRAPH}/{COMMENT}", ig_comment(parent_id="17950000000000000")),
+            graph.on("DELETE", f"{GRAPH}/{COMMENT}", {"success": True}),
+        ),
+        {"id": COMMENT, "confirm": COMMENT},
     ),
     ("ig_comment_write", "unhide"): Sample(
         lambda graph: (

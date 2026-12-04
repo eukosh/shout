@@ -16,7 +16,7 @@ from social_kit.core.operation import operation
 from social_kit.instagram import PLATFORM
 from social_kit.mcp_server import build_server
 
-from .fakes import IG_ID, ig_user, instagram, page, write_login
+from .fakes import IG_ID, ig_media, ig_user, instagram, page, write_login
 
 pytestmark = pytest.mark.anyio
 PROFILE_URL = f"graph.facebook.com/v26.0/{IG_ID}"
@@ -122,6 +122,69 @@ async def test_unexpected_errors_are_masked(mcp, config_dir, fake_graph):
         await mcp.call_tool("ig_profile_read", {"method": "get"})
 
     assert "username" not in str(caught.value)
+
+
+POST = "17900000000000001"
+POST_URL = f"graph.facebook.com/v26.0/{POST}"
+
+
+async def test_ig_delete_without_confirm_answers_confirmation_required_with_the_call_to_make(
+    mcp, config_dir, fake_graph
+):
+    write_login(config_dir)
+    fake_graph.on("GET", POST_URL, ig_media())
+
+    with pytest.raises(ToolError) as caught:
+        await mcp.call_tool("ig_delete", {"kind": "post", "id": POST})
+
+    message, _, details = str(caught.value).partition(" Details: ")
+    assert message.endswith("(confirmation_required)")
+    plan = json.loads(details)
+    assert (plan["kind"], plan["text"], plan["confirm"]) == ("photo", "Ranch day", POST)
+    assert plan["rerun"] == {
+        "tool": "ig_delete",
+        "arguments": {"kind": "post", "id": POST, "confirm": POST, "asset": IG_ID},
+    }
+    assert [call.method for call in fake_graph.calls] == ["GET"]
+
+
+async def test_ig_delete_with_confirm_deletes_and_returns_kind_and_result(mcp, config_dir, fake_graph):
+    write_login(config_dir)
+    fake_graph.on("GET", POST_URL, ig_media())
+    fake_graph.on("DELETE", POST_URL, {"success": True})
+
+    result = await mcp.call_tool("ig_delete", {"kind": "post", "id": POST, "confirm": POST})
+
+    assert result.structured_content["kind"] == "post"
+    assert result.structured_content["result"]["id"] == POST
+    assert fake_graph.calls[-1].method == "DELETE"
+
+
+async def test_ig_delete_refuses_a_wrong_confirmation(mcp, config_dir, fake_graph):
+    write_login(config_dir)
+
+    with pytest.raises(ToolError, match="invalid_request"):
+        await mcp.call_tool("ig_delete", {"kind": "comment", "id": "17950000000000001", "confirm": POST})
+    assert not fake_graph.calls
+
+
+async def test_ig_delete_rejects_an_unknown_kind_and_a_stray_parameter(mcp, config_dir, fake_graph):
+    write_login(config_dir)
+
+    with pytest.raises(ToolError, match="Kinds: post, comment"):
+        await mcp.call_tool("ig_delete", {"kind": "profile", "id": POST})
+    with pytest.raises(ToolError, match="takes no method"):
+        await mcp.call_tool("ig_delete", {"kind": "post", "id": POST, "method": "delete"})
+    assert not fake_graph.calls
+
+
+async def test_ig_delete_lists_the_kinds_and_is_marked_destructive(mcp):
+    [tool] = [tool for tool in await mcp.list_tools() if tool.name == "ig_delete"]
+
+    assert tool.input_schema["properties"]["kind"]["enum"] == ["post", "comment"]
+    assert tool.input_schema["required"] == ["kind", "id"]
+    assert (tool.annotations.destructive_hint, tool.annotations.idempotent_hint) == (True, False)
+    assert tool.output_schema["discriminator"] == {"propertyName": "kind"}
 
 
 async def test_platform_and_read_only_flags_fix_the_tool_list():

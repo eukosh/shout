@@ -35,6 +35,9 @@ Instagram professional accounts, Facebook Pages and Threads, through Meta's offi
 - Every platform tool takes `asset`: which of the user's assets (Instagram accounts, Facebook Pages, Threads
   accounts) to act as, by id, @username or exact name. Omit it for the platform's default asset; the user may
   have several, so make sure which one they mean before writing.
+- Deletes go only through <platform>_delete(kind, id, confirm). Call it without confirm first: it deletes nothing
+  and answers confirmation_required with what it would delete. Show the user and ask; only if they agree, make
+  the call in details.rerun. Never fill in confirm on your own.
 """
 
 
@@ -48,27 +51,77 @@ class GroupedTool(Tool):
         method = given.pop("method", None)
         if not isinstance(method, str) or method not in self.operations:
             raise _tool_error(errors.InvalidRequest(f"No method {method!r}. Methods: {', '.join(self.operations)}."))
-        operation = self.operations[method]
-        accepted = inspect.signature(operation).parameters
-        if stray := [name for name in given if name not in accepted]:
-            raise _tool_error(
-                errors.InvalidRequest(f"{method} takes no {', '.join(stray)}. Its parameters: {', '.join(accepted)}.")
-            )
-        # stdin carries the MCP protocol itself.
-        if piped := [name for name in given if name.endswith("_file") and given[name] == "-"]:
-            raise _tool_error(
-                errors.InvalidRequest(f"{piped[0]} can't be - over MCP: pass the text itself or a file path.")
-            )
-        try:
-            validated = _arguments(operation).model_validate(given)
-        except ValidationError as e:
-            raise _tool_error(errors.InvalidRequest(f"Invalid parameters for {method}: {e}")) from e
-        call = functools.partial(operation, **{name: getattr(validated, name) for name in given})
-        try:
-            result = await anyio.to_thread.run_sync(call)
-        except errors.SkitError as e:
-            raise _tool_error(e) from e
+        result = await _call(method, self.operations[method], given)
         return ToolResult(structured_content={"method": method, "result": jsonable(result)})
+
+
+class DeleteTool(Tool):
+    """A platform's only route to its deletes; `kind` picks the operation, `id` is its target."""
+
+    operations: Annotated[SkipJsonSchema[dict[str, Callable]], Field(exclude=True)]
+
+    async def run(self, arguments: dict[str, Any]) -> ToolResult:
+        given = {name: value for name, value in arguments.items() if value is not None}
+        kind = given.pop("kind", None)
+        if not isinstance(kind, str) or kind not in self.operations:
+            raise _tool_error(errors.InvalidRequest(f"No kind {kind!r}. Kinds: {', '.join(self.operations)}."))
+        if stray := [name for name in given if name not in DELETE_PARAMETERS]:
+            raise _tool_error(
+                errors.InvalidRequest(
+                    f"{self.name} takes no {', '.join(stray)}. Its parameters: kind, {', '.join(DELETE_PARAMETERS)}."
+                )
+            )
+        operation = self.operations[kind]
+        if "id" in given:
+            given[_target(operation)] = given.pop("id")
+        result = await _call(kind, operation, given, rephrase=functools.partial(self._rerun, kind))
+        return ToolResult(structured_content={"kind": kind, "result": jsonable(result)})
+
+    def _rerun(self, kind: str, error: errors.SkitError) -> errors.SkitError:
+        """A confirmation's rerun as a call of this tool, in place of the command line."""
+        if not isinstance(error, errors.ConfirmationRequired):
+            return error
+        target = error.details["confirm"]
+        arguments = {"kind": kind, "id": target, "confirm": target, "asset": error.details["asset"]["id"]}
+        return errors.ConfirmationRequired(
+            str(error), details={**error.details, "rerun": {"tool": self.name, "arguments": arguments}}
+        )
+
+
+DELETE_PARAMETERS = ("id", "confirm", "asset")
+
+
+def _target(operation: Callable) -> str:
+    """A delete's first parameter names what it deletes."""
+    return next(iter(inspect.signature(operation).parameters))
+
+
+async def _call(
+    label: str,
+    operation: Callable,
+    given: dict[str, Any],
+    *,
+    rephrase: Callable[[errors.SkitError], errors.SkitError] = lambda error: error,
+) -> Any:
+    accepted = inspect.signature(operation).parameters
+    if stray := [name for name in given if name not in accepted]:
+        raise _tool_error(
+            errors.InvalidRequest(f"{label} takes no {', '.join(stray)}. Its parameters: {', '.join(accepted)}.")
+        )
+    # stdin carries the MCP protocol itself.
+    if piped := [name for name in given if name.endswith("_file") and given[name] == "-"]:
+        raise _tool_error(
+            errors.InvalidRequest(f"{piped[0]} can't be - over MCP: pass the text itself or a file path.")
+        )
+    try:
+        validated = _arguments(operation).model_validate(given)
+    except ValidationError as e:
+        raise _tool_error(errors.InvalidRequest(f"Invalid parameters for {label}: {e}")) from e
+    call = functools.partial(operation, **{name: getattr(validated, name) for name in given})
+    try:
+        return await anyio.to_thread.run_sync(call)
+    except errors.SkitError as e:
+        raise _tool_error(rephrase(e)) from e
 
 
 def build_server(
@@ -84,7 +137,8 @@ def build_server(
             groups[tool_name(operation)].append(operation)
     # Read-only tools first, so the safe ones lead the list clients show.
     for name, operations in sorted(groups.items(), key=lambda group: info(group[1][0]).safety != "read"):
-        server.add_tool(_grouped_tool(name, operations))
+        deletes = info(operations[0]).safety == "delete"
+        server.add_tool(_delete_tool(name, operations) if deletes else _grouped_tool(name, operations))
     return server
 
 
@@ -98,26 +152,74 @@ def instructions_with(update: Update) -> str:
 
 def tool_name(operation: Callable) -> str:
     meta = info(operation)
+    if meta.safety == "delete":
+        return f"{meta.platform.tool_prefix}_delete"
     return f"{meta.platform.tool_prefix}_{meta.noun}_{meta.safety}"
 
 
+CHANGES = {"read_only_hint": False, "destructive_hint": True, "idempotent_hint": False}
+"""Annotations of the tools that change anything."""
+
+
 def _grouped_tool(name: str, operations: list[Callable]) -> GroupedTool:
-    safety = info(operations[0]).safety
     description = "\n\n".join(
         f"method {info(op).verb}: {ParsedFunction.from_function(op).description}" for op in operations
     )
-    if safety == "read":
-        annotations = {"read_only_hint": True}
-    else:
-        annotations = {"read_only_hint": False, "destructive_hint": True, "idempotent_hint": False}
     return GroupedTool(
         name=name,
         description=description,
         parameters=_input_schema(operations),
         output_schema=_output_schema(operations),
-        annotations=annotations,
+        annotations={"read_only_hint": True} if info(operations[0]).safety == "read" else CHANGES,
         operations={info(op).verb: op for op in operations},
     )
+
+
+def _delete_tool(name: str, operations: list[Callable]) -> DeleteTool:
+    kinds = " or ".join(info(op).noun for op in operations)
+    protocol = (
+        f"Delete a {kinds}: the only way to delete, in two calls. First without confirm: it deletes nothing and"
+        " answers confirmation_required with what it would delete and, in details.rerun, the call that deletes"
+        " it. Show that to the user and ask; only if they agree, make that call. Something already gone is"
+        " success, with already_gone."
+    )
+    description = "\n\n".join([protocol, *(f"kind {info(op).noun}: {_summary(op)}" for op in operations)])
+    return DeleteTool(
+        name=name,
+        description=description,
+        parameters=_delete_input_schema(operations),
+        output_schema=_output_schema(operations, key="kind"),
+        annotations=CHANGES,
+        operations={info(op).noun: op for op in operations},
+    )
+
+
+def _summary(operation: Callable) -> str:
+    """The docstring's first paragraph; the rest of a delete's tells the protocol the tool description tells."""
+    return (ParsedFunction.from_function(operation).description or "").split("\n\n")[0]
+
+
+def _delete_input_schema(operations: list[Callable]) -> dict:
+    targets, asset = [], ""
+    for operation in operations:
+        properties = ParsedFunction.from_function(operation).input_schema["properties"]
+        targets.append(f"{info(operation).noun}: {properties[_target(operation)].get('description', '')}")
+        asset = properties["asset"].get("description", "")
+    optional = {"anyOf": [{"type": "string"}, _NULL], "default": None}
+    return {
+        "type": "object",
+        "properties": {
+            "kind": {"type": "string", "enum": [info(op).noun for op in operations]},
+            "id": {"type": "string", "description": " ".join(targets)},
+            "confirm": {
+                **optional,
+                "description": "The target's id, once the user agreed to delete it. Leave it out of the first call.",
+            },
+            "asset": {**optional, "description": asset},
+        },
+        "required": ["kind", "id"],
+        "additionalProperties": False,
+    }
 
 
 def _input_schema(operations: list[Callable]) -> dict:
@@ -190,7 +292,8 @@ def _nullable(schema: dict) -> dict:
 _NULL = {"type": "null"}
 
 
-def _output_schema(operations: list[Callable]) -> dict:
+def _output_schema(operations: list[Callable], *, key: str = "method") -> dict:
+    """`{key, result}`; `key` is the verb, or the noun when it is a delete's `kind`."""
     defs: dict[str, Any] = {}
     branches = []
     for operation in operations:
@@ -199,17 +302,18 @@ def _output_schema(operations: list[Callable]) -> dict:
             TypeAdapter(get_type_hints(operation)["return"]).json_schema(ref_template="#/$defs/{model}")
         )
         defs.update(returned.pop("$defs", {}))
+        selector = info(operation).noun if key == "kind" else info(operation).verb
         branches.append(
             {
                 "type": "object",
-                "properties": {"method": {"const": info(operation).verb}, "result": returned},
-                "required": ["method", "result"],
+                "properties": {key: {"const": selector}, "result": returned},
+                "required": [key, "result"],
             }
         )
     schema = {"type": "object", "oneOf": branches}
     # Inlining $defs strips any discriminator, so it goes on afterwards; FastMCP would inline them later.
     inlined = compress_schema(dereference_refs({**schema, "$defs": defs}), prune_titles=True)
-    return {**inlined, "discriminator": {"propertyName": "method"}}
+    return {**inlined, "discriminator": {"propertyName": key}}
 
 
 def _never_null(schema: Any) -> Any:
