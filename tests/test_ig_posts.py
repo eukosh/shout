@@ -1,15 +1,18 @@
-"""`skit ig post list` and `post get`: the listing contract and finding your own posts."""
+"""`skit ig post list`, `post get` and `post update`: the listing contract and finding your own posts."""
 
 import json
 import time
 
+import httpx
 import pytest
 
 from social_kit.cli import main
 
-from .fakes import IG_ID, graph_page, ig_media, instagram, page, write_login
+from .fakes import IG_ID, graph_page, ig_media, instagram, meta_error, page, write_login
 
-MEDIA_URL = f"graph.facebook.com/v26.0/{IG_ID}/media"
+GRAPH = "graph.facebook.com/v26.0"
+MEDIA_URL = f"{GRAPH}/{IG_ID}/media"
+POST = "17900000000000001"
 
 
 def run(capsys, *argv: str) -> tuple[int, dict]:
@@ -249,4 +252,67 @@ def test_anything_else_is_exit_2(capsys, logged_in, fake_graph, post):
     code, _ = run(capsys, "ig", "post", "get", post)
 
     assert code == 2
+    assert not fake_graph.calls
+
+
+@pytest.mark.parametrize(("switch", "sent"), [("off", "false"), ("on", "true")])
+def test_update_switches_comments_and_returns_the_post_as_it_now_stands(capsys, logged_in, fake_graph, switch, sent):
+    fake_graph.on("POST", f"{GRAPH}/{POST}", {"success": True})
+    fake_graph.on("GET", f"{GRAPH}/{POST}", ig_media(POST, is_comment_enabled=switch == "on"))
+
+    code, result = run(capsys, "ig", "post", "update", POST, "--comments", switch)
+
+    assert code == 0
+    assert dict(httpx.QueryParams(fake_graph.calls[0].content.decode())) == {"comment_enabled": sent}
+    assert (result["id"], result["is_comment_enabled"]) == (POST, switch == "on")
+
+
+def test_update_finds_your_post_by_link(capsys, logged_in, fake_graph):
+    fake_graph.on("GET", MEDIA_URL, graph_page([ig_media("17900000000000005", "XYZ")]))
+    fake_graph.on("POST", f"{GRAPH}/17900000000000005", {"success": True})
+    fake_graph.on("GET", f"{GRAPH}/17900000000000005", ig_media("17900000000000005", "XYZ", is_comment_enabled=False))
+
+    code, result = run(capsys, "ig", "post", "update", "https://www.instagram.com/p/XYZ/", "--comments", "off")
+
+    assert code == 0
+    assert result["id"] == "17900000000000005"
+
+
+def test_quota_reads_the_limit_meta_sets_now_and_what_is_left(capsys, logged_in, fake_graph):
+    fake_graph.on(
+        "GET",
+        f"{GRAPH}/{IG_ID}/content_publishing_limit",
+        {"data": [{"quota_usage": 7, "config": {"quota_total": 100, "quota_duration": 86400}}]},
+    )
+
+    code, result = run(capsys, "ig", "post", "quota")
+
+    assert code == 0
+    assert fake_graph.params["fields"] == "quota_usage,config"
+    assert result == {
+        "quota_usage": 7,
+        "quota_total": 100,
+        "quota_duration": 86400,
+        "left": 93,
+        "asset": {"id": IG_ID, "username": "language_ranch"},
+    }
+
+
+def test_a_publish_past_the_limit_is_exit_5_publish_limit_pointing_at_quota(capsys, logged_in, fake_graph):
+    fake_graph.respond(
+        "POST", MEDIA_URL, meta_error(9, "Application request limit reached", subcode=2207042, status=400)
+    )
+
+    code, envelope = run(capsys, "ig", "post", "create", "https://cdn.example/photo.jpg")
+
+    assert code == 5
+    error = envelope["error"]
+    assert (error["type"], error["details"]["reason"]) == ("rate_limited", "publish_limit")
+    assert "skit ig post quota" in error["message"]
+
+
+def test_update_without_a_switch_changes_nothing(capsys, logged_in, fake_graph):
+    code = main(["ig", "post", "update", POST])
+
+    assert code != 0
     assert not fake_graph.calls
