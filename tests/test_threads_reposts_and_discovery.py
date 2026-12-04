@@ -48,9 +48,6 @@ def repost_of(post_id: str, repost_id: str = REPOST) -> dict:
     }
 
 
-# --- post repost / unrepost ----------------------------------------------------------------------
-
-
 def test_post_repost_reposts_and_reads_the_repost_back(capsys, logged_in, fake_graph):
     fake_graph.on("POST", f"{TH}/{POST}/repost", {"id": REPOST})
     fake_graph.on("GET", f"{TH}/{REPOST}", repost_of(POST))
@@ -110,9 +107,6 @@ def test_post_unrepost_that_meta_refuses_to_delete_says_what_to_check(capsys, lo
     assert result["error"]["details"]["check"].startswith("skit th post list")
 
 
-# --- post list --ghost / @user -------------------------------------------------------------------
-
-
 def test_post_list_ghost_lists_your_ghost_posts_with_status_and_expiry(capsys, logged_in, fake_graph):
     ghost = th_post(
         "5", "GH5", ghost_post_status="ARCHIVED", ghost_post_expiration_timestamp="2026-12-02T10:00:00+0000"
@@ -158,9 +152,6 @@ def test_post_list_ghost_of_another_user_is_refused_before_calling(capsys, logge
 
     assert code == 2, result
     assert fake_graph.calls == []
-
-
-# --- profile get @user / profile follow ----------------------------------------------------------
 
 
 def test_profile_get_of_another_user_looks_them_up_with_their_counts(capsys, logged_in, fake_graph):
@@ -249,9 +240,6 @@ def test_profile_follow_away_from_a_terminal_only_gives_the_intent(capsys, logge
     assert (code, browser.opened, result["opened"]) == (0, [], False)
 
 
-# --- reply pending / approve / ignore ------------------------------------------------------------
-
-
 def test_reply_pending_lists_replies_awaiting_approval(capsys, logged_in, fake_graph):
     waiting = th_reply(reply_approval_status="pending")
     fake_graph.on("GET", f"{TH}/{POST}/pending_replies", graph_page([waiting], edge=f"{POST}/pending_replies"))
@@ -288,9 +276,6 @@ def test_reply_approve_and_ignore_manage_the_pending_reply(capsys, logged_in, fa
     assert result["details"]["pacing"]
 
 
-# --- mention list --------------------------------------------------------------------------------
-
-
 def test_mention_list_lists_posts_mentioning_you_newest_first(capsys, logged_in, fake_graph):
     mention = th_post("9", "MN9", username="tester", permalink="https://www.threads.com/@tester/post/MN9")
     fake_graph.on("GET", f"{TH}/{TH_ID}/mentions", graph_page([mention], after="A", edge=f"{TH_ID}/mentions"))
@@ -302,8 +287,6 @@ def test_mention_list_lists_posts_mentioning_you_newest_first(capsys, logged_in,
     assert result["next_cursor"]
     assert "since" in fake_graph.params
 
-
-# --- post search ---------------------------------------------------------------------------------
 
 SEARCH = f"{TH}/keyword_search"
 

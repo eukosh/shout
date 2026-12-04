@@ -111,9 +111,6 @@ def sign_in_again(platform: str) -> None:
     _connect(Want({platform}, redo=True), no_browser=False)
 
 
-# --- summary and menu -----------------------------------------------------------------------------
-
-
 def _summary() -> Seen:
     stored = logins.load()
     checked = True
@@ -144,7 +141,7 @@ def _summary() -> Seen:
                 names = "no account linked to a Page" + (", skipped" if seen.instagram_skipped else "")
         lines.append(f"  {TITLES[name]:<12} {names}")
     version = cloudflared.version()
-    tunnel = version or f"not installed: {cloudflared.install_line()} ({cloudflared.NEEDED_FOR})"
+    tunnel = version or f"not installed: {cloudflared.install_line()} ({setup.CLOUDFLARED_NEEDED_FOR})"
     lines.append(f"  cloudflared  {tunnel}")
     if not checked:
         lines.append("  Couldn't reach Meta, so the logins weren't checked.")
@@ -201,9 +198,6 @@ def _target(platform: str, seen: Seen) -> Want:
         return Want({TH}, adding=seen.ready[TH])
     adding = seen.ready.get(platform, False) and not seen.failed
     return Want({platform}, adding=adding, redo=seen.failed or adding)
-
-
-# --- connecting -----------------------------------------------------------------------------------
 
 
 def _connect(want: Want, *, no_browser: bool) -> None:
@@ -447,9 +441,6 @@ def _threads(want: Want, *, no_browser: bool, shown_dashboard: bool) -> None:
         else:
             _say(f"Signed in to Threads as {who}. skit renews its 60-day token as it uses it.")
         return
-
-
-# --- helpers --------------------------------------------------------------------------------------
 
 
 def _facebook_login() -> tuple[str, dict] | None:

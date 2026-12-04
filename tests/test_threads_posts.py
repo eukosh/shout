@@ -180,9 +180,6 @@ def test_another_accounts_root_post_refused_in_development_mode_says_so(capsys, 
     assert envelope["error"]["details"]["meta"]["error_subcode"] == 33
 
 
-# --- post create ---------------------------------------------------------------------------------
-
-
 def published(fake_graph, post: dict | None = None) -> None:
     """Every container FINISHED, the publish call answers POST, and reading it back gives `post`."""
     fake_graph.on("GET", f"{TH}/{CONTAINER}", {"status": "FINISHED", "id": CONTAINER})
@@ -414,9 +411,6 @@ def test_a_post_published_but_not_read_back_says_so(capsys, logged_in, fake_grap
     assert "post list" in result["note"]
 
 
-# --- post delete ---------------------------------------------------------------------------------
-
-
 def deletes(fake_graph) -> list[str]:
     return [call.url.path for call in fake_graph.calls if call.method == "DELETE"]
 
@@ -489,8 +483,6 @@ def test_post_delete_meta_answers_it_did_not_do_is_an_error_saying_what_to_check
     assert code == 1
     assert envelope["error"]["details"]["check"] == f"skit th post delete {POST} --as {TH_ID}"
 
-
-# --- post quota ----------------------------------------------------------------------------------
 
 QUOTA = f"{TH}/{TH_ID}/threads_publishing_limit"
 DAY = {"quota_duration": 86400}
