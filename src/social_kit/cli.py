@@ -24,9 +24,10 @@ from rich.console import Console
 from rich.markup import escape
 
 from . import surface
-from .core import errors, platforms, updates
+from .core import errors, notices, platforms, updates
 from .core.operation import ASSET, info, publish_parameters
 from .core.output import jsonable
+from .core.redact import redact
 
 app = cyclopts.App(
     name="skit",
@@ -105,6 +106,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         if isinstance(stream, io.TextIOWrapper):
             stream.reconfigure(encoding="utf-8", errors="backslashreplace")
     human = sys.stderr.isatty()
+    notices.set_sink(functools.partial(_warn, human=human))
     # mcp owns stdio and puts the notice in its instructions; upgrade reports versions itself.
     remind = argv[:1] not in (["mcp"], ["upgrade"])
     if remind:
@@ -137,7 +139,7 @@ def _run(argv: list[str], human: bool) -> int:
                 )
         else:
             details = {"update": jsonable(update)} if update else {}
-            error = {"type": "usage", "message": str(e), "details": details}
+            error = {"type": "usage", "message": redact(str(e)), "details": details}
             print(json.dumps({"error": error}, ensure_ascii=False), file=sys.stderr)
         return 2
     except errors.SkitError as e:
@@ -161,6 +163,15 @@ def _print(result: object) -> None:
             sys.stdout.flush()
     except BrokenPipeError:  # e.g. piped into head
         sys.stdout = None  # stop the interpreter's final flush from raising again
+
+
+def _warn(warning: dict, *, human: bool) -> None:
+    if human:
+        Console(stderr=True, highlight=False).print(
+            f"Warning: {warning['warning']['message']}", style="yellow", markup=False, soft_wrap=True
+        )
+    else:
+        print(json.dumps(warning, ensure_ascii=False), file=sys.stderr)
 
 
 def _fail(error: errors.SkitError) -> int:

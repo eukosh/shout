@@ -26,6 +26,8 @@ class Asset:
     login: str
     """Id of the login serving this asset."""
     token: str = field(default="", repr=False)
+    scopes: frozenset[str] | None = None
+    """Permissions the serving login was granted; None when it recorded none."""
 
     def label(self) -> str:
         handle = f"@{self.username}" if self.username else self.name
@@ -117,7 +119,8 @@ def _logged_in(platform: str) -> list[_Seen]:
             asset_id = str(entry.get("id") or "").strip()
             if entry.get("platform") != platform or not asset_id or asset_id in seen:
                 continue
-            asset = Asset(platform, asset_id, entry.get("username"), entry.get("name"), login_id)
+            scopes = frozenset(login["scopes"]) if isinstance(login.get("scopes"), list) else None
+            asset = Asset(platform, asset_id, entry.get("username"), entry.get("name"), login_id, scopes=scopes)
             seen[asset_id] = _Seen(asset, entry, login)
     return list(seen.values())
 
