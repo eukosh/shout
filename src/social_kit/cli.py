@@ -280,7 +280,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         if isinstance(stream, io.TextIOWrapper):
             stream.reconfigure(encoding="utf-8", errors="backslashreplace")
     human = sys.stderr.isatty()
-    notices.set_sink(functools.partial(_warn, human=human))
+    notices.set_sink(functools.partial(_notice, human=human))
     # mcp owns stdio and puts the notice in its instructions; upgrade reports versions itself.
     remind = argv[:1] not in (["mcp"], ["upgrade"])
     if remind:
@@ -366,13 +366,15 @@ def _print(result: object) -> None:
         sys.stdout = None  # stop the interpreter's final flush from raising again
 
 
-def _warn(warning: dict, *, human: bool) -> None:
-    if human:
+def _notice(notice: dict, *, human: bool) -> None:
+    if not human:
+        print(json.dumps(notice, ensure_ascii=False), file=sys.stderr)
+    elif "warning" in notice:
         Console(stderr=True, highlight=False).print(
-            f"Warning: {warning['warning']['message']}", style="yellow", markup=False, soft_wrap=True
+            f"Warning: {notice['warning']['message']}", style="yellow", markup=False, soft_wrap=True
         )
     else:
-        print(json.dumps(warning, ensure_ascii=False), file=sys.stderr)
+        Console(stderr=True, highlight=False).print(notice["progress"]["message"], markup=False, soft_wrap=True)
 
 
 def _fail(error: errors.SkitError) -> int:

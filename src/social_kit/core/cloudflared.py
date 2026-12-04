@@ -26,4 +26,4 @@ def install_line() -> str:
         return "brew install cloudflared"
     if sys.platform == "win32":
         return "winget install --id Cloudflare.cloudflared"
-    return "see https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/"
+    return "install the cloudflared package from https://pkg.cloudflare.com (apt or rpm)"
