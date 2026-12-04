@@ -1,0 +1,90 @@
+"""`@operation`: registers a core function as part of the public surface.
+
+The decorator adds the keyword `asset` (CLI `--as`, MCP `asset`), resolves it once and binds the
+asset for the call, so operation bodies never see tokens.
+"""
+
+import functools
+import inspect
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Literal
+
+from . import assets
+from .platforms import Platform
+
+Safety = Literal["read", "write", "delete"]
+Pacing = Literal["publish", "reply", "dm"]
+
+
+@dataclass(frozen=True)
+class OperationInfo:
+    platform: Platform
+    noun: str
+    verb: str
+    safety: Safety
+    pacing: Pacing | None
+    """Which kind of write it is for the write ledger."""
+    scopes: tuple[str, ...]
+    """Permissions it uses; they only enrich Meta's refusal, never refuse a call."""
+    paginated: bool
+
+
+OPERATIONS: list[Callable] = []
+"""Every operation, in import order. Both adapters expose each one (enforced by tests)."""
+
+ASSET = "asset"
+
+
+def operation[**P, R](
+    *,
+    platform: Platform,
+    noun: str,
+    verb: str,
+    safety: Safety,
+    pacing: Pacing | None = None,
+    scopes: tuple[str, ...] = (),
+    paginated: bool = False,
+) -> Callable[[Callable[P, R]], Callable[P, R]]:
+    meta = OperationInfo(platform, noun, verb, safety, pacing, scopes, paginated)
+
+    def decorate(fn: Callable[P, R]) -> Callable[P, R]:
+        @functools.wraps(fn)
+        def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
+            with assets.acting_as(platform, kwargs.pop(ASSET, None)):  # type: ignore
+                return fn(*args, **kwargs)
+
+        _add_asset_parameter(wrapper, platform)
+        wrapper.__operation__ = meta  # type: ignore
+        OPERATIONS.append(wrapper)
+        return wrapper
+
+    return decorate
+
+
+def info(fn: Callable) -> OperationInfo:
+    return fn.__operation__  # type: ignore
+
+
+def _add_asset_parameter(wrapper: Callable, platform: Platform) -> None:
+    """Publish the keyword-only `asset` in the signature, annotations and Args section."""
+    parameter = inspect.Parameter(ASSET, inspect.Parameter.KEYWORD_ONLY, default=None, annotation=str | None)
+    publish_parameters(wrapper, [*inspect.signature(wrapper).parameters.values(), parameter])
+    line = (
+        f"    {ASSET}: Which of your {platform.asset_kind}s to act as: id, @username or exact name."
+        " Omit for the default."
+    )
+    doc = inspect.cleandoc(wrapper.__doc__ or "")
+    wrapper.__doc__ = f"{doc}\n{line}" if "\nArgs:" in doc else f"{doc}\n\nArgs:\n{line}"
+
+
+def publish_parameters(fn: Callable, parameters: list[inspect.Parameter]) -> None:
+    """Make `parameters` what signature and type-hint readers (cyclopts, FastMCP, pydantic) see on `fn`."""
+    fn.__signature__ = inspect.signature(fn).replace(parameters=parameters)  # type: ignore
+    annotations = {
+        **inspect.get_annotations(fn),
+        **{p.name: p.annotation for p in parameters if p.annotation is not inspect.Parameter.empty},
+    }
+    fn.__annotations__ = annotations
+    # From Python 3.14, functools.wraps copies __annotate__ rather than __annotations__.
+    fn.__annotate__ = lambda format: annotations  # type: ignore

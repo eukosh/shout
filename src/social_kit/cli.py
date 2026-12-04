@@ -1,0 +1,114 @@
+"""`skit`: the command-line adapter. The `skit <platform> <noun> <verb>` tree is built from the registry.
+
+Contract:
+- stdout carries exactly one JSON document per successful command, nulls dropped; indented and
+  coloured at a terminal, compact otherwise.
+- Failures print {"error": {"type", "message", "details"}} to stderr and exit with the error's code;
+  argument errors exit 2 with type "usage".
+"""
+
+import functools
+import inspect
+import json
+import sys
+from collections.abc import Callable, Sequence
+from importlib.metadata import version
+from typing import Annotated
+
+import cyclopts
+from cyclopts import CycloptsError
+from rich.console import Console
+
+from . import surface
+from .core import errors, platforms
+from .core.operation import ASSET, info, publish_parameters
+from .core.output import jsonable
+
+app = cyclopts.App(
+    name="skit",
+    help="Instagram, Facebook Pages and Threads through Meta's official APIs. Prints JSON; see `skit <command> --help`.",
+    version=version("social-kit"),
+    # No --no-X / --empty-X flags unless an operation asks for them.
+    default_parameter=cyclopts.Parameter(negative_bool=(), negative_iterable=()),
+)
+SETUP = "Setup"  # commands about skit itself, grouped apart in --help
+
+
+def _build_tree(operations: list[Callable]) -> None:
+    apps: dict[tuple[str, ...], cyclopts.App] = {}
+    for operation in operations:
+        meta = info(operation)
+        platform = meta.platform
+        if (platform.name,) not in apps:
+            apps[(platform.name,)] = cyclopts.App(name=platform.name, help=f"{platform.title}.")
+            app.command(apps[(platform.name,)], name=[platform.name, platform.alias])
+        if (platform.name, meta.noun) not in apps:
+            apps[(platform.name, meta.noun)] = apps[(platform.name,)].command(cyclopts.App(name=meta.noun))
+        apps[(platform.name, meta.noun)].command(_command(operation), name=meta.verb)
+
+
+def _command(operation: Callable) -> Callable:
+    """The operation with its `asset` parameter spelled `--as`."""
+
+    @functools.wraps(operation)
+    def command(*args, **kwargs):
+        return operation(*args, **kwargs)
+
+    spelled = Annotated[str | None, cyclopts.Parameter(name="--as")]
+    parameters = inspect.signature(operation).parameters.values()
+    publish_parameters(command, [p.replace(annotation=spelled) if p.name == ASSET else p for p in parameters])
+    return command
+
+
+_build_tree(surface.OPERATIONS)
+
+
+@app.command(name="mcp", group=SETUP)
+def serve_mcp(*, platform: str | None = None, read_only: bool = False) -> None:
+    """Run the MCP server over stdio, exposing the same operations as tools.
+
+    Args:
+        platform: Serve only these platforms, comma-separated, e.g. ig,th. Default: all.
+        read_only: Serve only the read-only tools.
+    """
+    chosen = {platforms.named(name).name for name in platform.split(",")} if platform else None
+    from . import mcp_server  # deferred: FastMCP is slow to import and only needed here
+
+    mcp_server.build_server(chosen, read_only=read_only).run(show_banner=False)
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    argv = list(sys.argv[1:] if argv is None else argv)
+    human = sys.stderr.isatty()
+    try:
+        result = app(argv, exit_on_error=False, print_error=human, result_action="return_value")
+    except CycloptsError as e:
+        if not human:  # a person got cyclopts' formatted message already
+            print(json.dumps({"error": {"type": "usage", "message": str(e), "details": {}}}), file=sys.stderr)
+        return 2
+    except errors.SkitError as e:
+        return _fail(e)
+    except KeyboardInterrupt:
+        return 130
+    except Exception as e:  # noqa: BLE001  -- keep the JSON contract even for bugs and odd responses
+        return _fail(errors.SkitError(f"{type(e).__name__}: {e}"))
+    if result is not None:
+        _print(result)
+    return 0
+
+
+def _print(result: object) -> None:
+    text = json.dumps(jsonable(result), ensure_ascii=False)
+    try:
+        if sys.stdout.isatty():
+            Console(highlight=True).print_json(text, indent=2)
+        else:
+            print(text)
+            sys.stdout.flush()
+    except BrokenPipeError:  # e.g. piped into head
+        sys.stdout = None  # stop the interpreter's final flush from raising again
+
+
+def _fail(error: errors.SkitError) -> int:
+    print(json.dumps({"error": error.envelope()}, ensure_ascii=False), file=sys.stderr)
+    return error.exit_code
