@@ -5,6 +5,17 @@ import httpx
 from ..core.errors import NetworkError, SkitError
 
 
+class MetaError(SkitError):
+    """A refusal Meta explained; operations that know a case map it before it reaches the user."""
+
+    def __init__(self, message: str, *, code: int | None, subcode: int | None, text: str, details: dict):
+        super().__init__(message, details=details)
+        self.code = code
+        self.subcode = subcode
+        self.text = text
+        """Meta's own message."""
+
+
 def from_response(response: httpx.Response) -> SkitError:
     try:
         error = response.json()["error"]
@@ -18,6 +29,10 @@ def from_response(response: httpx.Response) -> SkitError:
     raw = {"code": code, "error_subcode": subcode, "fbtrace_id": error.get("fbtrace_id")}
     codes = f"{code}/{subcode}" if subcode else f"{code}"
     message = error.get("message") or f"HTTP {response.status_code}"
-    return SkitError(
-        f"Meta API error ({codes}): {message}", details={"meta": {k: v for k, v in raw.items() if v is not None}}
+    return MetaError(
+        f"Meta API error ({codes}): {message}",
+        code=code,
+        subcode=subcode,
+        text=message,
+        details={"meta": {k: v for k, v in raw.items() if v is not None}},
     )

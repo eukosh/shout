@@ -137,3 +137,48 @@ def graph_page(items: list[dict], after: str | None = None, *, edge: str = f"{IG
     if after:
         paging["next"] = f"https://graph.facebook.com/v26.0/{edge}?access_token=t&limit=25&fields=id&after={after}"
     return {"data": items, "paging": paging}
+
+
+def account_insight(name: str, value: int, *breakdowns: tuple[list[str], list[tuple[list[str], int]]]) -> dict:
+    """One `metric_type=total_value` entry of `/{ig-user-id}/insights`; each breakdown is (keys, [(values, n)])."""
+    total: dict = {"value": value}
+    if breakdowns:
+        total["breakdowns"] = [
+            {
+                "dimension_keys": keys,
+                "results": [{"dimension_values": values, "value": count} for values, count in rows],
+            }
+            for keys, rows in breakdowns
+        ]
+    return {
+        "name": name,
+        "period": "day",
+        "title": name.title(),
+        "description": f"About {name}.",
+        "total_value": total,
+        "id": f"{IG_ID}/insights/{name}/day",
+    }
+
+
+def series_insight(name: str, *points: tuple[str, int]) -> dict:
+    """One `metric_type=time_series` entry: (end_time, value) per day."""
+    return {
+        "name": name,
+        "period": "day",
+        "title": name.title(),
+        "description": f"About {name}.",
+        "values": [{"value": value, "end_time": end_time} for end_time, value in points],
+        "id": f"{IG_ID}/insights/{name}/day",
+    }
+
+
+def media_insight(media_id: str, name: str, value: int) -> dict:
+    """One lifetime entry of a post's or story's insights."""
+    return {
+        "name": name,
+        "period": "lifetime",
+        "values": [{"value": value}],
+        "title": name.title(),
+        "description": f"About {name}.",
+        "id": f"{media_id}/insights/{name}/lifetime",
+    }

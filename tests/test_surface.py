@@ -81,9 +81,9 @@ async def test_every_method_output_validates_against_its_tool_schema(mcp, config
     write_login(config_dir)
     tools = await mcp.list_tools()
     methods = {(tool.name, method) for tool in tools for method in tool.input_schema["properties"]["method"]["enum"]}
-    assert methods == set(SAMPLES), "add a sample for each new method in tests/samples.py"
+    assert methods == {key[:2] for key in SAMPLES}, "add a sample for each new method in tests/samples.py"
     schemas = {tool.name: tool.output_schema for tool in tools}
-    for (name, method), sample in SAMPLES.items():
+    for (name, method, *_), sample in SAMPLES.items():
         sample.answer(fake_graph)
         result = await mcp.call_tool(name, {"method": method, **sample.arguments})
         jsonschema.validate(result.structured_content, schemas[name])
