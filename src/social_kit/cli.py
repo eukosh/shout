@@ -21,9 +21,10 @@ from cyclopts import CycloptsError
 from rich.console import Console
 
 from . import surface
-from .core import errors, platforms
+from .core import errors, notices, platforms
 from .core.operation import ASSET, info, publish_parameters
 from .core.output import jsonable
+from .core.redact import redact
 
 app = cyclopts.App(
     name="skit",
@@ -86,11 +87,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         if isinstance(stream, io.TextIOWrapper):
             stream.reconfigure(encoding="utf-8", errors="backslashreplace")
     human = sys.stderr.isatty()
+    notices.set_sink(functools.partial(_warn, human=human))
     try:
         result = app(argv, exit_on_error=False, print_error=human, result_action="return_value")
     except CycloptsError as e:
         if not human:  # a person got cyclopts' formatted message already
-            print(json.dumps({"error": {"type": "usage", "message": str(e), "details": {}}}), file=sys.stderr)
+            print(json.dumps({"error": {"type": "usage", "message": redact(str(e)), "details": {}}}), file=sys.stderr)
         return 2
     except errors.SkitError as e:
         return _fail(e)
@@ -113,6 +115,15 @@ def _print(result: object) -> None:
             sys.stdout.flush()
     except BrokenPipeError:  # e.g. piped into head
         sys.stdout = None  # stop the interpreter's final flush from raising again
+
+
+def _warn(warning: dict, *, human: bool) -> None:
+    if human:
+        Console(stderr=True, highlight=False).print(
+            f"Warning: {warning['warning']['message']}", style="yellow", markup=False, soft_wrap=True
+        )
+    else:
+        print(json.dumps(warning, ensure_ascii=False), file=sys.stderr)
 
 
 def _fail(error: errors.SkitError) -> int:

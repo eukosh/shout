@@ -1,20 +1,28 @@
-"""The Graph API transport: one pinned version per host, the bound asset's token, `appsecret_proof` on every call."""
+"""The Graph API transport: one pinned version per host, the bound asset's token, `appsecret_proof` on every call.
+
+Reads (GET) retry Meta being unavailable up to twice; writes never retry. Every response's usage headers
+are checked, with one warning per operation call when a bucket passes 75 %.
+"""
 
 import functools
 import hashlib
 import hmac
+import time
 from typing import Any
 
 import httpx
 
-from ..core import assets, config
+from ..core import assets, config, notices
 from ..core.errors import NetworkError, NotAuthorized
-from . import errors
+from ..core.operation import running
+from . import errors, usage
 
 FACEBOOK_HOST = "graph.facebook.com"
-THREADS_HOST = "graph.threads.net"
+THREADS_HOST = errors.THREADS_HOST
 # Bumped only in a release that passed the live suite.
 VERSIONS = {FACEBOOK_HOST: "v26.0", THREADS_HOST: "v1.0"}
+RETRY_DELAYS = (1.0, 3.0)
+"""Seconds to wait before each retry of a read."""
 
 
 @functools.cache
@@ -34,21 +42,51 @@ class Graph:
     def get(self, path: str, **params: Any) -> dict:
         return self._call("GET", path, params)
 
+    def post(self, path: str, **data: Any) -> dict:
+        return self._call("POST", path, data)
+
     def _call(self, method: str, path: str, params: dict[str, Any]) -> dict:
-        token = assets.current().token
+        asset = assets.current()
         secret = config.app_credential("meta", self.secret)
         if not secret:
             raise NotAuthorized("No Meta app credentials are set up. Run `skit auth login`.")
-        params = {**params, "access_token": token, "appsecret_proof": appsecret_proof(secret, token)}
+        auth = {"access_token": asset.token, "appsecret_proof": appsecret_proof(secret, asset.token)}
+        request = {"params": {**params, **auth}} if method == "GET" else {"params": auth, "data": params}
+        delays = RETRY_DELAYS if method == "GET" else ()
+        for attempt in range(len(delays) + 1):
+            try:
+                return self._send(method, f"{self.base}{path}", request, asset)
+            except NetworkError:
+                if attempt == len(delays):
+                    raise
+                time.sleep(delays[attempt])
+        raise AssertionError("unreachable")
+
+    def _send(self, method: str, url: str, request: dict, asset: assets.Asset) -> dict:
         try:
-            response = _client().request(method, f"{self.base}{path}", params=params)
+            response = _client().request(method, url, **request)
         except httpx.TransportError as e:
             raise NetworkError(
                 f"Could not reach Meta ({type(e).__name__}). Retry later.", reason="meta_unavailable"
             ) from e
+        _check_usage(response)
         if response.is_error:
-            raise errors.from_response(response)
+            raise errors.from_response(response, asset=asset, operation=running())
         return response.json()
+
+
+def _check_usage(response: httpx.Response) -> None:
+    seen = usage.parse(response.headers)
+    if (peak := usage.peak(seen)) <= usage.WARN_ABOVE:
+        return
+    details: dict[str, Any] = {"usage": seen}
+    if (seconds := usage.retry_after(seen)) is not None:
+        details["retry_after"] = seconds
+    notices.warn(
+        "rate_limit_near",
+        f"Meta's rate limit is {peak:g} % used. Slow down: past 100 % Meta refuses calls for a while.",
+        **details,
+    )
 
 
 def appsecret_proof(secret: str, token: str) -> str:

@@ -8,10 +8,11 @@ import functools
 import inspect
 import re
 from collections.abc import Callable
+from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Literal
 
-from . import assets
+from . import assets, notices
 from .platforms import Platform
 
 Safety = Literal["read", "write", "delete"]
@@ -36,6 +37,13 @@ OPERATIONS: list[Callable] = []
 
 ASSET = "asset"
 
+_running: ContextVar[OperationInfo | None] = ContextVar("social_kit_operation", default=None)
+
+
+def running() -> OperationInfo | None:
+    """The innermost operation being run, if any."""
+    return _running.get()
+
 
 def operation[**P, R](
     *,
@@ -52,8 +60,12 @@ def operation[**P, R](
     def decorate(fn: Callable[P, R]) -> Callable[P, R]:
         @functools.wraps(fn)
         def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
-            with assets.acting_as(platform, kwargs.pop(ASSET, None)):  # type: ignore
-                return fn(*args, **kwargs)
+            with assets.acting_as(platform, kwargs.pop(ASSET, None)), notices.scope():  # type: ignore
+                token = _running.set(meta)
+                try:
+                    return fn(*args, **kwargs)
+                finally:
+                    _running.reset(token)
 
         _add_asset_parameter(wrapper, platform)
         wrapper.__operation__ = meta  # type: ignore
