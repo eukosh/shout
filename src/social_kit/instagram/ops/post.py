@@ -2,20 +2,23 @@ import re
 
 from ...core import assets, insights, links, pages, times
 from ...core.assets import Asset
-from ...core.errors import InvalidRequest, NotFound
+from ...core.errors import InvalidRequest, NotFound, SkitError
 from ...core.insights import Insights
 from ...core.models import ActingAsset
 from ...core.operation import operation
-from ...meta.errors import MetaError
 from ...meta.pages import edge
-from .. import PLATFORM, graph
+from .. import PLATFORM, discovery, graph
 from .. import insights as ig_insights
-from ..models import Post
+from ..models import Broadcast, Post
 
 FIELDS = (
     "id,caption,media_type,media_product_type,media_url,thumbnail_url,permalink,shortcode,timestamp,"
     "like_count,comments_count,is_comment_enabled"
 )
+OTHERS_FIELDS = (
+    "id,caption,media_type,media_product_type,media_url,permalink,timestamp,like_count,comments_count,username"
+)
+"""Posts of other accounts: no shortcode (business discovery refuses it) or comment switch."""
 KIND_FIELDS = "media_product_type,media_type"
 SITES = ("instagram.com",)
 POST_PATHS = ("p", "reel", "reels", "tv")
@@ -25,31 +28,97 @@ PAGE_CAP = 100
 SCOPES = ("instagram_basic", "pages_read_engagement")
 
 
-@operation(platform=PLATFORM, noun="post", verb="list", safety="read", scopes=SCOPES, paginated=True)
+@operation(
+    platform=PLATFORM,
+    noun="post",
+    verb="list",
+    safety="read",
+    scopes=SCOPES,
+    paginated=True,
+)
 def list_posts(
-    *, limit: int = 25, cursor: str | None = None, since: str | None = None, until: str | None = None
+    user: str | None = None,
+    *,
+    collab: bool = False,
+    limit: int = 25,
+    cursor: str | None = None,
+    since: str | None = None,
+    until: str | None = None,
 ) -> pages.Listing[Post]:
-    """Your posts, newest first: photos, reels and carousels.
+    """Posts, newest first: photos, reels and carousels. Yours, another account's, or others' you collaborate on.
+
+    Another account's posts come through business discovery: Business and Creator accounts only.
+
+    Args:
+        user: Another account's @username or profile link. Omit for your own posts.
+        collab: Posts by other accounts that you accepted as a collaborator on.
+        limit: How many posts, 1 to 500.
+        cursor: The next_cursor of the previous page, to read on.
+        since: Only posts published from then: ISO date or datetime (naive is local time), or a span back like 12h, 3d, 2w. Your own posts only.
+        until: Only posts published before then, in the same forms as since. Your own posts only.
+    """
+    asset = assets.current()
+    if user is not None and collab:
+        raise InvalidRequest("Pass a user or collab, not both.")
+    if (user is not None or collab) and (since or until):
+        raise InvalidRequest("since and until apply to your own posts only.")
+    if user is not None:
+        name = links.username(user, sites=SITES)
+        fetch, listing = discovery.media(name, OTHERS_FIELDS), f"instagram post list @{name}"
+    elif collab:
+        fetch = edge(graph, f"/{asset.id}/collaborative_media", fields=f"{OTHERS_FIELDS},thumbnail_url")
+        listing = "instagram post list --collab"
+    else:
+        start, end = (None if value is None else times.parse(value) for value in (since, until))
+        if start and end and start >= end:
+            raise InvalidRequest("since must be before until.")
+        fetch = edge(
+            graph,
+            f"/{asset.id}/media",
+            fields=FIELDS,
+            since=start and int(start.timestamp()),
+            until=end and int(end.timestamp()),
+        )
+        listing = "instagram post list"
+    read = pages.read(fetch, listing=listing, limit=limit, cursor=cursor, cap=PAGE_CAP)
+    return pages.Listing(items=[to_post(item, asset) for item in read.items], next_cursor=read.next_cursor)
+
+
+@operation(
+    platform=PLATFORM,
+    noun="post",
+    verb="tagged",
+    safety="read",
+    scopes=(*SCOPES, "instagram_manage_comments"),
+    paginated=True,
+)
+def tagged_posts(*, limit: int = 25, cursor: str | None = None) -> pages.Listing[Post]:
+    """Posts other accounts tagged you in. Private accounts' posts are left out.
 
     Args:
         limit: How many posts, 1 to 500.
         cursor: The next_cursor of the previous page, to read on.
-        since: Only posts published from then: ISO date or datetime (naive is local time), or a span back like 12h, 3d, 2w.
-        until: Only posts published before then, in the same forms as since.
     """
     asset = assets.current()
-    start, end = (None if value is None else times.parse(value) for value in (since, until))
-    if start and end and start >= end:
-        raise InvalidRequest("since must be before until.")
-    fetch = edge(
-        graph,
-        f"/{asset.id}/media",
-        fields=FIELDS,
-        since=start and int(start.timestamp()),
-        until=end and int(end.timestamp()),
-    )
-    listing = pages.read(fetch, listing="instagram post list", limit=limit, cursor=cursor, cap=PAGE_CAP)
-    return pages.Listing(items=[_post(item, asset) for item in listing.items], next_cursor=listing.next_cursor)
+    fetch = edge(graph, f"/{asset.id}/tags", fields=OTHERS_FIELDS, cursors=True)
+    read = pages.read(fetch, listing="instagram post tagged", limit=limit, cursor=cursor, cap=PAGE_CAP)
+    return pages.Listing(items=[to_post(item, asset) for item in read.items], next_cursor=read.next_cursor)
+
+
+@operation(platform=PLATFORM, noun="post", verb="live", safety="read", scopes=SCOPES)
+def live_broadcasts() -> pages.Listing[Broadcast]:
+    """Your live video broadcasting right now, if any. The API can't start one."""
+    asset = assets.current()
+    data = graph.get(f"/{asset.id}/live_media", fields="id,username")
+    # Meta documents a `data` list but its sample answers with the one broadcast itself.
+    found = data["data"] if "data" in data else [data] if data.get("id") else []
+    return pages.Listing(items=[_broadcast(item, asset) for item in found])
+
+
+def _broadcast(data: dict, asset: Asset) -> Broadcast:
+    username = data.get("username")
+    url = f"https://www.instagram.com/{username}/live/" if username else None
+    return Broadcast.model_validate({**data, "url": url, "asset": ActingAsset.of(asset)})
 
 
 @operation(platform=PLATFORM, noun="post", verb="get", safety="read", scopes=SCOPES)
@@ -62,11 +131,27 @@ def get_post(post: str) -> Post:
         post: The post's id, its link, or the shortcode from its link.
     """
     asset = assets.current()
-    given = post.strip()
-    code = _code(given)
+    code = _code(post)
     if code is None:
-        return _post(graph.get(f"/{given}", fields=FIELDS), asset)
+        return to_post(graph.get(f"/{post.strip()}", fields=FIELDS), asset)
     return _find(code, asset)
+
+
+def post_id(post: str) -> str:
+    """The id of a post given by id, or of your own post given by link or shortcode."""
+    code = _code(post)
+    return post.strip() if code is None else _find(code, assets.current()).id
+
+
+def _code(post: str) -> str | None:
+    """The shortcode of a post link or bare shortcode; None for a post id."""
+    given = post.strip()
+    code = links.post_code(given, sites=SITES, kinds=POST_PATHS)
+    if code is None and given.isdigit():
+        return None
+    if code is None and not SHORTCODE.fullmatch(given):
+        raise InvalidRequest(f"{given!r} is not a post id, link or shortcode.")
+    return code or given
 
 
 @operation(platform=PLATFORM, noun="post", verb="insights", safety="read", scopes=ig_insights.SCOPES)
@@ -85,9 +170,7 @@ def post_insights(post: str, *, metric: list[str] | None = None, breakdown: list
         breakdown: Split each total by this; repeat for several. With the default set, only the metrics that take it are read. Known: {breakdowns}.
     """
     asset = assets.current()
-    given = post.strip()
-    code = _code(given)
-    post_id = given if code is None else _find(code, asset).id
+    media_id = post_id(post)
     breakdowns = list(breakdown or ())
     default = list(dict.fromkeys([*ig_insights.PHOTO_DEFAULT, *ig_insights.REEL_DEFAULT]))
     names = insights.choose(metric, default, breakdowns, ig_insights.POST)
@@ -95,15 +178,15 @@ def post_insights(post: str, *, metric: list[str] | None = None, breakdown: list
     expansion = f"insights.metric({','.join(names)})" + "".join(f".{key}({value})" for key, value in split.items())
     with ig_insights.refusals(names, ig_insights.POST, "ig post insights"):
         try:
-            data = graph.get(f"/{post_id}", fields=f"{KIND_FIELDS},{expansion}")
+            data = graph.get(f"/{media_id}", fields=f"{KIND_FIELDS},{expansion}")
             entries = (data.get("insights") or {}).get("data") or []
-        except MetaError as e:
+        except SkitError as e:
             # Expansion drops metrics that don't fit the kind on a list; on one post Meta may refuse instead.
-            if metric or "media product type" not in e.text:
+            if metric or ig_insights.meta_code(e) != 100 or "media product type" not in str(e):
                 raise
-            data = graph.get(f"/{post_id}", fields=KIND_FIELDS)
+            data = graph.get(f"/{media_id}", fields=KIND_FIELDS)
             names = insights.choose(None, _defaults(data), breakdowns, ig_insights.POST)
-            entries = graph.get(f"/{post_id}/insights", metric=",".join(names), **split).get("data") or []
+            entries = graph.get(f"/{media_id}/insights", metric=",".join(names), **split).get("data") or []
     expected = names if metric else insights.choose(None, _defaults(data), breakdowns, ig_insights.POST)
     found = ig_insights.totals(entries, breakdowns)
     missing = [name for name in expected if name not in found]
@@ -121,29 +204,20 @@ def _defaults(data: dict) -> tuple[str, ...]:
     return ig_insights.REEL_DEFAULT if _kind(data) == "reel" else ig_insights.PHOTO_DEFAULT
 
 
-def _code(given: str) -> str | None:
-    """The shortcode to look up, or None for a post id."""
-    code = links.post_code(given, sites=SITES, kinds=POST_PATHS)
-    if code is None and given.isdigit():
-        return None
-    if code is None and not SHORTCODE.fullmatch(given):
-        raise InvalidRequest(f"{given!r} is not a post id, link or shortcode.")
-    return code or given
-
-
 def _find(code: str, asset: Asset) -> Post:
     read = 0
     for item in pages.every(edge(graph, f"/{asset.id}/media", fields=FIELDS), cap=PAGE_CAP):
         read += 1
         if code in (item.get("shortcode"), links.post_code(item.get("permalink") or "", sites=SITES, kinds=POST_PATHS)):
-            return _post(item, asset)
+            return to_post(item, asset)
     raise NotFound(
         f"None of your {read} posts has the shortcode {code}. Only your own posts are found by link or shortcode; "
         "pass anyone else's post by id."
     )
 
 
-def _post(data: dict, asset: Asset) -> Post:
+def to_post(data: dict, asset: Asset) -> Post:
+    """A post as Graph returns it, anyone's: needs `permalink` or `shortcode` for its url."""
     url = data.get("permalink") or f"https://www.instagram.com/p/{data['shortcode']}/"
     return Post.model_validate({**data, "kind": _kind(data), "url": url, "asset": ActingAsset.of(asset)})
 

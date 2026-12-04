@@ -37,6 +37,7 @@ def fake_graph(monkeypatch) -> FakeGraph:
     fake = FakeGraph()
     client = httpx.Client(transport=httpx.MockTransport(fake.handle))
     monkeypatch.setattr(graph, "_client", lambda: client)
+    monkeypatch.setattr(graph, "RETRY_DELAYS", (0.0, 0.0))
     return fake
 
 

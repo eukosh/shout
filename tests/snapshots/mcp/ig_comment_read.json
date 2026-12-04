@@ -1,0 +1,172 @@
+{
+  "annotations": {
+    "destructive_hint": null,
+    "idempotent_hint": null,
+    "open_world_hint": null,
+    "read_only_hint": true,
+    "title": null
+  },
+  "description": "method list: Top-level comments on a post.",
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "asset": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Which of your Instagram accounts to act as: id, @username or exact name. Omit for the default. Applies to: list."
+      },
+      "cursor": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "The next_cursor of the previous page, to read on. Applies to: list."
+      },
+      "limit": {
+        "anyOf": [
+          {
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "How many comments, 1 to 500. Default: 25. Applies to: list."
+      },
+      "method": {
+        "enum": [
+          "list"
+        ],
+        "type": "string"
+      },
+      "order": {
+        "anyOf": [
+          {
+            "enum": [
+              "newest",
+              "top"
+            ],
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "newest first, or top: as Instagram shows them, most relevant first. Default: \"newest\". Applies to: list."
+      },
+      "post": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "The post's id, or your own post's link or shortcode. Applies to: list."
+      }
+    },
+    "required": [
+      "method"
+    ],
+    "type": "object"
+  },
+  "output_schema": {
+    "discriminator": {
+      "propertyName": "method"
+    },
+    "oneOf": [
+      {
+        "properties": {
+          "method": {
+            "const": "list"
+          },
+          "result": {
+            "properties": {
+              "items": {
+                "items": {
+                  "properties": {
+                    "asset": {
+                      "description": "The asset that acted.",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "username": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id"
+                      ],
+                      "type": "object"
+                    },
+                    "hidden": {
+                      "type": "boolean"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "like_count": {
+                      "type": "integer"
+                    },
+                    "post_id": {
+                      "type": "string"
+                    },
+                    "text": {
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "username": {
+                      "description": "Who wrote it.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "post_id",
+                    "asset"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "next_cursor": {
+                "description": "Pass as `cursor` to read on. Absent when nothing is left.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "items"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "method",
+          "result"
+        ],
+        "type": "object"
+      }
+    ],
+    "type": "object"
+  }
+}

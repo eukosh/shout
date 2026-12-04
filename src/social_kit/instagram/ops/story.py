@@ -1,9 +1,8 @@
 from ...core import assets, insights
-from ...core.errors import InvalidRequest
+from ...core.errors import InvalidRequest, SkitError
 from ...core.insights import Insights
 from ...core.models import ActingAsset
 from ...core.operation import operation
-from ...meta.errors import MetaError
 from .. import PLATFORM, graph
 from .. import insights as ig_insights
 
@@ -32,8 +31,8 @@ def story_insights(story: str, *, metric: list[str] | None = None, breakdown: li
     try:
         with ig_insights.refusals(names, ig_insights.STORY, "ig story insights"):
             data = graph.get(f"/{story_id}/insights", metric=",".join(names), **extra)
-    except MetaError as e:
-        if e.code != 10 or "not enough viewers" not in e.text.casefold():
+    except SkitError as e:
+        if ig_insights.meta_code(e) != 10 or "not enough viewers" not in str(e).casefold():
             raise
         note = "Fewer than 5 accounts viewed this story; Meta shows story insights from 5 viewers."
         return Insights(asset=ActingAsset.of(asset), metrics={}, note=note)

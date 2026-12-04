@@ -72,7 +72,7 @@ async def test_nulls_are_dropped_before_the_operation_sees_them(mcp, config_dir,
 
 
 async def test_a_stray_parameter_is_rejected_with_the_method_parameters(mcp, config_dir, fake_graph):
-    with pytest.raises(ToolError, match=r"get takes no limit\. Its parameters: asset"):
+    with pytest.raises(ToolError, match=r"get takes no limit\. Its parameters: user, asset"):
         await mcp.call_tool("ig_profile_read", {"method": "get", "limit": 3})
     assert not fake_graph.calls
 
@@ -130,11 +130,9 @@ async def test_skit_mcp_serves_over_stdio_with_its_flags(isolated_env):
         env={**os.environ, "SKIT_CONFIG_DIR": str(isolated_env)},
     )
     async with Client(transport) as served:
-        assert sorted(tool.name for tool in await served.list_tools()) == [
-            "ig_post_read",
-            "ig_profile_read",
-            "ig_story_read",
-        ]
+        names = {tool.name for tool in await served.list_tools()}
+    assert {"ig_post_read", "ig_profile_read", "ig_story_read"} <= names
+    assert all(name.startswith("ig_") and name.endswith("_read") for name in names)
 
 
 def test_skit_mcp_refuses_an_unknown_platform(capsys):

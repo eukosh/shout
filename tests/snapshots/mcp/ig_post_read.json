@@ -6,7 +6,7 @@
     "read_only_hint": true,
     "title": null
   },
-  "description": "method list: Your posts, newest first: photos, reels and carousels.\n\nmethod get: One of your posts by id, link or shortcode.\n\nA link (/p/, /reel/, /tv/) or shortcode is found by reading your posts newest first.\n\nmethod insights: A post's insights over its lifetime.\n\nBy default photos and carousels get reach, views, likes, comments, shares, saved, reposts,\ntotal_interactions, follows and profile_visits; reels the same up to total_interactions, then\nig_reels_avg_watch_time, ig_reels_video_view_total_time and reels_skip_rate. facebook_views and\ncrossposted_views fail on a post never shared to Facebook. Carousel items have no insights.",
+  "description": "method list: Posts, newest first: photos, reels and carousels. Yours, another account's, or others' you collaborate on.\n\nAnother account's posts come through business discovery: Business and Creator accounts only.\n\nmethod tagged: Posts other accounts tagged you in. Private accounts' posts are left out.\n\nmethod live: Your live video broadcasting right now, if any. The API can't start one.\n\nmethod get: One of your posts by id, link or shortcode.\n\nA link (/p/, /reel/, /tv/) or shortcode is found by reading your posts newest first.\n\nmethod insights: A post's insights over its lifetime.\n\nBy default photos and carousels get reach, views, likes, comments, shares, saved, reposts,\ntotal_interactions, follows and profile_visits; reels the same up to total_interactions, then\nig_reels_avg_watch_time, ig_reels_video_view_total_time and reels_skip_rate. facebook_views and\ncrossposted_views fail on a post never shared to Facebook. Carousel items have no insights.",
   "input_schema": {
     "additionalProperties": false,
     "properties": {
@@ -20,7 +20,7 @@
           }
         ],
         "default": null,
-        "description": "Which of your Instagram accounts to act as: id, @username or exact name. Omit for the default. Applies to: list, get, insights."
+        "description": "Which of your Instagram accounts to act as: id, @username or exact name. Omit for the default. Applies to: list, tagged, live, get, insights."
       },
       "breakdown": {
         "anyOf": [
@@ -37,6 +37,18 @@
         "default": null,
         "description": "Split each total by this; repeat for several. With the default set, only the metrics that take it are read. Known: action_type. Applies to: insights."
       },
+      "collab": {
+        "anyOf": [
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Posts by other accounts that you accepted as a collaborator on. Default: false. Applies to: list."
+      },
       "cursor": {
         "anyOf": [
           {
@@ -47,7 +59,7 @@
           }
         ],
         "default": null,
-        "description": "The next_cursor of the previous page, to read on. Applies to: list."
+        "description": "The next_cursor of the previous page, to read on. Applies to: list, tagged."
       },
       "limit": {
         "anyOf": [
@@ -59,11 +71,13 @@
           }
         ],
         "default": null,
-        "description": "How many posts, 1 to 500. Default: 25. Applies to: list."
+        "description": "How many posts, 1 to 500. Default: 25. Applies to: list, tagged."
       },
       "method": {
         "enum": [
           "list",
+          "tagged",
+          "live",
           "get",
           "insights"
         ],
@@ -106,7 +120,7 @@
           }
         ],
         "default": null,
-        "description": "Only posts published from then: ISO date or datetime (naive is local time), or a span back like 12h, 3d, 2w. Applies to: list."
+        "description": "Only posts published from then: ISO date or datetime (naive is local time), or a span back like 12h, 3d, 2w. Your own posts only. Applies to: list."
       },
       "until": {
         "anyOf": [
@@ -118,7 +132,19 @@
           }
         ],
         "default": null,
-        "description": "Only posts published before then, in the same forms as since. Applies to: list."
+        "description": "Only posts published before then, in the same forms as since. Your own posts only. Applies to: list."
+      },
+      "user": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Another account's @username or profile link. Omit for your own posts. Applies to: list."
       }
     },
     "required": [
@@ -202,12 +228,181 @@
                     },
                     "url": {
                       "type": "string"
+                    },
+                    "username": {
+                      "description": "The author, on posts read from other accounts.",
+                      "type": "string"
                     }
                   },
                   "required": [
                     "id",
                     "kind",
                     "url",
+                    "asset"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "next_cursor": {
+                "description": "Pass as `cursor` to read on. Absent when nothing is left.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "items"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "method",
+          "result"
+        ],
+        "type": "object"
+      },
+      {
+        "properties": {
+          "method": {
+            "const": "tagged"
+          },
+          "result": {
+            "properties": {
+              "items": {
+                "items": {
+                  "description": "A photo, reel or carousel.",
+                  "properties": {
+                    "asset": {
+                      "description": "The asset that acted.",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "username": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id"
+                      ],
+                      "type": "object"
+                    },
+                    "caption": {
+                      "type": "string"
+                    },
+                    "comments_count": {
+                      "type": "integer"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "is_comment_enabled": {
+                      "type": "boolean"
+                    },
+                    "kind": {
+                      "enum": [
+                        "photo",
+                        "reel",
+                        "carousel"
+                      ],
+                      "type": "string"
+                    },
+                    "like_count": {
+                      "description": "Absent when the owner hides likes.",
+                      "type": "integer"
+                    },
+                    "media_url": {
+                      "description": "The photo or video file. Meta leaves it out for some reels.",
+                      "type": "string"
+                    },
+                    "permalink": {
+                      "type": "string"
+                    },
+                    "shortcode": {
+                      "type": "string"
+                    },
+                    "thumbnail_url": {
+                      "description": "A reel's cover image.",
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "description": "When it was published.",
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "url": {
+                      "type": "string"
+                    },
+                    "username": {
+                      "description": "The author, on posts read from other accounts.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "kind",
+                    "url",
+                    "asset"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "next_cursor": {
+                "description": "Pass as `cursor` to read on. Absent when nothing is left.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "items"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "method",
+          "result"
+        ],
+        "type": "object"
+      },
+      {
+        "properties": {
+          "method": {
+            "const": "live"
+          },
+          "result": {
+            "properties": {
+              "items": {
+                "items": {
+                  "description": "A live video being broadcast now.",
+                  "properties": {
+                    "asset": {
+                      "description": "The asset that acted.",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "username": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id"
+                      ],
+                      "type": "object"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "url": {
+                      "type": "string"
+                    },
+                    "username": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
                     "asset"
                   ],
                   "type": "object"
@@ -298,6 +493,10 @@
                 "type": "string"
               },
               "url": {
+                "type": "string"
+              },
+              "username": {
+                "description": "The author, on posts read from other accounts.",
                 "type": "string"
               }
             },

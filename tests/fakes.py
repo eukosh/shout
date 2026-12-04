@@ -17,29 +17,26 @@ APP_SECRET = "app-secret"
 class FakeGraph:
     """Answers Graph calls from responses keyed by (method, host, path) and records every request.
 
-    A key holding several responses answers them in turn, repeating the last.
+    A key holding several responses answers them in turn, repeating the last; an exception is raised.
     """
 
-    responses: dict[tuple[str, str, str], list[httpx.Response]] = field(default_factory=dict)
+    responses: dict[tuple[str, str, str], list[httpx.Response | Exception]] = field(default_factory=dict)
     calls: list[httpx.Request] = field(default_factory=list)
 
-    def on(self, method: str, url: str, json_body: dict | None = None, *, status: int = 200) -> None:
+    def on(self, method: str, url: str, json_body: dict | None = None, *, status: int = 200, headers=None) -> None:
         """`url` is host plus path, e.g. "graph.facebook.com/v26.0/123"."""
-        self.respond(method, url, httpx.Response(status, json=json_body or {}))
+        self.respond(method, url, httpx.Response(status, json=json_body or {}, headers=headers))
 
     def pages(self, method: str, url: str, *bodies: dict) -> None:
         """Answer successive calls with `bodies`, e.g. the pages of a listing."""
         self.respond(method, url, *(httpx.Response(200, json=body) for body in bodies))
 
-    def respond(self, method: str, url: str, *responses: httpx.Response) -> None:
+    def respond(self, method: str, url: str, *responses: httpx.Response | Exception) -> None:
         host, _, path = url.partition("/")
         self.responses[(method, host, f"/{path}")] = list(responses)
 
     def error(self, method: str, url: str, *, code: int, message: str = "Meta says no.", subcode=None, status=400):
-        body = {"error": {"message": message, "type": "OAuthException", "code": code, "fbtrace_id": "trace"}}
-        if subcode is not None:
-            body["error"]["error_subcode"] = subcode
-        self.on(method, url, body, status=status)
+        self.respond(method, url, meta_error(code, message, subcode=subcode, status=status))
 
     def handle(self, request: httpx.Request) -> httpx.Response:
         self.calls.append(request)
@@ -47,12 +44,25 @@ class FakeGraph:
         if key not in self.responses:
             return httpx.Response(404, json={"error": {"message": f"FakeGraph has no {key}", "code": 803}})
         queued = self.responses[key]
-        return queued.pop(0) if len(queued) > 1 else queued[0]
+        response = queued.pop(0) if len(queued) > 1 else queued[0]
+        if isinstance(response, Exception):
+            raise response
+        return response
 
     @property
     def params(self) -> dict[str, str]:
         """Query parameters of the last call."""
         return dict(self.calls[-1].url.params)
+
+
+def meta_error(
+    code: int, message: str = "Meta says no.", *, subcode=None, status: int = 400, headers=None, **extra
+) -> httpx.Response:
+    """An error response as Graph sends it."""
+    body = {"message": message, "type": "OAuthException", "code": code, "fbtrace_id": "trace", **extra}
+    if subcode is not None:
+        body["error_subcode"] = subcode
+    return httpx.Response(status, json={"error": body}, headers=headers)
 
 
 def write_app(config_dir: Path, **meta) -> None:
