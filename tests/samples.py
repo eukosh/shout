@@ -20,6 +20,7 @@ from .fakes import (
     graph_page,
     ig_comment,
     ig_media,
+    ig_story,
     ig_user,
     media_insight,
     meta_error,
@@ -303,6 +304,47 @@ SAMPLES: dict[tuple[str, ...], Sample] = {
     ("ig_post_write", "create", "read-back-failed"): Sample(
         lambda graph: _published(graph, None),
         {"media": ["https://cdn.example/photo.jpg"]},
+    ),
+    ("ig_post_write", "create", "reel"): Sample(
+        lambda graph: _published(graph, ig_media(POST, media_type="VIDEO", media_product_type="REELS")),
+        {"media": ["https://cdn.example/clip.mp4"], "cover": "https://cdn.example/cover.jpg", "no_feed": True},
+    ),
+    ("ig_post_write", "create", "carousel"): Sample(
+        lambda graph: _published(graph, ig_media(POST, media_type="CAROUSEL_ALBUM")),
+        {"media": ["https://cdn.example/photo.jpg", "https://cdn.example/clip.mp4"]},
+    ),
+    ("ig_post_write", "update"): Sample(
+        lambda graph: (
+            graph.on("POST", f"{GRAPH}/{POST}", {"success": True}),
+            graph.on("GET", f"{GRAPH}/{POST}", ig_media(POST, is_comment_enabled=False)),
+        ),
+        {"post": POST, "comments": "off"},
+    ),
+    ("ig_post_read", "quota"): Sample(
+        lambda graph: graph.on(
+            "GET",
+            f"{GRAPH}/{IG_ID}/content_publishing_limit",
+            {"data": [{"quota_usage": 3, "config": {"quota_total": 50, "quota_duration": 86400}}]},
+        ),
+    ),
+    ("ig_story_read", "list"): Sample(
+        lambda graph: graph.on(
+            "GET",
+            f"{GRAPH}/{IG_ID}/stories",
+            graph_page([ig_story(STORY), ig_story("2", media_type="VIDEO")], after="A", edge=f"{IG_ID}/stories"),
+        ),
+        {"limit": 2},
+    ),
+    ("ig_story_write", "create"): Sample(
+        lambda graph: _published(graph, ig_story(POST)),
+        {"media": "https://cdn.example/photo.jpg"},
+    ),
+    ("ig_delete", "story"): Sample(
+        lambda graph: (
+            graph.on("GET", f"{GRAPH}/{STORY}", ig_story(STORY)),
+            graph.on("DELETE", f"{GRAPH}/{STORY}", {"success": True, "deleted_id": STORY}),
+        ),
+        {"id": STORY, "confirm": STORY},
     ),
 }
 

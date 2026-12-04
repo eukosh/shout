@@ -1,6 +1,7 @@
 """Threads accounts, on Threads' own host and app credentials."""
 
 from ..core.platforms import Platform, register
+from ..meta.auth import threads_token
 from ..meta.graph import THREADS_HOST, Graph
 
 PLATFORM = register(
@@ -15,4 +16,4 @@ PLATFORM = register(
     )
 )
 
-graph = Graph(THREADS_HOST, secret="threads_app_secret")
+graph = Graph(THREADS_HOST, secret="threads_app_secret", renew=threads_token)

@@ -8,6 +8,7 @@ import functools
 import hashlib
 import hmac
 import time
+from collections.abc import Callable
 from typing import Any
 
 import httpx
@@ -37,10 +38,14 @@ def _client() -> httpx.Client:
 class Graph:
     """Calls one Graph host with the token of the asset the running operation acts as."""
 
-    def __init__(self, host: str, *, secret: str = "app_secret"):
+    def __init__(
+        self, host: str, *, secret: str = "app_secret", renew: Callable[[assets.Asset], str] | None = None
+    ) -> None:
         self.base = f"https://{host}/{VERSIONS[host]}"
         self.secret = secret
         """Which of the Meta app credentials signs the calls."""
+        self.renew = renew
+        """Gives the token to call with, renewing it first when due; without it, the asset's token as it is."""
 
     def get(self, path: str, **params: Any) -> dict:
         return self._call("GET", path, params)
@@ -73,7 +78,8 @@ class Graph:
         secret = config.app_credential("meta", self.secret)
         if not secret:
             raise NotAuthorized("No Meta app credentials are set up. Run `skit auth login`.")
-        auth = {"access_token": asset.token, "appsecret_proof": appsecret_proof(secret, asset.token)}
+        token = self.renew(asset) if self.renew else asset.token
+        auth = {"access_token": token, "appsecret_proof": appsecret_proof(secret, token)}
         request = {"params": {**params, **auth}} if method != "POST" else {"params": auth, "data": params}
         request["timeout"] = timeout
         if files:
@@ -90,8 +96,10 @@ class Graph:
 
 
 def send(method: str, url: str, params: dict[str, Any]) -> dict:
-    """One request outside any operation (logins, their checks), sent as given: no token or proof added."""
-    return _send(method, url, {"params": params}, None)
+    """One request outside any operation (logins, their checks), sent as given: no token or proof added.
+
+    A POST sends `params` as a form."""
+    return _send(method, url, {"data" if method == "POST" else "params": params}, None)
 
 
 def _send(method: str, url: str, request: dict, asset: assets.Asset | None) -> dict:
