@@ -17,7 +17,6 @@ import pytest
 from social_kit.cli import main
 from social_kit.core import cloudflared as cloudflared_install
 from social_kit.core.media import tunnel
-from social_kit.meta import containers
 
 from .fakes import IG_ID, ig_media, meta_error, write_login
 
@@ -114,21 +113,6 @@ def cloudflared(monkeypatch, tmp_path) -> Cloudflared:
 
     monkeypatch.setattr(tunnel, "_client", lambda: httpx.Client(transport=httpx.MockTransport(doh)))
     return Cloudflared(record, lookups)
-
-
-@pytest.fixture
-def clock(monkeypatch) -> list[float]:
-    """Container polling on a fake clock; returns the waits slept."""
-    now = [0.0]
-    slept: list[float] = []
-
-    def sleep(seconds: float) -> None:
-        slept.append(seconds)
-        now[0] += seconds
-
-    monkeypatch.setattr(containers, "_now", lambda: now[0])
-    monkeypatch.setattr(containers, "_sleep", sleep)
-    return slept
 
 
 def published(fake_graph, **overrides) -> None:

@@ -255,6 +255,23 @@ def fb_reel(video_id: str = "300000000000001", created: str = "2026-11-29T10:00:
     }
 
 
+FB_VIDEO = "300000000000009"
+FB_STORY = f"{PAGE_ID}_700000000000001"
+
+
+def fb_story(post_id: str = FB_STORY, media_id: str = FB_VIDEO, media_type: str = "video", **overrides) -> dict:
+    """One Page story as the stories edge returns it."""
+    return {
+        "post_id": post_id,
+        "status": "PUBLISHED",
+        "creation_time": "1796000000",
+        "media_type": media_type,
+        "media_id": media_id,
+        "url": f"https://www.facebook.com/stories/{PAGE_ID}/{post_id}/",
+        **overrides,
+    }
+
+
 FB_COMMENT = "200000000000001_400000000000001"
 
 

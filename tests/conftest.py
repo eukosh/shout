@@ -10,7 +10,7 @@ import pytest
 
 from social_kit.core import downloads, media, updates
 from social_kit.core.media import tunnel
-from social_kit.meta import callback, graph
+from social_kit.meta import callback, containers, graph
 
 from .fakes import FakeGraph, write_app
 
@@ -53,6 +53,21 @@ def fake_graph(monkeypatch) -> FakeGraph:
     monkeypatch.setattr(graph, "_client", lambda: client)
     monkeypatch.setattr(graph, "RETRY_DELAYS", (0.0, 0.0))
     return fake
+
+
+@pytest.fixture
+def clock(monkeypatch) -> list[float]:
+    """Polling for Meta's processing on a fake clock; returns the waits slept."""
+    now = [0.0]
+    slept: list[float] = []
+
+    def sleep(seconds: float) -> None:
+        slept.append(seconds)
+        now[0] += seconds
+
+    monkeypatch.setattr(containers, "_now", lambda: now[0])
+    monkeypatch.setattr(containers, "_sleep", sleep)
+    return slept
 
 
 @pytest.fixture

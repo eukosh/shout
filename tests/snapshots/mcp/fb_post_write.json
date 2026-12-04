@@ -6,7 +6,7 @@
     "read_only_hint": false,
     "title": null
   },
-  "description": "method create: Publish a post as your Page: text, a link, a photo or several photos, now or scheduled.\n\nThe media decide the kind: none makes a text post (a link post with link), one image a photo post, two\nor more images one multi-photo post. Local files go to Meta as bytes, no tunnel; a URL must be public.\nVideo and reel posts aren't supported yet; images and videos never mix. HEIC is refused: convert it to\nJPEG first.\n\nHow far ahead schedule may be, by kind of post:\n\n| Post | Up to |\n|---|---|\n| Text, link, photo, multi-photo | 29 days |\n| Reel | 29 days |\n| Long-form video | 6 months |\n\nmethod update: Edit a post's text, or move a scheduled post to another time.",
+  "description": "method create: Publish a post as your Page: text, a link, photos, a video or a reel, now or scheduled.\n\nThe media decide the kind: none makes a text post (a link post with link), one image a photo post, two\nor more images one multi-photo post. One video is a reel when it is taller than wide and 3 to 90\nseconds long, else a long-form video; reel forces either and skips reading the file. Images and videos\nnever mix. Local files go to Meta as bytes, no tunnel; a URL must be public. HEIC is refused: convert it\nto JPEG first. Meta takes 30 reels per Page in a rolling 24 hours.\n\nHow far ahead schedule may be, by kind of post:\n\n| Post | Up to |\n|---|---|\n| Text, link, photo, multi-photo | 29 days |\n| Reel | 29 days |\n| Long-form video | 6 months |\n\nmethod update: Edit a post's text, or move a scheduled post to another time.",
   "input_schema": {
     "additionalProperties": false,
     "properties": {
@@ -74,7 +74,7 @@
           }
         ],
         "default": null,
-        "description": "The photos: local files, or URLs starting with http:// or https://. Leave out for a text or link post. Applies to: create."
+        "description": "The photos or the one video: local files, or URLs starting with http:// or https://. Leave out for a text or link post. Applies to: create."
       },
       "method": {
         "enum": [
@@ -94,6 +94,18 @@
         ],
         "default": null,
         "description": "The post's id or link, or a reel's video id, as `post get` takes them. Applies to: update."
+      },
+      "reel": {
+        "anyOf": [
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "True posts the video as a reel, false as a long-form video, without reading the file. Leave out to let skit decide. Applies to: create."
       },
       "schedule": {
         "anyOf": [
@@ -117,7 +129,7 @@
           }
         ],
         "default": null,
-        "description": "create: The post's text; a photo post's caption. update: The new text; on a reel or video, its description. Applies to: create, update."
+        "description": "create: The post's text; a photo post's caption, a video's or reel's description. update: The new text; on a reel or video, its description. Applies to: create, update."
       },
       "text_file": {
         "anyOf": [
@@ -130,6 +142,30 @@
         ],
         "default": null,
         "description": "Read the text from this file instead (on the command line, - reads standard input). Applies to: create, update."
+      },
+      "thumb": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "A long-form video's thumbnail: a local image file (not a URL). Applies to: create."
+      },
+      "title": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "A video's or reel's title. Applies to: create."
       }
     },
     "required": [

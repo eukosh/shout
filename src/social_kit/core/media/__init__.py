@@ -1,9 +1,10 @@
 """The MEDIA slot: each item is a URL when it starts with http:// or https://, else a local path.
 
 Items are known as an image or a video before any Meta call: files by magic bytes, URLs by extension,
-else their first 64 bytes, else their Content-Type.
+else their first 64 bytes, else their Content-Type. A video's shape comes from its boxes (`shape`).
 """
 
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
@@ -12,9 +13,15 @@ from urllib.parse import urlsplit
 import httpx
 
 from ..errors import InvalidRequest
-from . import sniff
+from . import boxes, sniff
+from .boxes import Shape as Shape
 
 _TIMEOUT_SECONDS = 15
+WINDOW = 64 * 1024
+"""The least a URL's Range read asks for, so box headers next to each other come in one read."""
+MAX_READS = 8
+MAX_BOX = 16 * 1024 * 1024
+"""The largest box a URL's probe reads; a longer moov (hours of video) is left unread."""
 
 
 @dataclass(frozen=True)
@@ -34,13 +41,13 @@ class Media:
 def items(values: list[str]) -> list[Media]:
     """Every path is checked before any URL is read."""
     for value in values:
-        if not _is_url(value):
+        if not is_url(value):
             _path(value)
     return [item(value) for value in values]
 
 
 def item(value: str) -> Media:
-    if _is_url(value):
+    if is_url(value):
         ext = _url_format(value)
         return Media(value, sniff.kind(ext), ext, url=value)  # type: ignore[arg-type]
     path = _path(value)
@@ -50,7 +57,66 @@ def item(value: str) -> Media:
     return Media(value, sniff.kind(ext), ext, path=path)  # type: ignore[arg-type]
 
 
-def _is_url(value: str) -> bool:
+def shape(item: Media) -> Shape | None:
+    """A video's width, height and length as shown, from its MP4/MOV boxes; None when they can't be read.
+
+    A URL is read in a few bounded Range requests: its head, then wherever moov sits.
+    """
+    try:
+        if item.path:
+            with item.path.open("rb") as file:
+
+                def read(offset: int, length: int) -> bytes:
+                    file.seek(offset)
+                    return file.read(length)
+
+                return boxes.shape(read, item.path.stat().st_size)
+        assert item.url is not None
+        with _client() as client:
+            ranges = _Ranges(client, item.url)
+            return boxes.shape(ranges.read, ranges.size)
+    except (boxes.Unreadable, httpx.HTTPError, OSError):
+        return None
+
+
+class _Ranges:
+    """A URL read in bounded Range requests, the last window kept."""
+
+    def __init__(self, client: httpx.Client, url: str) -> None:
+        self.client, self.url = client, url
+        self.reads = 0
+        self.window = (0, b"")
+        self.size: int | None = None
+        self._fetch(0, WINDOW)
+
+    def read(self, offset: int, length: int) -> bytes:
+        start, data = self.window
+        if not (start <= offset and offset + length <= start + len(data)):
+            if self.size is not None and offset >= self.size:
+                return b""
+            self._fetch(offset, max(length, WINDOW))
+            start, data = self.window
+        return data[offset - start : offset - start + length]
+
+    def _fetch(self, offset: int, length: int) -> None:
+        if length > MAX_BOX or self.reads >= MAX_READS:
+            raise boxes.Unreadable("past the read bounds")
+        self.reads += 1
+        end = offset + length - 1 if self.size is None else min(offset + length, self.size) - 1
+        with self.client.stream("GET", self.url, headers={"Range": f"bytes={offset}-{end}"}) as response:
+            found = re.fullmatch(r"bytes (\d+)-\d+/(\d+|\*)", response.headers.get("content-range", ""))
+            if response.status_code != 206 or not found or int(found[1]) != offset:
+                raise boxes.Unreadable("no Range support")
+            self.size = None if found[2] == "*" else int(found[2])
+            data = bytearray()
+            for chunk in response.iter_bytes():
+                data += chunk
+                if len(data) > length:
+                    raise boxes.Unreadable("more than asked for")
+        self.window = (offset, bytes(data))
+
+
+def is_url(value: str) -> bool:
     return value.lower().startswith(("http://", "https://"))
 
 
