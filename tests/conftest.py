@@ -8,7 +8,7 @@ from urllib.parse import parse_qs, urlsplit
 import httpx
 import pytest
 
-from social_kit.core import media, updates
+from social_kit.core import downloads, media, updates
 from social_kit.core.media import tunnel
 from social_kit.meta import callback, graph
 
@@ -28,6 +28,7 @@ def isolated_env(monkeypatch, tmp_path):
     monkeypatch.setattr(updates, "STATE_FILE", tmp_path / "cache" / "update-check.json")
     monkeypatch.setattr(updates, "_client", _no_web)
     monkeypatch.setattr(media, "_client", _no_web)
+    monkeypatch.setattr(downloads, "_client", _no_web)
     monkeypatch.setattr(tunnel, "_client", _no_web)
     monkeypatch.setattr(tunnel, "_find", _no_cloudflared)
     return config_dir

@@ -35,7 +35,7 @@
         "description": "The target's id, once the user agreed to delete it. Leave it out of the first call."
       },
       "id": {
-        "description": "post: The post's id or link, or a reel's video id, as `post get` takes them. comment: The comment's id.",
+        "description": "post: The post's id or link, or a reel's video id, as `post get` takes them. comment: The comment's id or link.",
         "type": "string"
       },
       "kind": {

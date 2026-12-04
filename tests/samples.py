@@ -35,6 +35,8 @@ COMMENT = "17950000000000001"
 HASHTAG_ID = "17843853986012965"
 POST = "17900000000000009"
 STORY = "17900000000000077"
+IG_CONVERSATION = "aWdfZAG06MTpJR01lc3NhZA2VUaHJlYWQ6MTc4NDE0MDAwMDAwMDAwMToz"
+FB_CONVERSATION = "t_10223000000000001"
 THREADS = "graph.threads.net/v1.0"
 TH_POST = "18000000000000009"
 
@@ -312,6 +314,47 @@ SAMPLES: dict[tuple[str, ...], Sample] = {
         lambda graph: _published(graph, None),
         {"media": ["https://cdn.example/photo.jpg"]},
     ),
+    ("ig_dm_read", "list"): Sample(
+        lambda graph: graph.on("GET", f"{GRAPH}/me/conversations", {"data": [_conversation(IG_CONVERSATION)]}),
+        {"waiting": True, "since": "2026-01-01"},
+    ),
+    ("ig_dm_read", "get"): Sample(
+        lambda graph: graph.on("GET", f"{GRAPH}/{IG_CONVERSATION}", _conversation(IG_CONVERSATION, more=True)),
+        {"conversation": IG_CONVERSATION},
+    ),
+    ("ig_dm_write", "send"): Sample(
+        lambda graph: (
+            graph.on("GET", f"{GRAPH}/{IG_CONVERSATION}", _conversation(IG_CONVERSATION)),
+            graph.on("POST", f"{GRAPH}/me/messages", {"recipient_id": "9", "message_id": "m_9"}),
+        ),
+        {"target": IG_CONVERSATION, "text": "Hello", "media": ["https://cdn.example/photo.jpg"]},
+    ),
+    ("ig_comment_write", "dm"): Sample(
+        lambda graph: graph.on("POST", f"{GRAPH}/me/messages", {"recipient_id": "9", "message_id": "m_9"}),
+        {"comment": COMMENT, "text": "Sent you the link"},
+    ),
+    ("ig_comment_write", "dm", "already replied"): Sample(
+        lambda graph: graph.respond("POST", f"{GRAPH}/me/messages", meta_error(10900, "Activity already replied to")),
+        {"comment": COMMENT, "text": "Again"},
+    ),
+    ("fb_dm_read", "list"): Sample(
+        lambda graph: graph.on(
+            "GET", f"{GRAPH}/me/conversations", {"data": [_conversation(FB_CONVERSATION, unread_count=1)]}
+        ),
+        {"unread": True},
+    ),
+    ("fb_dm_read", "get"): Sample(
+        lambda graph: graph.on("GET", f"{GRAPH}/{FB_CONVERSATION}", _conversation(FB_CONVERSATION)),
+        {"conversation": FB_CONVERSATION},
+    ),
+    ("fb_dm_write", "send"): Sample(
+        lambda graph: graph.on("POST", f"{GRAPH}/me/messages", {"recipient_id": "9", "message_id": "m_9"}),
+        {"target": "9", "text": "Hello"},
+    ),
+    ("fb_comment_write", "dm"): Sample(
+        lambda graph: graph.on("POST", f"{GRAPH}/me/messages", {"recipient_id": "9", "message_id": "m_9"}),
+        {"comment": FB_COMMENT, "text": "Check your inbox"},
+    ),
     ("threads_profile_read", "get"): Sample(
         lambda graph: graph.on("GET", f"{THREADS}/{TH_ID}", {"id": TH_ID, "username": "language_ranch"})
     ),
@@ -390,6 +433,36 @@ SAMPLES: dict[tuple[str, ...], Sample] = {
         {"id": STORY, "confirm": STORY},
     ),
 }
+
+
+def _conversation(conversation_id: str, *, more: bool = False, **extra) -> dict:
+    """A conversation with a message of each sort the schema has to carry, newest first."""
+    them = {"username": "visitor", "name": "Visitor", "id": "9"}
+    messages: dict = {
+        "data": [
+            {"id": "m_3", "created_time": "2026-12-01T10:00:00+0000", "from": them, "is_unsupported": True},
+            {
+                "id": "m_2",
+                "created_time": "2026-12-01T09:30:00+0000",
+                "from": them,
+                "message": "Look",
+                "attachments": {"data": [{"id": "a", "mime_type": "audio/mpeg", "file_url": "https://cdn.example/a"}]},
+                "reactions": {"data": [{"reaction": "love", "users": [{"id": IG_ID}]}]},
+                "reply_to": {"mid": "m_1"},
+                "story": {"reply_to": {"link": "https://instagram.com/stories/x/1", "id": "1"}},
+            },
+            {"id": "m_1", "created_time": "2026-12-01T09:00:00+0000", "from": {"id": IG_ID}, "message": "Hi"},
+        ]
+    }
+    if more:
+        messages["paging"] = {"next": f"https://graph.facebook.com/v26.0/{conversation_id}/messages?after=X"}
+    return {
+        "id": conversation_id,
+        "updated_time": "2026-12-01T10:00:00+0000",
+        "participants": {"data": [them, {"id": IG_ID}]},
+        "messages": messages,
+        **extra,
+    }
 
 
 def _threads_published(graph: FakeGraph, post: dict | None) -> None:

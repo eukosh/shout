@@ -151,3 +151,84 @@ class Hashtag(BaseModel):
     name: str | None = Field(None, description="Lowercase, without #.")
     url: str | None = None
     asset: ActingAsset
+
+
+class Attachment(BaseModel):
+    kind: Literal["image", "video", "audio", "file"]
+    url: str | None = Field(None, description="Meta's CDN link to the file.")
+    preview_url: str | None = None
+    name: str | None = None
+    mime_type: str | None = None
+    path: str | None = Field(None, description="Where --save put it.")
+
+
+class Reaction(BaseModel):
+    reaction: str | None = Field(None, description="The emoji or Meta's name for it.")
+    users: list[str] = Field(default_factory=list, description="Who reacted, by username.")
+
+
+class Message(BaseModel):
+    """One message in a conversation."""
+
+    id: str
+    created_time: Time | None = None
+    kind: Literal["text", "image", "video", "audio", "file", "share", "story_mention", "story_reply", "unsupported"]
+    text: str | None = None
+    mine: bool = Field(description="Sent by your account.")
+    username: str | None = Field(None, description="Who sent it.")
+    user_id: str | None = Field(None, description="Their Instagram-scoped id (IGSID).")
+    link: str | None = Field(None, description="The shared post, or the story it mentions or answers.")
+    attachments: list[Attachment] | None = None
+    reactions: list[Reaction] | None = None
+    reply_to: str | None = Field(None, description="The message it answers.")
+
+
+class Conversation(BaseModel):
+    """Your account's private messages with one person."""
+
+    id: str
+    username: str | None = Field(None, description="The other person.")
+    user_id: str | None = Field(None, description="Their Instagram-scoped id (IGSID).")
+    updated_time: Time | None = Field(None, description="The latest activity.")
+    last_message: Message | None = Field(None, description="Its text cut to 100 characters.")
+    waiting: bool = Field(description="The last message is theirs.")
+    reply_window_ends: Time | None = Field(
+        None, description="24 h after their last message; absent when it isn't among the last 10."
+    )
+    reply_window_left: int | None = Field(None, description="Seconds left to answer freely; 0 once it closed.")
+    asset: ActingAsset
+
+
+class Conversations(BaseModel):
+    items: list[Conversation]
+    next_cursor: str | None = Field(None, description="Pass as `cursor` to read on. Absent when nothing is left.")
+    note: str
+
+
+class ConversationMessages(Conversation):
+    """A conversation with its messages."""
+
+    messages: list[Message] = Field(description="Oldest first.")
+    note: str | None = None
+
+
+class SentMessage(Written):
+    """What went out: the text, then the media."""
+
+    recipient_id: str
+    conversation_id: str | None = Field(None, description="When the target was a conversation or found through one.")
+    message_ids: list[str] = Field(description="One per message sent, in order.")
+    asset: ActingAsset
+
+
+class PrivateReply(Written):
+    """A private reply to a comment's author."""
+
+    comment_id: str
+    recipient_id: str | None = None
+    message_id: str | None = None
+    already_replied: bool | None = Field(
+        None, description="True when the comment already had its one private reply; success too, nothing sent."
+    )
+    note: str | None = None
+    asset: ActingAsset

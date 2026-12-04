@@ -1,19 +1,21 @@
 import re
 
-from ...core import assets, inputs, pages
+from ...core import assets, inputs, links, pages
 from ...core import deletes as core_deletes
 from ...core.errors import InvalidRequest, SkitError
 from ...core.models import ActingAsset
 from ...core.operation import operation
+from ...meta import messaging
 from ...meta.pages import edge
 from .. import PLATFORM, deletes, graph
-from ..models import Comment, Deleted, WrittenComment
-from .post import node
+from ..models import Comment, Deleted, PrivateReply, WrittenComment
+from .post import SITES, node
 
 FIELDS = "id,message,created_time,from,is_hidden,like_count,comment_count,parent{id},permalink_url"
 PAGE_CAP = 100
 READ_SCOPES = ("pages_read_engagement", "pages_read_user_content")
 WRITE_SCOPES = (*READ_SCOPES, "pages_manage_engagement")
+DM_SCOPES = ("pages_messaging", "pages_manage_metadata")
 COMMENT_ID = re.compile(r"\d+(_\d+)*")
 
 
@@ -37,7 +39,7 @@ def list_replies(comment: str, *, limit: int = 25, cursor: str | None = None) ->
     """The replies under a comment.
 
     Args:
-        comment: The comment's id.
+        comment: The comment's id or link.
         limit: How many replies, 1 to 500.
         cursor: The next_cursor of the previous page, to read on.
     """
@@ -67,7 +69,7 @@ def reply_to_comment(comment: str, text: str | None = None, *, text_file: str | 
     """Reply under a comment as your Page.
 
     Args:
-        comment: The comment's id.
+        comment: The comment's id or link.
         text: What to say.
         text_file: Read the text from this file instead (on the command line, - reads standard input).
     """
@@ -82,7 +84,7 @@ def hide_comment(comment: str) -> WrittenComment:
     """Hide a comment on your Page's post from everyone but its author and their friends.
 
     Args:
-        comment: The comment's id.
+        comment: The comment's id or link.
     """
     return _set_hidden(comment, True)
 
@@ -92,7 +94,7 @@ def unhide_comment(comment: str) -> WrittenComment:
     """Show a hidden comment again.
 
     Args:
-        comment: The comment's id.
+        comment: The comment's id or link.
     """
     return _set_hidden(comment, False)
 
@@ -105,7 +107,7 @@ def delete_comment(comment: str, *, confirm: str | None = None) -> Deleted:
     exact call that deletes it. A comment already gone is success, with already_gone.
 
     Args:
-        comment: The comment's id.
+        comment: The comment's id or link.
         confirm: The comment's id, once the user agreed to delete it.
     """
 
@@ -121,6 +123,24 @@ def delete_comment(comment: str, *, confirm: str | None = None) -> Deleted:
         )
 
     return deletes.delete(comment_id(comment), confirm, fields=FIELDS, plan=plan)
+
+
+@operation(platform=PLATFORM, noun="comment", verb="dm", safety="write", pacing="dm", scopes=DM_SCOPES)
+def dm_commenter(comment: str, *, text: str | None = None, text_file: str | None = None) -> PrivateReply:
+    """Answer a comment privately: a Messenger message from your Page to its author.
+
+    One per comment, within 7 days of it; a repeat is success with already_replied. Their answer shows in
+    `fb dm list`.
+
+    Args:
+        comment: The comment's id or link.
+        text: What to say.
+        text_file: Read the text from this file instead (on the command line, - reads standard input).
+    """
+    sent = messaging.private_reply(graph, comment_id(comment), inputs.text(text, text_file))
+    return PrivateReply.model_validate(
+        {**sent, "note": "Their answer shows in `skit fb dm list`.", "asset": ActingAsset.of(assets.current())}
+    )
 
 
 def _set_hidden(comment: str, hidden: bool) -> WrittenComment:
@@ -139,7 +159,13 @@ def _read_back(comment: str, known: dict, *, post: str | None = None) -> Written
 
 
 def comment_id(comment: str) -> str:
+    """A comment's id, also from a link carrying `comment_id` (and `reply_comment_id` for a reply)."""
     given = comment.strip()
+    if (found := links.parts(given, sites=SITES)) is not None:
+        segments, query = found
+        on = query.get("story_fbid") or next((part for part in reversed(segments) if part.isdigit()), None)
+        if (reply := query.get("reply_comment_id") or query.get("comment_id")) and on:
+            given = f"{on}_{reply}"
     if not COMMENT_ID.fullmatch(given):
         raise InvalidRequest(f"{given!r} is not a comment id. Comments are named by id, as `comment list` shows.")
     return given

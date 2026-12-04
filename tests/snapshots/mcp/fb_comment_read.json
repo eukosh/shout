@@ -32,7 +32,7 @@
           }
         ],
         "default": null,
-        "description": "The comment's id. Applies to: replies."
+        "description": "The comment's id or link. Applies to: replies."
       },
       "cursor": {
         "anyOf": [
