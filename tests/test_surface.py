@@ -25,7 +25,7 @@ from social_kit.core.models import Written
 from social_kit.core.operation import info
 from social_kit.mcp_server import LocalTool, build_server
 
-from .fakes import write_login
+from .fakes import write_login, write_threads_login
 from .samples import SAMPLES
 
 SNAPSHOTS = Path(__file__).parent / "snapshots" / "mcp"
@@ -128,6 +128,7 @@ async def test_tool_surface_matches_snapshots(mcp):
 @pytest.mark.anyio
 async def test_every_method_output_validates_against_its_tool_schema(mcp, config_dir, fake_graph):
     write_login(config_dir)
+    write_threads_login(config_dir)
     tools = await mcp.list_tools()
     # A delete tool picks its operation by `kind`, a tool without parameters has one "" method, the rest `method`.
     selectors = {tool.name: "kind" if tool.name.endswith("_delete") else "method" for tool in tools}

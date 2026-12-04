@@ -12,6 +12,7 @@ from .fakes import (
     FB_POST,
     IG_ID,
     PAGE_ID,
+    TH_ID,
     FakeGraph,
     account_insight,
     fb_comment,
@@ -25,6 +26,7 @@ from .fakes import (
     media_insight,
     meta_error,
     series_insight,
+    th_post,
 )
 
 GRAPH = "graph.facebook.com/v26.0"
@@ -35,6 +37,8 @@ POST = "17900000000000009"
 STORY = "17900000000000077"
 IG_CONVERSATION = "aWdfZAG06MTpJR01lc3NhZA2VUaHJlYWQ6MTc4NDE0MDAwMDAwMDAwMToz"
 FB_CONVERSATION = "t_10223000000000001"
+THREADS = "graph.threads.net/v1.0"
+TH_POST = "18000000000000009"
 
 
 @dataclass(frozen=True)
@@ -351,6 +355,42 @@ SAMPLES: dict[tuple[str, ...], Sample] = {
         lambda graph: graph.on("POST", f"{GRAPH}/me/messages", {"recipient_id": "9", "message_id": "m_9"}),
         {"comment": FB_COMMENT, "text": "Check your inbox"},
     ),
+    ("threads_profile_read", "get"): Sample(
+        lambda graph: graph.on("GET", f"{THREADS}/{TH_ID}", {"id": TH_ID, "username": "language_ranch"})
+    ),
+    ("threads_post_read", "list"): Sample(
+        lambda graph: graph.on(
+            "GET",
+            f"{THREADS}/{TH_ID}/threads",
+            graph_page([th_post(), th_post("2", "B", media_type="REPOST_FACADE")], after="A", edge=f"{TH_ID}/threads"),
+        ),
+        {"limit": 2},
+    ),
+    ("threads_post_read", "get"): Sample(
+        lambda graph: graph.on("GET", f"{THREADS}/{TH_POST}", th_post(TH_POST, media_type="CAROUSEL_ALBUM")),
+        {"post": TH_POST},
+    ),
+    ("threads_post_read", "quota"): Sample(
+        lambda graph: graph.on(
+            "GET",
+            f"{THREADS}/{TH_ID}/threads_publishing_limit",
+            {"data": [{"quota_usage": 2, "config": {"quota_total": 250, "quota_duration": 86400}}]},
+        )
+    ),
+    ("threads_post_write", "create"): Sample(
+        lambda graph: _threads_published(graph, th_post(TH_POST, media_type="IMAGE")),
+        {"media": ["https://cdn.example/photo.jpg"], "text": "Ranch day", "alt_text": ["A horse"]},
+    ),
+    ("threads_post_write", "create", "read-back-failed"): Sample(
+        lambda graph: _threads_published(graph, None), {"text": "Ranch day", "who_can_reply": "followers"}
+    ),
+    ("threads_delete", "post"): Sample(
+        lambda graph: (
+            graph.on("GET", f"{THREADS}/{TH_POST}", th_post(TH_POST)),
+            graph.on("DELETE", f"{THREADS}/{TH_POST}", {"success": True, "deleted_id": TH_POST}),
+        ),
+        {"id": TH_POST, "confirm": TH_POST},
+    ),
     ("ig_post_write", "create", "reel"): Sample(
         lambda graph: _published(graph, ig_media(POST, media_type="VIDEO", media_product_type="REELS")),
         {"media": ["https://cdn.example/clip.mp4"], "cover": "https://cdn.example/cover.jpg", "no_feed": True},
@@ -423,6 +463,13 @@ def _conversation(conversation_id: str, *, more: bool = False, **extra) -> dict:
         "messages": messages,
         **extra,
     }
+
+
+def _threads_published(graph: FakeGraph, post: dict | None) -> None:
+    graph.on("POST", f"{THREADS}/{TH_ID}/threads", {"id": "TC1"})
+    graph.on("GET", f"{THREADS}/TC1", {"status": "FINISHED"})
+    graph.on("POST", f"{THREADS}/{TH_ID}/threads_publish", {"id": TH_POST})
+    graph.on("GET", f"{THREADS}/{TH_POST}", post or {}, status=200 if post else 500)
 
 
 def _published(graph: FakeGraph, post: dict | None) -> None:
