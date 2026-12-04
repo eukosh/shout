@@ -16,6 +16,7 @@ from .fakes import (
     FB_VIDEO,
     IG_ID,
     PAGE_ID,
+    TH_ID,
     FakeGraph,
     account_insight,
     fb_comment,
@@ -30,6 +31,8 @@ from .fakes import (
     media_insight,
     meta_error,
     series_insight,
+    th_post,
+    th_reply,
 )
 
 GRAPH = "graph.facebook.com/v26.0"
@@ -38,6 +41,11 @@ COMMENT = "17950000000000001"
 HASHTAG_ID = "17843853986012965"
 POST = "17900000000000009"
 STORY = "17900000000000077"
+IG_CONVERSATION = "aWdfZAG06MTpJR01lc3NhZA2VUaHJlYWQ6MTc4NDE0MDAwMDAwMDAwMToz"
+FB_CONVERSATION = "t_10223000000000001"
+THREADS = "graph.threads.net/v1.0"
+TH_POST = "18000000000000009"
+TH_REPLY = "18000000000000101"
 
 
 @dataclass(frozen=True)
@@ -55,6 +63,9 @@ def _hashtag(graph: FakeGraph) -> None:
 
 
 SAMPLES: dict[tuple[str, ...], Sample] = {
+    # Tools without parameters read local files only; "" stands for their one method.
+    ("setup_guide", ""): Sample(lambda graph: None),
+    ("auth_status", ""): Sample(lambda graph: None),
     ("ig_profile_read", "get"): Sample(lambda graph: graph.on("GET", f"{GRAPH}/{IG_ID}", ig_user())),
     ("ig_post_read", "list"): Sample(
         lambda graph: graph.on("GET", MEDIA, graph_page([ig_media(), ig_media("2", "B", caption=None)], after="A")),
@@ -125,6 +136,33 @@ SAMPLES: dict[tuple[str, ...], Sample] = {
             {"data": [{"media_id": "1", "media_owner_username": "friend"}], "paging": {"cursors": {"after": "A"}}},
         ),
         {"limit": 1},
+    ),
+    ("ig_collab_write", "accept"): Sample(
+        lambda graph: graph.on("POST", f"{GRAPH}/{IG_ID}/collaboration_invites", {"success": True}),
+        {"invite": POST},
+    ),
+    ("ig_collab_write", "decline"): Sample(
+        lambda graph: graph.on("POST", f"{GRAPH}/{IG_ID}/collaboration_invites", {"success": True}),
+        {"invite": POST},
+    ),
+    ("ig_post_write", "like"): Sample(
+        lambda graph: graph.on("POST", f"{GRAPH}/{IG_ID}/likes", {"success": True}),
+        {"post": POST},
+    ),
+    ("ig_post_write", "unlike"): Sample(
+        lambda graph: graph.on("DELETE", f"{GRAPH}/{IG_ID}/likes", {"success": True}),
+        {"post": POST},
+    ),
+    ("ig_mention_read", "get"): Sample(
+        lambda graph: graph.respond("GET", f"{GRAPH}/{IG_ID}", _mention_node),
+        {"link": "https://www.instagram.com/p/DfARgC_sXEI/", "from_": "@uncle_sams_donuts"},
+    ),
+    ("ig_mention_write", "reply"): Sample(
+        lambda graph: (
+            graph.respond("GET", f"{GRAPH}/{IG_ID}", _mention_node),
+            graph.on("POST", f"{GRAPH}/{IG_ID}/mentions", {"id": COMMENT}),
+        ),
+        {"link": "DfARgC_sXEI", "text": "Thanks!", "from_": "uncle_sams_donuts", "comment": COMMENT},
     ),
     ("ig_audio_read", "search"): Sample(
         lambda graph: graph.on(
@@ -348,9 +386,202 @@ SAMPLES: dict[tuple[str, ...], Sample] = {
         lambda graph: _published(graph, None),
         {"media": ["https://cdn.example/photo.jpg"]},
     ),
+    ("ig_dm_read", "list"): Sample(
+        lambda graph: graph.on("GET", f"{GRAPH}/me/conversations", {"data": [_conversation(IG_CONVERSATION)]}),
+        {"waiting": True, "since": "2026-01-01"},
+    ),
+    ("ig_dm_read", "get"): Sample(
+        lambda graph: graph.on("GET", f"{GRAPH}/{IG_CONVERSATION}", _conversation(IG_CONVERSATION, more=True)),
+        {"conversation": IG_CONVERSATION},
+    ),
+    ("ig_dm_write", "send"): Sample(
+        lambda graph: (
+            graph.on("GET", f"{GRAPH}/{IG_CONVERSATION}", _conversation(IG_CONVERSATION)),
+            graph.on("POST", f"{GRAPH}/me/messages", {"recipient_id": "9", "message_id": "m_9"}),
+        ),
+        {"target": IG_CONVERSATION, "text": "Hello", "media": ["https://cdn.example/photo.jpg"]},
+    ),
+    ("ig_comment_write", "dm"): Sample(
+        lambda graph: graph.on("POST", f"{GRAPH}/me/messages", {"recipient_id": "9", "message_id": "m_9"}),
+        {"comment": COMMENT, "text": "Sent you the link"},
+    ),
+    ("ig_comment_write", "dm", "already replied"): Sample(
+        lambda graph: graph.respond("POST", f"{GRAPH}/me/messages", meta_error(10900, "Activity already replied to")),
+        {"comment": COMMENT, "text": "Again"},
+    ),
+    ("fb_dm_read", "list"): Sample(
+        lambda graph: graph.on(
+            "GET", f"{GRAPH}/me/conversations", {"data": [_conversation(FB_CONVERSATION, unread_count=1)]}
+        ),
+        {"unread": True},
+    ),
+    ("fb_dm_read", "get"): Sample(
+        lambda graph: graph.on("GET", f"{GRAPH}/{FB_CONVERSATION}", _conversation(FB_CONVERSATION)),
+        {"conversation": FB_CONVERSATION},
+    ),
+    ("ig_dm_write", "send", "reply as a human agent"): Sample(
+        lambda graph: graph.on("POST", f"{GRAPH}/me/messages", {"recipient_id": "9", "message_id": "m_9"}),
+        {"target": "9", "text": "Sorry for the wait", "reply_to": "m_1", "human_agent": True},
+    ),
+    ("ig_dm_write", "react"): Sample(
+        lambda graph: (
+            graph.on("GET", f"{GRAPH}/m_1", {"id": "m_1", "from": {"username": "visitor", "id": "9"}}),
+            graph.on("POST", f"{GRAPH}/me/messages", {"recipient_id": "9"}),
+        ),
+        {"message": "m_1"},
+    ),
+    ("ig_dm_write", "unreact"): Sample(
+        lambda graph: (
+            graph.on("GET", f"{GRAPH}/m_1", {"id": "m_1", "from": {"username": "visitor", "id": "9"}}),
+            graph.on("POST", f"{GRAPH}/me/messages", {"recipient_id": "9"}),
+        ),
+        {"message": "m_1"},
+    ),
+    ("ig_dm_write", "seen"): Sample(
+        lambda graph: (
+            graph.on("GET", f"{GRAPH}/{IG_CONVERSATION}", _conversation(IG_CONVERSATION)),
+            graph.on("POST", f"{GRAPH}/me/messages", {"recipient_id": "9"}),
+        ),
+        {"target": IG_CONVERSATION},
+    ),
+    ("ig_dm_write", "block"): Sample(
+        lambda graph: graph.on("POST", f"{GRAPH}/me/moderate_conversations", {"success": True}),
+        {"target": "9"},
+    ),
+    ("ig_dm_write", "unblock"): Sample(
+        lambda graph: graph.on("POST", f"{GRAPH}/me/moderate_conversations", {"success": True}),
+        {"target": "9"},
+    ),
+    ("ig_dm_write", "spam"): Sample(
+        lambda graph: graph.on("POST", f"{GRAPH}/me/moderate_conversations", {"success": "true"}),
+        {"target": "9"},
+    ),
+    ("fb_dm_write", "send"): Sample(
+        lambda graph: graph.on("POST", f"{GRAPH}/me/messages", {"recipient_id": "9", "message_id": "m_9"}),
+        {"target": "9", "text": "Hello"},
+    ),
+    ("fb_dm_write", "react"): Sample(
+        lambda graph: (
+            graph.on("GET", f"{GRAPH}/m_1", {"id": "m_1", "from": {"name": "Ann Visitor", "id": "9"}}),
+            graph.on("POST", f"{GRAPH}/me/messages", {"recipient_id": "9"}),
+        ),
+        {"message": "m_1", "reaction": "😍"},
+    ),
+    ("fb_dm_write", "unreact"): Sample(
+        lambda graph: (
+            graph.on("GET", f"{GRAPH}/m_1", {"id": "m_1", "from": {"name": "Ann Visitor", "id": "9"}}),
+            graph.on("POST", f"{GRAPH}/me/messages", {"recipient_id": "9"}),
+        ),
+        {"message": "m_1"},
+    ),
+    ("fb_dm_write", "seen"): Sample(
+        lambda graph: graph.on("POST", f"{GRAPH}/me/messages", {"recipient_id": "9"}),
+        {"target": "9"},
+    ),
+    ("fb_dm_write", "block"): Sample(
+        lambda graph: graph.on("POST", f"{GRAPH}/me/moderate_conversations", {"success": True}),
+        {"target": "9"},
+    ),
+    ("fb_dm_write", "unblock"): Sample(
+        lambda graph: graph.on("POST", f"{GRAPH}/me/moderate_conversations", {"success": True}),
+        {"target": "9"},
+    ),
+    ("fb_dm_write", "spam"): Sample(
+        lambda graph: graph.on("POST", f"{GRAPH}/me/moderate_conversations", {"success": True}),
+        {"target": "9"},
+    ),
+    ("fb_comment_write", "dm"): Sample(
+        lambda graph: graph.on("POST", f"{GRAPH}/me/messages", {"recipient_id": "9", "message_id": "m_9"}),
+        {"comment": FB_COMMENT, "text": "Check your inbox"},
+    ),
+    ("threads_profile_read", "get"): Sample(
+        lambda graph: graph.on("GET", f"{THREADS}/{TH_ID}", {"id": TH_ID, "username": "language_ranch"})
+    ),
+    ("threads_post_read", "list"): Sample(
+        lambda graph: graph.on(
+            "GET",
+            f"{THREADS}/{TH_ID}/threads",
+            graph_page([th_post(), th_post("2", "B", media_type="REPOST_FACADE")], after="A", edge=f"{TH_ID}/threads"),
+        ),
+        {"limit": 2},
+    ),
+    ("threads_post_read", "get"): Sample(
+        lambda graph: graph.on("GET", f"{THREADS}/{TH_POST}", th_post(TH_POST, media_type="CAROUSEL_ALBUM")),
+        {"post": TH_POST},
+    ),
+    ("threads_post_read", "quota"): Sample(
+        lambda graph: graph.on(
+            "GET",
+            f"{THREADS}/{TH_ID}/threads_publishing_limit",
+            {"data": [{"quota_usage": 2, "config": {"quota_total": 250, "quota_duration": 86400}}]},
+        )
+    ),
+    ("threads_post_write", "create"): Sample(
+        lambda graph: _threads_published(graph, th_post(TH_POST, media_type="IMAGE")),
+        {"media": ["https://cdn.example/photo.jpg"], "text": "Ranch day", "alt_text": ["A horse"]},
+    ),
+    ("threads_post_write", "create", "read-back-failed"): Sample(
+        lambda graph: _threads_published(graph, None), {"text": "Ranch day", "who_can_reply": "followers"}
+    ),
+    ("threads_delete", "post"): Sample(
+        lambda graph: (
+            graph.on("GET", f"{THREADS}/{TH_POST}", th_post(TH_POST)),
+            graph.on("DELETE", f"{THREADS}/{TH_POST}", {"success": True, "deleted_id": TH_POST}),
+        ),
+        {"id": TH_POST, "confirm": TH_POST},
+    ),
+    ("threads_reply_read", "list"): Sample(
+        lambda graph: graph.on(
+            "GET",
+            f"{THREADS}/{TH_POST}/conversation",
+            graph_page([th_reply(), th_reply("2", "B", replied_to={"id": TH_REPLY})], edge=f"{TH_POST}/conversation"),
+        ),
+        {"target": TH_POST, "all": True},
+    ),
+    ("threads_reply_write", "create"): Sample(
+        lambda graph: _threads_published(graph, th_reply(TH_POST, media_type="IMAGE", is_reply_owned_by_me=True)),
+        {"target": TH_REPLY, "media": ["https://cdn.example/photo.jpg"], "text": "Thanks!"},
+    ),
+    ("threads_reply_write", "create", "read-back-failed"): Sample(
+        lambda graph: _threads_published(graph, None), {"target": TH_REPLY, "text": "Thanks!"}
+    ),
+    ("threads_reply_write", "hide"): Sample(
+        lambda graph: (
+            graph.on("POST", f"{THREADS}/{TH_REPLY}/manage_reply", {"success": True}),
+            graph.on("GET", f"{THREADS}/{TH_REPLY}", th_reply(TH_REPLY, hide_status="HIDDEN")),
+        ),
+        {"reply": TH_REPLY},
+    ),
+    ("threads_reply_write", "unhide"): Sample(
+        lambda graph: (
+            graph.on("POST", f"{THREADS}/{TH_REPLY}/manage_reply", {"success": True}),
+            graph.on("GET", f"{THREADS}/{TH_REPLY}", {}, status=500),
+        ),
+        {"reply": TH_REPLY},
+    ),
+    ("threads_delete", "reply"): Sample(
+        lambda graph: (
+            graph.on("GET", f"{THREADS}/{TH_REPLY}", th_reply(TH_REPLY, is_reply_owned_by_me=True)),
+            graph.on("DELETE", f"{THREADS}/{TH_REPLY}", {"success": True, "deleted_id": TH_REPLY}),
+        ),
+        {"id": TH_REPLY, "confirm": TH_REPLY},
+    ),
     ("ig_post_write", "create", "reel"): Sample(
         lambda graph: _published(graph, ig_media(POST, media_type="VIDEO", media_product_type="REELS")),
         {"media": ["https://cdn.example/clip.mp4"], "cover": "https://cdn.example/cover.jpg", "no_feed": True},
+    ),
+    ("ig_post_write", "create", "extras"): Sample(
+        lambda graph: _published(graph, ig_media(POST, media_type="VIDEO", media_product_type="REELS")),
+        {
+            "media": ["https://cdn.example/clip.mp4"],
+            "caption": "Which?",
+            "collaborator": ["@friend"],
+            "tag": ["@rider:0.2,0.3"],
+            "location": "110843418940484",
+            "audio": "587784541076604",
+            "trial": "auto",
+            "poll": "A|B",
+        },
     ),
     ("ig_post_write", "create", "carousel"): Sample(
         lambda graph: _published(graph, ig_media(POST, media_type="CAROUSEL_ALBUM")),
@@ -390,6 +621,55 @@ SAMPLES: dict[tuple[str, ...], Sample] = {
         {"id": STORY, "confirm": STORY},
     ),
 }
+
+
+def _conversation(conversation_id: str, *, more: bool = False, **extra) -> dict:
+    """A conversation with a message of each sort the schema has to carry, newest first."""
+    them = {"username": "visitor", "name": "Visitor", "id": "9"}
+    messages: dict = {
+        "data": [
+            {"id": "m_3", "created_time": "2026-12-01T10:00:00+0000", "from": them, "is_unsupported": True},
+            {
+                "id": "m_2",
+                "created_time": "2026-12-01T09:30:00+0000",
+                "from": them,
+                "message": "Look",
+                "attachments": {"data": [{"id": "a", "mime_type": "audio/mpeg", "file_url": "https://cdn.example/a"}]},
+                "reactions": {"data": [{"reaction": "love", "users": [{"id": IG_ID}]}]},
+                "reply_to": {"mid": "m_1"},
+                "story": {"reply_to": {"link": "https://instagram.com/stories/x/1", "id": "1"}},
+            },
+            {"id": "m_1", "created_time": "2026-12-01T09:00:00+0000", "from": {"id": IG_ID}, "message": "Hi"},
+        ]
+    }
+    if more:
+        messages["paging"] = {"next": f"https://graph.facebook.com/v26.0/{conversation_id}/messages?after=X"}
+    return {
+        "id": conversation_id,
+        "updated_time": "2026-12-01T10:00:00+0000",
+        "participants": {"data": [them, {"id": IG_ID}]},
+        "messages": messages,
+        **extra,
+    }
+
+
+def _mention_node(request: httpx.Request) -> httpx.Response:
+    """GET /{ig-user-id}: the author's posts through business discovery, or the mentioned post."""
+    if request.url.params["fields"].startswith("mentioned_media"):
+        comment = ig_comment(COMMENT)
+        mention = {**ig_media(POST, username="uncle_sams_donuts"), "comments": {"data": [comment]}}
+        for key in ("permalink", "shortcode", "is_comment_enabled", "media_product_type"):
+            mention.pop(key)
+        return httpx.Response(200, json={"mentioned_media": mention, "id": IG_ID})
+    media = {"data": [{"id": POST, "permalink": "https://www.instagram.com/p/DfARgC_sXEI/"}], "paging": {}}
+    return httpx.Response(200, json={"business_discovery": {"media": media}, "id": IG_ID})
+
+
+def _threads_published(graph: FakeGraph, post: dict | None) -> None:
+    graph.on("POST", f"{THREADS}/{TH_ID}/threads", {"id": "TC1"})
+    graph.on("GET", f"{THREADS}/TC1", {"status": "FINISHED"})
+    graph.on("POST", f"{THREADS}/{TH_ID}/threads_publish", {"id": TH_POST})
+    graph.on("GET", f"{THREADS}/{TH_POST}", post or {}, status=200 if post else 500)
 
 
 def _published(graph: FakeGraph, post: dict | None) -> None:

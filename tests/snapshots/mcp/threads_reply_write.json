@@ -1,0 +1,612 @@
+{
+  "annotations": {
+    "destructive_hint": true,
+    "idempotent_hint": false,
+    "open_world_hint": null,
+    "read_only_hint": false,
+    "title": null
+  },
+  "description": "method create: Reply to a post or a reply. A reply is a post in its own right: no media is a text reply, one image or\nvideo an image or video reply, 2 to 20 a carousel.\n\nA local file reaches Meta through a temporary Cloudflare Quick Tunnel that lasts only this command\n(needs cloudflared installed); a URL must be public. Images: JPEG or PNG up to 8 MB. Videos: MP4 or MOV\nup to 5 min and 1 GB. Text: up to 500 characters, emoji counting as their UTF-8 bytes; Meta checks it.\n1,000 replies per 24 h (`post quota`). In development mode Threads reaches your own posts, the replies\nunder them and Threads Testers' posts only.\n\nmethod hide: Hide a top-level reply under your post, and the replies under it, from everyone but its author.\nMeta can't hide a nested reply on its own.\n\nmethod unhide: Show a hidden reply again.",
+  "input_schema": {
+    "additionalProperties": false,
+    "properties": {
+      "alt_text": {
+        "anyOf": [
+          {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Text describing a media item for screen readers; repeat for each item, in order. Applies to: create."
+      },
+      "asset": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Which of your Threads accounts to act as: id, @username or exact name. Omit for the default. Applies to: create, hide, unhide."
+      },
+      "link": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "A URL shown as a link card. Text replies only. Applies to: create."
+      },
+      "media": {
+        "anyOf": [
+          {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Images and videos, in order: local files, or URLs starting with http:// or https://. Applies to: create."
+      },
+      "method": {
+        "enum": [
+          "create",
+          "hide",
+          "unhide"
+        ],
+        "type": "string"
+      },
+      "reply": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "The reply's id, or your own reply's link or shortcode. Applies to: hide, unhide."
+      },
+      "target": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "The post or reply to answer: its id, or your own one's link or shortcode. Applies to: create."
+      },
+      "text": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "What to say. Needed without media. Applies to: create."
+      },
+      "text_file": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Read the text from this file instead (on the command line, - reads standard input). Applies to: create."
+      },
+      "topic": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "One topic tag: 1 to 50 characters, without . or &. Applies to: create."
+      },
+      "who_can_reply": {
+        "anyOf": [
+          {
+            "enum": [
+              "everyone",
+              "following",
+              "followers",
+              "mentioned",
+              "author"
+            ],
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Who may reply to it: everyone (default), following (accounts you follow), followers, mentioned (accounts mentioned in the text) or author (only you). Applies to: create."
+      }
+    },
+    "required": [
+      "method"
+    ],
+    "type": "object"
+  },
+  "output_schema": {
+    "discriminator": {
+      "propertyName": "method"
+    },
+    "oneOf": [
+      {
+        "properties": {
+          "method": {
+            "const": "create"
+          },
+          "result": {
+            "description": "The reply as it stands after the write.",
+            "properties": {
+              "alt_text": {
+                "type": "string"
+              },
+              "asset": {
+                "description": "The asset that acted.",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "username": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id"
+                ],
+                "type": "object"
+              },
+              "details": {
+                "properties": {
+                  "pacing": {
+                    "description": "How fast this asset was being written to before this write, from every skit process on this machine.",
+                    "properties": {
+                      "last_write": {
+                        "description": "When the latest of them was.",
+                        "format": "date-time",
+                        "type": "string"
+                      },
+                      "limit": {
+                        "description": "Meta's block or limit on this asset still in effect, as its reason.",
+                        "type": "string"
+                      },
+                      "limit_until": {
+                        "description": "When that limit should end.",
+                        "format": "date-time",
+                        "type": "string"
+                      },
+                      "writes_last_hour": {
+                        "description": "Earlier writes on this asset in the past hour.",
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "writes_last_hour"
+                    ],
+                    "type": "object"
+                  }
+                },
+                "type": "object"
+              },
+              "has_replies": {
+                "type": "boolean"
+              },
+              "hide_status": {
+                "description": "HIDDEN when hidden, NOT_HUSHED or UNHUSHED when shown; also COVERED, BLOCKED, RESTRICTED.",
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "is_quote_post": {
+                "type": "boolean"
+              },
+              "is_reply_owned_by_me": {
+                "type": "boolean"
+              },
+              "kind": {
+                "description": "Absent when reading a hidden or shown reply back failed.",
+                "enum": [
+                  "text",
+                  "image",
+                  "video",
+                  "carousel",
+                  "audio",
+                  "repost"
+                ],
+                "type": "string"
+              },
+              "link_attachment_url": {
+                "type": "string"
+              },
+              "media_url": {
+                "description": "The image or video file.",
+                "type": "string"
+              },
+              "note": {
+                "description": "Set when reading the reply back failed; the write went through.",
+                "type": "string"
+              },
+              "permalink": {
+                "type": "string"
+              },
+              "replied_to": {
+                "description": "The id of the post or reply it answers.",
+                "type": "string"
+              },
+              "root_post": {
+                "description": "The id of the post the conversation started from.",
+                "type": "string"
+              },
+              "shortcode": {
+                "type": "string"
+              },
+              "text": {
+                "type": "string"
+              },
+              "thumbnail_url": {
+                "description": "A video's cover image.",
+                "type": "string"
+              },
+              "timestamp": {
+                "description": "When it was published.",
+                "format": "date-time",
+                "type": "string"
+              },
+              "topic_tag": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string"
+              },
+              "username": {
+                "description": "The author.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "url",
+              "asset"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "method",
+          "result"
+        ],
+        "type": "object"
+      },
+      {
+        "properties": {
+          "method": {
+            "const": "hide"
+          },
+          "result": {
+            "description": "The reply as it stands after the write.",
+            "properties": {
+              "alt_text": {
+                "type": "string"
+              },
+              "asset": {
+                "description": "The asset that acted.",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "username": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id"
+                ],
+                "type": "object"
+              },
+              "details": {
+                "properties": {
+                  "pacing": {
+                    "description": "How fast this asset was being written to before this write, from every skit process on this machine.",
+                    "properties": {
+                      "last_write": {
+                        "description": "When the latest of them was.",
+                        "format": "date-time",
+                        "type": "string"
+                      },
+                      "limit": {
+                        "description": "Meta's block or limit on this asset still in effect, as its reason.",
+                        "type": "string"
+                      },
+                      "limit_until": {
+                        "description": "When that limit should end.",
+                        "format": "date-time",
+                        "type": "string"
+                      },
+                      "writes_last_hour": {
+                        "description": "Earlier writes on this asset in the past hour.",
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "writes_last_hour"
+                    ],
+                    "type": "object"
+                  }
+                },
+                "type": "object"
+              },
+              "has_replies": {
+                "type": "boolean"
+              },
+              "hide_status": {
+                "description": "HIDDEN when hidden, NOT_HUSHED or UNHUSHED when shown; also COVERED, BLOCKED, RESTRICTED.",
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "is_quote_post": {
+                "type": "boolean"
+              },
+              "is_reply_owned_by_me": {
+                "type": "boolean"
+              },
+              "kind": {
+                "description": "Absent when reading a hidden or shown reply back failed.",
+                "enum": [
+                  "text",
+                  "image",
+                  "video",
+                  "carousel",
+                  "audio",
+                  "repost"
+                ],
+                "type": "string"
+              },
+              "link_attachment_url": {
+                "type": "string"
+              },
+              "media_url": {
+                "description": "The image or video file.",
+                "type": "string"
+              },
+              "note": {
+                "description": "Set when reading the reply back failed; the write went through.",
+                "type": "string"
+              },
+              "permalink": {
+                "type": "string"
+              },
+              "replied_to": {
+                "description": "The id of the post or reply it answers.",
+                "type": "string"
+              },
+              "root_post": {
+                "description": "The id of the post the conversation started from.",
+                "type": "string"
+              },
+              "shortcode": {
+                "type": "string"
+              },
+              "text": {
+                "type": "string"
+              },
+              "thumbnail_url": {
+                "description": "A video's cover image.",
+                "type": "string"
+              },
+              "timestamp": {
+                "description": "When it was published.",
+                "format": "date-time",
+                "type": "string"
+              },
+              "topic_tag": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string"
+              },
+              "username": {
+                "description": "The author.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "url",
+              "asset"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "method",
+          "result"
+        ],
+        "type": "object"
+      },
+      {
+        "properties": {
+          "method": {
+            "const": "unhide"
+          },
+          "result": {
+            "description": "The reply as it stands after the write.",
+            "properties": {
+              "alt_text": {
+                "type": "string"
+              },
+              "asset": {
+                "description": "The asset that acted.",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "username": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id"
+                ],
+                "type": "object"
+              },
+              "details": {
+                "properties": {
+                  "pacing": {
+                    "description": "How fast this asset was being written to before this write, from every skit process on this machine.",
+                    "properties": {
+                      "last_write": {
+                        "description": "When the latest of them was.",
+                        "format": "date-time",
+                        "type": "string"
+                      },
+                      "limit": {
+                        "description": "Meta's block or limit on this asset still in effect, as its reason.",
+                        "type": "string"
+                      },
+                      "limit_until": {
+                        "description": "When that limit should end.",
+                        "format": "date-time",
+                        "type": "string"
+                      },
+                      "writes_last_hour": {
+                        "description": "Earlier writes on this asset in the past hour.",
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "writes_last_hour"
+                    ],
+                    "type": "object"
+                  }
+                },
+                "type": "object"
+              },
+              "has_replies": {
+                "type": "boolean"
+              },
+              "hide_status": {
+                "description": "HIDDEN when hidden, NOT_HUSHED or UNHUSHED when shown; also COVERED, BLOCKED, RESTRICTED.",
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "is_quote_post": {
+                "type": "boolean"
+              },
+              "is_reply_owned_by_me": {
+                "type": "boolean"
+              },
+              "kind": {
+                "description": "Absent when reading a hidden or shown reply back failed.",
+                "enum": [
+                  "text",
+                  "image",
+                  "video",
+                  "carousel",
+                  "audio",
+                  "repost"
+                ],
+                "type": "string"
+              },
+              "link_attachment_url": {
+                "type": "string"
+              },
+              "media_url": {
+                "description": "The image or video file.",
+                "type": "string"
+              },
+              "note": {
+                "description": "Set when reading the reply back failed; the write went through.",
+                "type": "string"
+              },
+              "permalink": {
+                "type": "string"
+              },
+              "replied_to": {
+                "description": "The id of the post or reply it answers.",
+                "type": "string"
+              },
+              "root_post": {
+                "description": "The id of the post the conversation started from.",
+                "type": "string"
+              },
+              "shortcode": {
+                "type": "string"
+              },
+              "text": {
+                "type": "string"
+              },
+              "thumbnail_url": {
+                "description": "A video's cover image.",
+                "type": "string"
+              },
+              "timestamp": {
+                "description": "When it was published.",
+                "format": "date-time",
+                "type": "string"
+              },
+              "topic_tag": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string"
+              },
+              "username": {
+                "description": "The author.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "url",
+              "asset"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "method",
+          "result"
+        ],
+        "type": "object"
+      }
+    ],
+    "type": "object"
+  }
+}

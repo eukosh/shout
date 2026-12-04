@@ -1,19 +1,22 @@
+import itertools
 from typing import Literal
 
-from ...core import assets, inputs, pages
+from ...core import assets, inputs, links, pages
 from ...core import deletes as core_deletes
 from ...core.errors import InvalidRequest, SkitError
 from ...core.models import ActingAsset
 from ...core.operation import operation
+from ...meta import messaging
 from ...meta.pages import edge
 from .. import PLATFORM, deletes, graph
-from ..models import Comment, Deleted, WrittenComment
-from .post import post_id
+from ..models import Comment, Deleted, PrivateReply, WrittenComment
+from .post import SITES, post_id
 
 FIELDS = "id,text,timestamp,username,from,hidden,like_count,parent_id,media{id,permalink}"
 PAGE_CAP = 50
 """Meta returns at most 50 comments per request."""
 SCOPES = ("instagram_basic", "instagram_manage_comments", "pages_read_engagement")
+DM_SCOPES = ("instagram_basic", "instagram_manage_comments", "pages_messaging")
 EDGES = {"newest": "comments", "top": "ordered_comments"}
 
 
@@ -40,7 +43,7 @@ def list_replies(comment: str, *, limit: int = 25, cursor: str | None = None) ->
     """The replies under a comment.
 
     Args:
-        comment: The comment's id.
+        comment: The comment's id or link.
         limit: How many replies, 1 to 500.
         cursor: The next_cursor of the previous page, to read on.
     """
@@ -68,7 +71,7 @@ def reply_to_comment(comment: str, text: str | None = None, *, text_file: str | 
     """Reply under a comment. Meta takes replies to top-level comments only and refuses hidden ones.
 
     Args:
-        comment: The comment's id.
+        comment: The comment's id or link.
         text: What to say.
         text_file: Read the text from this file instead (on the command line, - reads standard input).
     """
@@ -83,7 +86,7 @@ def hide_comment(comment: str) -> WrittenComment:
     """Hide a comment on your post from everyone but its author. Your own comments always show.
 
     Args:
-        comment: The comment's id.
+        comment: The comment's id or link.
     """
     return _set_hidden(comment, True)
 
@@ -93,7 +96,7 @@ def unhide_comment(comment: str) -> WrittenComment:
     """Show a hidden comment again.
 
     Args:
-        comment: The comment's id.
+        comment: The comment's id or link.
     """
     return _set_hidden(comment, False)
 
@@ -106,7 +109,7 @@ def delete_comment(comment: str, *, confirm: str | None = None) -> Deleted:
     exact call that deletes it. A comment already gone is success, with already_gone.
 
     Args:
-        comment: The comment's id.
+        comment: The comment's id or link.
         confirm: The comment's id, once the user agreed to delete it.
     """
     asset = assets.current()
@@ -125,6 +128,29 @@ def delete_comment(comment: str, *, confirm: str | None = None) -> Deleted:
     return deletes.delete(comment_id(comment), confirm, fields=FIELDS, plan=plan)
 
 
+@operation(platform=PLATFORM, noun="comment", verb="dm", safety="write", pacing="dm", scopes=DM_SCOPES)
+def dm_commenter(comment: str, *, text: str | None = None, text_file: str | None = None) -> PrivateReply:
+    """Answer a comment privately: a message to its author, which opens a conversation with them.
+
+    One per comment, within 7 days of it; a repeat is success with already_replied. Their answer lands in
+    the Instagram app, where skit can't read it unless they hold a role on your app.
+
+    Args:
+        comment: The comment's id or link.
+        text: What to say.
+        text_file: Read the text from this file instead (on the command line, - reads standard input).
+    """
+    sent = messaging.private_reply(graph, comment_id(comment), inputs.text(text, text_file))
+    return PrivateReply.model_validate(
+        {
+            **sent,
+            "note": "Their answer lands in your Instagram app; `ig dm list` shows it only if they hold a role on "
+            "your app.",
+            "asset": ActingAsset.of(assets.current()),
+        }
+    )
+
+
 def _set_hidden(comment: str, hidden: bool) -> WrittenComment:
     target = comment_id(comment)
     graph.post(f"/{target}", hide="true" if hidden else "false")
@@ -141,7 +167,10 @@ def _read_back(comment: str, known: dict) -> WrittenComment:
 
 
 def comment_id(comment: str) -> str:
+    """A comment's id, also from its link (`instagram.com/p/CODE/c/ID`)."""
     given = comment.strip()
+    if (found := links.parts(given, sites=SITES)) is not None:
+        given = next((after for word, after in itertools.pairwise(found[0]) if word == "c"), given)
     if not given.isdigit():
         raise InvalidRequest(f"{given!r} is not a comment id. Comments are named by id, as `comment list` shows.")
     return given

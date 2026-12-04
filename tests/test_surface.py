@@ -23,9 +23,9 @@ from social_kit import surface
 from social_kit.cli import app
 from social_kit.core.models import Written
 from social_kit.core.operation import info
-from social_kit.mcp_server import build_server
+from social_kit.mcp_server import LocalTool, build_server
 
-from .fakes import write_login
+from .fakes import write_login, write_threads_login
 from .samples import SAMPLES
 
 SNAPSHOTS = Path(__file__).parent / "snapshots" / "mcp"
@@ -60,9 +60,14 @@ def test_write_operations_declare_pacing_and_return_a_result_that_carries_it(ope
     assert issubclass(get_type_hints(operation)["return"], Written)
 
 
+async def operation_tools() -> list:
+    """Every tool but the local ones (setup_guide, auth_status), which hold no operation."""
+    return [tool for tool in await build_server().list_tools() if not isinstance(tool, LocalTool)]
+
+
 @pytest.mark.anyio
 async def test_every_operation_is_one_method_of_exactly_one_tool_of_its_class():
-    tools = await build_server().list_tools()
+    tools = await operation_tools()
     for operation in surface.OPERATIONS:
         meta = info(operation)
         if meta.safety == "delete":
@@ -75,7 +80,7 @@ async def test_every_operation_is_one_method_of_exactly_one_tool_of_its_class():
 
 @pytest.mark.anyio
 async def test_deletes_live_only_in_their_platforms_guarded_delete_tool():
-    tools = await build_server().list_tools()
+    tools = await operation_tools()
     deletes = [op for op in surface.OPERATIONS if info(op).safety == "delete"]
     assert deletes
     for operation in deletes:
@@ -123,19 +128,21 @@ async def test_tool_surface_matches_snapshots(mcp):
 @pytest.mark.anyio
 async def test_every_method_output_validates_against_its_tool_schema(mcp, config_dir, fake_graph):
     write_login(config_dir)
+    write_threads_login(config_dir)
     tools = await mcp.list_tools()
-    # A delete tool picks its operation by `kind`, every other tool by `method`.
+    # A delete tool picks its operation by `kind`, a tool without parameters has one "" method, the rest `method`.
     selectors = {tool.name: "kind" if tool.name.endswith("_delete") else "method" for tool in tools}
     methods = {
         (tool.name, method)
         for tool in tools
-        for method in tool.input_schema["properties"][selectors[tool.name]]["enum"]
+        for method in tool.input_schema["properties"].get(selectors[tool.name], {"enum": [""]})["enum"]
     }
     assert methods == {key[:2] for key in SAMPLES}, "add a sample for each new method in tests/samples.py"
     schemas = {tool.name: tool.output_schema for tool in tools}
     for (name, method, *_), sample in SAMPLES.items():
         sample.answer(fake_graph)
-        result = await mcp.call_tool(name, {selectors[name]: method, **sample.arguments})
+        selected = {selectors[name]: method} if method else {}
+        result = await mcp.call_tool(name, {**selected, **sample.arguments})
         jsonschema.validate(result.structured_content, schemas[name])
 
 

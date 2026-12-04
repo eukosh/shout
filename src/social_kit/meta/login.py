@@ -38,11 +38,11 @@ You signed in, but Facebook shared no Page with skit.
   1. Sign in again and tick your Page, or choose "All current and future".
   2. No Page offered? This Facebook account has no role on one: give it one in the Page's settings → Page access,
      or sign in as someone who manages the Page."""
-LINK_INSTAGRAM = f"""\
-No Instagram account is linked to {{pages}}. skit reaches Instagram only through a linked Page.
-  1. In the Instagram app, signed in as the account: Profile → Edit profile → Page → connect your Page.
-  2. Or on Facebook, switched to the Page: Settings → Linked accounts → Instagram → Connect ({setup.PAGE_SETTINGS}).
-  The Instagram account must be a professional (business or creator) account."""
+LINK_INSTAGRAM = (
+    "No Instagram account is linked to {pages}. skit reaches Instagram only through a linked Page.\n"
+    + "\n".join(f"  {number}. {way}" for number, way in enumerate(setup.LINK_INSTAGRAM, 1))
+    + f"\n  {setup.PROFESSIONAL}"
+)
 OTHER_MANAGER = (
     "A Page someone else manages needs their own sign-in, and they need a role on your app first: "
     "App roles → Roles → Add People."

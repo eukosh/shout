@@ -103,6 +103,18 @@ def find(platform: Platform, ref: str) -> Asset:
     return _match(platform, ref.strip(), found)
 
 
+def default(platform: Platform) -> Asset | None:
+    """The asset a command acts as when none is named, without its token; None when it would have to ask."""
+    found = [item.asset for item in logged_in(platform)]
+    variable = f"SKIT_{platform.name.upper()}"
+    try:
+        if (named := _given(os.environ.get(variable))) is not None:
+            return _match(platform, named, found, source=variable)
+        return _default(platform, found)
+    except (InvalidRequest, NotFound):
+        return None
+
+
 def _default(platform: Platform, found: list[Asset]) -> Asset:
     default = config.read_json(config.config_dir() / "defaults.json").get(platform.name)
     if default is not None and (by_default := [asset for asset in found if asset.id == str(default)]):

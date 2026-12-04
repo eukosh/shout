@@ -50,6 +50,7 @@ class Graph:
     def __init__(
         self, host: str, *, secret: str = "app_secret", renew: Callable[[assets.Asset], str] | None = None
     ) -> None:
+        self.host = host
         self.base = f"https://{host}/{VERSIONS[host]}"
         self.secret = secret
         """Which of the Meta app credentials signs the calls."""
@@ -90,8 +91,8 @@ class Graph:
         with file.open("rb") as body:
             return _send("POST", address, {"headers": headers, "content": body, "timeout": upload_timeout(size)}, asset)
 
-    def delete(self, path: str) -> dict:
-        return self._call("DELETE", path, {})
+    def delete(self, path: str, **params: Any) -> dict:
+        return self._call("DELETE", path, params)
 
     def _call(
         self,

@@ -1,0 +1,269 @@
+import re
+from collections.abc import Sequence
+from typing import Literal
+
+from ...core import assets, links, pages, times
+from ...core import deletes as core_deletes
+from ...core.assets import Asset
+from ...core.errors import Forbidden, InvalidRequest, NotFound, SkitError
+from ...core.models import ActingAsset
+from ...core.operation import operation
+from ...meta.pages import edge
+from .. import PLATFORM, deletes, graph, reach
+from ..models import Deleted, Post, Quota, Quotas, WrittenPost
+from ..publish import WhoCanReply, publish
+
+FIELDS = (
+    "id,media_type,media_url,thumbnail_url,alt_text,link_attachment_url,topic_tag,permalink,shortcode,text,"
+    "timestamp,username,is_quote_post"
+)
+SITES = ("threads.com", "threads.net")
+SHORTCODE = re.compile(r"[A-Za-z0-9_-]+")
+PAGE_CAP = 100
+"""The most posts one /threads request asks for."""
+SCOPES = ("threads_basic",)
+QUOTAS = (
+    ("posts", "", None),
+    ("replies", "reply_", "threads_manage_replies"),
+    ("deletes", "delete_", "threads_delete"),
+)
+"""What `post quota` shows: its name, the prefix of Meta's fields, and the scope it needs beyond the operation's."""
+CHECK = "skit th post list --limit 3"
+"""Shows whether a publish whose outcome is unknown went out."""
+KINDS = {
+    "TEXT_POST": "text",
+    "IMAGE": "image",
+    "VIDEO": "video",
+    "CAROUSEL_ALBUM": "carousel",
+    "AUDIO": "audio",
+    "REPOST_FACADE": "repost",
+}
+Mine = Literal["threads", "replies"]
+MINE: dict[Mine, str] = {"threads": "posts", "replies": "replies"}
+"""Your own edges a link or shortcode is looked up in, and what they hold."""
+
+
+@operation(platform=PLATFORM, noun="post", verb="list", safety="read", scopes=SCOPES, paginated=True)
+def list_posts(
+    *, limit: int = 25, cursor: str | None = None, since: str | None = None, until: str | None = None
+) -> pages.Listing[Post]:
+    """Your posts and reposts, newest first. Replies are not posts: see `reply list`.
+
+    Args:
+        limit: How many posts, 1 to 500.
+        cursor: The next_cursor of the previous page, to read on.
+        since: Only posts published from then: ISO date or datetime (naive is local time), or a span back like 12h, 3d, 2w.
+        until: Only posts published before then, in the same forms as since.
+    """
+    asset = assets.current()
+    start, end = (None if value is None else times.parse(value) for value in (since, until))
+    if start and end and start >= end:
+        raise InvalidRequest("since must be before until.")
+    fetch = edge(
+        graph,
+        f"/{asset.id}/threads",
+        fields=FIELDS,
+        since=start and int(start.timestamp()),
+        until=end and int(end.timestamp()),
+    )
+    read = pages.read(fetch, listing="threads post list", limit=limit, cursor=cursor, cap=PAGE_CAP)
+    return pages.Listing(items=[to_post(item, asset) for item in read.items], next_cursor=read.next_cursor)
+
+
+@operation(platform=PLATFORM, noun="post", verb="get", safety="read", scopes=SCOPES)
+def get_post(post: str) -> Post:
+    """One post by id; your own also by link or shortcode, found by reading your posts newest first.
+
+    Args:
+        post: The post's id; your own posts also by link (threads.com or threads.net) or shortcode.
+    """
+    asset = assets.current()
+    code = shortcode(post, asset)
+    if code is not None:
+        return to_post(find(code, asset), asset)
+    try:
+        return to_post(graph.get(f"/{post.strip()}", fields=FIELDS), asset)
+    except (NotFound, Forbidden) as e:
+        raise reach.beyond(e) from e
+
+
+@operation(
+    platform=PLATFORM,
+    noun="post",
+    verb="create",
+    safety="write",
+    pacing="publish",
+    scopes=(*SCOPES, "threads_content_publish"),
+)
+def create_post(
+    media: list[str] | None = None,
+    *,
+    text: str | None = None,
+    text_file: str | None = None,
+    alt_text: list[str] | None = None,
+    topic: str | None = None,
+    link: str | None = None,
+    who_can_reply: WhoCanReply | None = None,
+) -> WrittenPost:
+    """Publish a post: no media is a text post, one image or video an image or video post, 2 to 20 a carousel.
+
+    A local file reaches Meta through a temporary Cloudflare Quick Tunnel that lasts only this command
+    (needs cloudflared installed); a URL must be public. Images: JPEG or PNG up to 8 MB. Videos: MP4 or MOV
+    up to 5 min and 1 GB. Text: up to 500 characters, emoji counting as their UTF-8 bytes; Meta checks it.
+    At most 5 unique links per post. 250 posts per 24 h (`post quota`).
+
+    Args:
+        media: Images and videos, in order: local files, or URLs starting with http:// or https://.
+        text: What to say. Needed without media.
+        text_file: Read the text from this file instead (on the command line, - reads standard input).
+        alt_text: Text describing a media item for screen readers; repeat for each item, in order.
+        topic: One topic tag: 1 to 50 characters, without . or &.
+        link: A URL shown as a link card. Text posts only.
+        who_can_reply: Who may reply: everyone (default), following (accounts you follow), followers, mentioned (accounts mentioned in the text) or author (only you).
+    """
+    asset = assets.current()
+    done = publish(
+        media,
+        text=text,
+        text_file=text_file,
+        alt_text=alt_text,
+        topic=topic,
+        link=link,
+        who_can_reply=who_can_reply,
+        check=CHECK,
+    )
+    try:
+        return to_post(graph.get(f"/{done.id}", fields=FIELDS), asset, WrittenPost)
+    except SkitError:
+        return WrittenPost(
+            id=done.id,
+            kind=done.kind,
+            url=f"https://www.threads.com/@{asset.username or ''}",
+            asset=ActingAsset.of(asset),
+            note="Published, but reading it back failed, so url is your profile. `skit th post list` shows it.",
+        )
+
+
+@operation(platform=PLATFORM, noun="post", verb="delete", safety="delete", scopes=(*SCOPES, "threads_delete"))
+def delete_post(post: str, *, confirm: str | None = None) -> Deleted:
+    """Delete one of your posts. 100 deletes per 24 h (`post quota`).
+
+    Without confirm it deletes nothing and stops (confirmation_required) with what it would delete and the
+    exact call that deletes it. A post already gone is success, with already_gone.
+
+    Args:
+        post: The post's id, its link, or the shortcode from its link.
+        confirm: The post's id, once the user agreed to delete it.
+    """
+    asset = assets.current()
+    target = post_id(post)
+    return deletes.delete(
+        target,
+        confirm,
+        names={post.strip(), *filter(None, [shortcode(post, asset)])},
+        fields=FIELDS,
+        plan=lambda data: deleted(to_post(data, asset)),
+    )
+
+
+@operation(platform=PLATFORM, noun="post", verb="quota", safety="read", scopes=(*SCOPES, "threads_content_publish"))
+def post_quota() -> Quotas:
+    """Posts, replies and deletes used and left in the rolling 24 h: 250 posts (a carousel is one),
+    1,000 replies, 100 deletes. Meta updates the counts with a delay.
+
+    Replies and deletes are read only when the login has threads_manage_replies and threads_delete.
+    """
+    asset = assets.current()
+    # Unpinned: which scope each pair of fields needs (the docs don't say); posts are always asked for.
+    wanted = [(name, prefix) for name, prefix, scope in QUOTAS if scope is None or _granted(asset, scope)]
+    fields = ",".join(f"{prefix}quota_usage,{prefix}config" for _, prefix in wanted)
+    data = (graph.get(f"/{asset.id}/threads_publishing_limit", fields=fields).get("data") or [{}])[0]
+    quotas = {name: _quota(data.get(f"{prefix}quota_usage"), data.get(f"{prefix}config")) for name, prefix in wanted}
+    missing = [scope for name, _, scope in QUOTAS if scope and name not in quotas]
+    note = (
+        f"Left out: this login lacks {' and '.join(missing)}. "
+        f"Run `skit auth login threads` and grant {'it' if len(missing) == 1 else 'them'} to see the rest."
+        if missing
+        else None
+    )
+    return Quotas(**quotas, note=note, asset=ActingAsset.of(asset))
+
+
+def _granted(asset: Asset, scope: str) -> bool:
+    return asset.scopes is None or scope in asset.scopes
+
+
+def _quota(used: int | None, config: dict | None) -> Quota:
+    total = (config or {}).get("quota_total")
+    left = max(total - used, 0) if total is not None and used is not None else None
+    return Quota(quota_usage=used, quota_total=total, left=left, quota_duration=(config or {}).get("quota_duration"))
+
+
+def deleted(post: Post) -> Deleted:
+    """What a delete result shows of the post or reply it deleted."""
+    return Deleted(
+        id=post.id,
+        kind=post.kind,
+        text=core_deletes.preview(post.text),
+        url=post.url,
+        timestamp=post.timestamp,
+        asset=post.asset,
+    )
+
+
+def post_id(post: str, mine: Sequence[Mine] = ("threads",)) -> str:
+    """The id of a post or reply given by id, or of your own given by link or shortcode, looked for in `mine`."""
+    asset = assets.current()
+    code = shortcode(post, asset)
+    return post.strip() if code is None else find(code, asset, mine)["id"]
+
+
+def shortcode(post: str, asset: Asset) -> str | None:
+    """The shortcode of a link to your post or reply, or a bare shortcode; None for an id."""
+    given = post.strip()
+    if given.isdigit():
+        return None
+    found = links.parts(given, sites=SITES)
+    if found is None:
+        if not SHORTCODE.fullmatch(given):
+            raise InvalidRequest(f"{given!r} is not a post id, link or shortcode.")
+        return given
+    code = links.post_code(given, sites=SITES, kinds=("post",))
+    if code is None:
+        raise InvalidRequest(f"{given!r} is not a link to a post. Links look like threads.com/@user/post/CODE.")
+    author = next((segment[1:] for segment in found[0] if segment.startswith("@")), None)
+    if author and author.casefold() != (asset.username or "").casefold():
+        raise InvalidRequest(
+            f"That link is to @{author}'s post or reply, and only your own posts and replies are found by link. "
+            "Pass its id; for a reply under your post, `skit th reply list POST` shows it."
+        )
+    return code
+
+
+def find(code: str, asset: Asset, mine: Sequence[Mine] = ("threads",)) -> dict:
+    """Your post or reply as Graph returns it (`FIELDS`) with this shortcode, reading each edge in `mine` in turn."""
+    read = []
+    for name in mine:
+        count = 0
+        for item in pages.every(edge(graph, f"/{asset.id}/{name}", fields=FIELDS), cap=PAGE_CAP):
+            count += 1
+            link = links.post_code(item.get("permalink") or "", sites=SITES, kinds=("post",))
+            if code in (item.get("shortcode"), link):
+                return item
+        read.append(f"{count} {MINE[name]}")
+    raise NotFound(
+        f"None of your {' or '.join(read)} has the shortcode {code}. Only your own posts and replies are found by "
+        "link or shortcode; pass anyone else's by id."
+    )
+
+
+def to_post[T: Post](data: dict, asset: Asset, model: type[T] = Post) -> T:
+    """A post or reply as Graph returns it (`FIELDS`), anyone's."""
+    author = data.get("username") or asset.username
+    url = data.get("permalink") or (
+        f"https://www.threads.com/@{author}/post/{data['shortcode']}"
+        if data.get("shortcode")
+        else f"https://www.threads.com/@{author}"
+    )
+    kind = KINDS.get(data.get("media_type") or "", "text")
+    return model.model_validate({**data, "kind": kind, "url": url, "asset": ActingAsset.of(asset)})

@@ -61,6 +61,12 @@ MESSENGER_FIX = (
     "Engage with customers on Messenger from Meta → Customize → Permissions: add every permission offered "
     "(Instagram DMs need it)."
 )
+LINK_INSTAGRAM = (
+    "In the Instagram app, signed in as the account: Profile → Edit profile → Page → connect your Page.",
+    f"Or on Facebook, switched to the Page: Settings → Linked accounts → Instagram → Connect ({PAGE_SETTINGS}).",
+)
+"""The two ways to link an Instagram account to a Page."""
+PROFESSIONAL = "The Instagram account must be a professional (business or creator) account."
 REDIRECT_FIX = f"Facebook Login for Business → Settings → Valid OAuth Redirect URIs: add {FACEBOOK_REDIRECT}"
 
 
@@ -110,29 +116,35 @@ PRIVACY_STEP = (
 
 def dashboard(platforms: set[str]) -> str:
     """The one-screen dashboard pass, numbered, with only the steps the sign-ins for `platforms` need."""
+    return _numbered(dashboard_steps(platforms))
+
+
+def dashboard_steps(platforms: set[str]) -> list[str]:
     sign_ins = {TH if platform == TH else FB for platform in platforms}
     cases = "; ".join(case.text for case in USE_CASES if case.sign_in in sign_ins)
     create = (
         f"Create a Business app named social-kit ({CREATE_APP}) with the use cases: {cases}. Leave it in "
         "Development; skip business verification and App Review: your own accounts need neither."
     )
-    lines = [create, *(step.text for step in STEPS if step.sign_in in sign_ins), PRIVACY_STEP]
-    return "\n".join(f"  {number}. {line}" for number, line in enumerate(lines, 1))
+    return [create, *(step.text for step in STEPS if step.sign_in in sign_ins), PRIVACY_STEP]
 
 
 def facebook_steps() -> str:
     """The Facebook Login steps of the dashboard pass alone: the "check the app" list before a first sign-in."""
-    return _steps(FB)
+    return _numbered(steps_for(FB))
 
 
 def threads_steps() -> str:
     """The Threads steps of the dashboard pass alone: the "check the app" list before a first Threads sign-in."""
-    return _steps(TH)
+    return _numbered(steps_for(TH))
 
 
-def _steps(sign_in: str) -> str:
-    steps = [step.text for step in STEPS if step.sign_in == sign_in]
-    return "\n".join(f"  {number}. {text}" for number, text in enumerate(steps, 1))
+def steps_for(sign_in: str) -> list[str]:
+    return [step.text for step in STEPS if step.sign_in == sign_in]
+
+
+def _numbered(lines: list[str]) -> str:
+    return "\n".join(f"  {number}. {line}" for number, line in enumerate(lines, 1))
 
 
 def used_scopes(platforms: set[str]) -> set[str]:
