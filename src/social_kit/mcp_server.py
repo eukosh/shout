@@ -233,8 +233,8 @@ def build_server(
     server = FastMCP("social-kit", version=version("social-kit"), instructions=instructions, mask_error_details=True)
     groups: dict[str, list[Callable]] = defaultdict(list)
     for operation in surface.OPERATIONS:
-        meta = info(operation)
-        if (platforms is None or meta.platform.name in platforms) and (meta.safety == "read" or not read_only):
+        op_info = info(operation)
+        if (platforms is None or op_info.platform.name in platforms) and (op_info.safety == "read" or not read_only):
             groups[tool_name(operation)].append(operation)
     # Read-only tools first, so the safe ones lead the list clients show.
     for tool in _local_tools():
@@ -254,10 +254,10 @@ def instructions_with(update: Update, instructions: str = INSTRUCTIONS) -> str:
 
 
 def tool_name(operation: Callable) -> str:
-    meta = info(operation)
-    if meta.safety == "delete":
-        return f"{meta.platform.tool_prefix}_delete"
-    return f"{meta.platform.tool_prefix}_{meta.noun}_{meta.safety}"
+    op_info = info(operation)
+    if op_info.safety == "delete":
+        return f"{op_info.platform.tool_prefix}_delete"
+    return f"{op_info.platform.tool_prefix}_{op_info.noun}_{op_info.safety}"
 
 
 CHANGES = {"read_only_hint": False, "destructive_hint": True, "idempotent_hint": False}

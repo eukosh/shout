@@ -15,7 +15,7 @@ from ...core.operation import operation
 from ...meta import containers
 from ...meta import insights as meta_insights
 from ...meta.pages import edge, stamped
-from .. import PLATFORM, deletes, discovery, extras, graph, publishing
+from .. import PLATFORM, SITES, deletes, discovery, extras, graph, publishing
 from .. import insights as ig_insights
 from ..models import Broadcast, Deleted, Like, ListedPost, Post, PublishQuota, WrittenPost
 
@@ -28,7 +28,6 @@ OTHERS_FIELDS = (
 )
 """Posts of other accounts: no shortcode (business discovery refuses it) or comment switch."""
 KIND_FIELDS = "media_product_type,media_type"
-SITES = ("instagram.com",)
 POST_PATHS = ("p", "reel", "reels", "tv")
 SHORTCODE = re.compile(r"[A-Za-z0-9_-]+")
 PAGE_CAP = 100

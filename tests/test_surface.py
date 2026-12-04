@@ -48,10 +48,10 @@ async def mcp():
 
 @pytest.mark.parametrize("operation", surface.OPERATIONS, ids=lambda op: op.__name__)
 def test_every_operation_is_a_cli_command_under_its_platform_and_alias(operation):
-    meta = info(operation)
-    for platform in (meta.platform.name, meta.platform.alias):
-        command = app[platform][meta.noun]
-        for word in meta.verb.split():  # `settings set` nests under `settings`
+    op_info = info(operation)
+    for platform in (op_info.platform.name, op_info.platform.alias):
+        command = app[platform][op_info.noun]
+        for word in op_info.verb.split():  # `settings set` nests under `settings`
             command = command[word]
         command = command.default_command
         assert command.__wrapped__ is operation
@@ -78,9 +78,9 @@ def test_each_platform_reference_lists_every_command_of_its_platform(platform):
     operations = [info(op) for op in surface.OPERATIONS if info(op).platform.name == platform]
     assert operations
     missing = [
-        f"{meta.noun} {meta.verb}"
-        for meta in operations
-        if not _listed(lines, f"skit {meta.platform.alias} {meta.noun}", meta.verb)
+        f"{op_info.noun} {op_info.verb}"
+        for op_info in operations
+        if not _listed(lines, f"skit {op_info.platform.alias} {op_info.noun}", op_info.verb)
     ]
     assert missing == []
 
@@ -121,13 +121,13 @@ async def operation_tools() -> list:
 async def test_every_operation_is_one_method_of_exactly_one_tool_of_its_class():
     tools = await operation_tools()
     for operation in surface.OPERATIONS:
-        meta = info(operation)
-        if meta.safety == "delete":
+        op_info = info(operation)
+        if op_info.safety == "delete":
             continue
         [tool] = [tool for tool in tools if operation in tool.operations.values()]
-        assert tool.name == f"{meta.platform.tool_prefix}_{meta.noun}_{meta.safety}"
-        assert tool.operations[meta.verb] is operation
-        assert tool.annotations.read_only_hint is (meta.safety == "read")
+        assert tool.name == f"{op_info.platform.tool_prefix}_{op_info.noun}_{op_info.safety}"
+        assert tool.operations[op_info.verb] is operation
+        assert tool.annotations.read_only_hint is (op_info.safety == "read")
 
 
 @pytest.mark.anyio
@@ -136,10 +136,10 @@ async def test_deletes_live_only_in_their_platforms_guarded_delete_tool():
     deletes = [op for op in surface.OPERATIONS if info(op).safety == "delete"]
     assert deletes
     for operation in deletes:
-        meta = info(operation)
+        op_info = info(operation)
         [tool] = [tool for tool in tools if operation in tool.operations.values()]
-        assert tool.name == f"{meta.platform.tool_prefix}_delete"
-        assert tool.operations[meta.noun] is operation
+        assert tool.name == f"{op_info.platform.tool_prefix}_delete"
+        assert tool.operations[op_info.noun] is operation
         assert "confirm" in tool.parameters["properties"]
         assert (tool.annotations.destructive_hint, tool.annotations.idempotent_hint) == (True, False)
     for tool in tools:

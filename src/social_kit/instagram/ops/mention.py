@@ -5,10 +5,10 @@ from ...core import assets, inputs, links, pages
 from ...core.errors import InvalidRequest, NotFound
 from ...core.models import ActingAsset
 from ...core.operation import operation
-from .. import PLATFORM, discovery, graph
+from .. import PLATFORM, SITES, discovery, graph
 from ..models import Comment, MentionedPost, WrittenComment
 from .comment import comment_id
-from .post import PAGE_CAP, POST_PATHS, SHORTCODE, SITES, to_post
+from .post import PAGE_CAP, POST_PATHS, SHORTCODE, to_post
 
 SCOPES = ("instagram_basic", "instagram_manage_comments", "pages_read_engagement")
 FIELDS = "id,caption,media_type,media_url,timestamp,username,like_count,comments_count"

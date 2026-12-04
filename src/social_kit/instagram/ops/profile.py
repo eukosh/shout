@@ -9,11 +9,10 @@ from ...core.insights import Insights, Point, unix
 from ...core.models import ActingAsset
 from ...core.operation import operation
 from ...meta import insights as meta_insights
-from .. import PLATFORM, graph
+from .. import PLATFORM, SITES, graph
 from .. import insights as ig_insights
 from ..discovery import discover
 from ..models import Profile
-from .post import SITES
 
 FIELDS = "id,username,name,biography,website,profile_picture_url,followers_count,follows_count,media_count"
 

@@ -48,16 +48,16 @@ SETUP = "Setup"  # commands about skit itself, grouped apart in --help
 def _build_tree(operations: list[Callable]) -> None:
     apps: dict[tuple[str, ...], cyclopts.App] = {}
     for operation in operations:
-        meta = info(operation)
-        platform = meta.platform
+        op_info = info(operation)
+        platform = op_info.platform
         if (platform.name,) not in apps:
             apps[(platform.name,)] = cyclopts.App(name=platform.name, help=f"{platform.title}.")
             app.command(apps[(platform.name,)], name=[platform.name, platform.alias])
-        if (platform.name, meta.noun) not in apps:
-            apps[(platform.name, meta.noun)] = apps[(platform.name,)].command(cyclopts.App(name=meta.noun))
+        if (platform.name, op_info.noun) not in apps:
+            apps[(platform.name, op_info.noun)] = apps[(platform.name,)].command(cyclopts.App(name=op_info.noun))
         # A verb of several words nests: `page settings set` is `set` under the `page settings` command.
-        *heads, verb = meta.verb.split()
-        parent = apps[(platform.name, meta.noun)]
+        *heads, verb = op_info.verb.split()
+        parent = apps[(platform.name, op_info.noun)]
         for head in heads:
             parent = parent[head] if head in parent else parent.command(cyclopts.App(name=head))
         if verb in parent:

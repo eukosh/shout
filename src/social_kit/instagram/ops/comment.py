@@ -8,9 +8,9 @@ from ...core.models import ActingAsset
 from ...core.operation import operation
 from ...meta import messaging
 from ...meta.pages import edge
-from .. import PLATFORM, deletes, graph
+from .. import PLATFORM, SITES, deletes, graph
 from ..models import Comment, Deleted, PrivateReply, WrittenComment
-from .post import SITES, post_id
+from .post import post_id
 
 FIELDS = "id,text,timestamp,username,from,hidden,like_count,parent_id,media{id,permalink}"
 PAGE_CAP = 50

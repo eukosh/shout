@@ -16,3 +16,5 @@ PLATFORM = register(
 )
 
 graph = Graph(FACEBOOK_HOST)
+SITES = ("instagram.com",)
+"""Hosts of Instagram links."""

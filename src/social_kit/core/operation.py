@@ -57,39 +57,39 @@ def operation[**P, R](
     scopes: tuple[str, ...] = (),
     paginated: bool = False,
 ) -> Callable[[Callable[P, R]], Callable[P, R]]:
-    meta = OperationInfo(platform, noun, verb, safety, pacing, scopes, paginated)
+    op_info = OperationInfo(platform, noun, verb, safety, pacing, scopes, paginated)
 
     def decorate(fn: Callable[P, R]) -> Callable[P, R]:
         @functools.wraps(fn)
         def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
             with assets.acting_as(platform, kwargs.pop(ASSET, None)) as asset, notices.scope():  # type: ignore
                 outermost = _running.get() is None
-                token = _running.set(meta)
+                token = _running.set(op_info)
                 try:
                     if not outermost:  # the outer call keeps the ledger
                         return fn(*args, **kwargs)
-                    return _ledgered(meta, asset, lambda: fn(*args, **kwargs))
+                    return _ledgered(op_info, asset, lambda: fn(*args, **kwargs))
                 finally:
                     _running.reset(token)
 
         _add_asset_parameter(wrapper, platform)
-        wrapper.__operation__ = meta  # type: ignore
+        wrapper.__operation__ = op_info  # type: ignore
         OPERATIONS.append(wrapper)
         return wrapper
 
     return decorate
 
 
-def _ledgered[R](meta: OperationInfo, asset: assets.Asset, call: Callable[[], R]) -> R:
+def _ledgered[R](op_info: OperationInfo, asset: assets.Asset, call: Callable[[], R]) -> R:
     """Run the call under the write ledger: pace check before a paced write, the write or Meta's limit after."""
-    pacing = ledger.before(asset, meta.pacing) if meta.pacing else None
+    pacing = ledger.before(asset, op_info.pacing) if op_info.pacing else None
     try:
         result = call()
     except SkitError as e:
-        ledger.limited(asset, meta.pacing, e)
+        ledger.limited(asset, op_info.pacing, e)
         raise
-    if meta.pacing:
-        ledger.wrote(asset, meta.pacing)
+    if op_info.pacing:
+        ledger.wrote(asset, op_info.pacing)
         if isinstance(result, Written):
             result.details = (result.details or WriteDetails()).model_copy(update={"pacing": pacing})
     return result

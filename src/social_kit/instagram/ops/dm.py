@@ -7,9 +7,8 @@ from ...core.models import ActingAsset
 from ...core.operation import operation
 from ...meta import messaging
 from ...meta.errors import INSTAGRAM_DM_NOTE
-from .. import PLATFORM, graph
+from .. import PLATFORM, SITES, graph
 from ..models import Conversation, ConversationMessages, Conversations, DmAction, SentMessage
-from .post import SITES
 
 SCOPES = ("instagram_basic", "instagram_manage_messages", "pages_manage_metadata")
 MODERATION_SCOPES = ("instagram_basic", "instagram_manage_messages", "business_management")
