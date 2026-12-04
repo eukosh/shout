@@ -6,7 +6,7 @@
     "read_only_hint": true,
     "title": null
   },
-  "description": "method get: Your Threads profile: name, bio, picture and whether it is verified.\n\nmethod insights: Your account's insights, totalled over the last 30 days unless since and until say otherwise.\n\nviews (profile views) comes daily and is summed; followers_count is the latest count; clicks is\n{total, by_link: {url: n}}. With daily, only views is a daily series; the rest stay totals.",
+  "description": "method get: A Threads profile: name, bio, picture and whether it is verified.\n\nYours, or with a user another account's, with its follower, like, quote, reply, repost and view counts\n(discovery: public profiles with 100 or more followers, 1,000 lookups a day; until the app passes\nApp Review, only @threads, @meta, @instagram and @facebook).\n\nmethod follow: Threads' page for following an account: its address, opened in the browser when run at a terminal.\nYou click Follow there: the API has no follow call and skit follows no one.\n\nmethod insights: Your account's insights, totalled over the last 30 days unless since and until say otherwise.\n\nviews (profile views) comes daily and is summed; followers_count is the latest count; clicks is\n{total, by_link: {url: n}}. With daily, only views is a daily series; the rest stay totals.",
   "input_schema": {
     "additionalProperties": false,
     "properties": {
@@ -20,7 +20,7 @@
           }
         ],
         "default": null,
-        "description": "Which of your Threads accounts to act as: id, @username or exact name. Omit for the default. Applies to: get, insights."
+        "description": "Which of your Threads accounts to act as: id, @username or exact name. Omit for the default. Applies to: get, follow, insights."
       },
       "daily": {
         "anyOf": [
@@ -37,6 +37,7 @@
       "method": {
         "enum": [
           "get",
+          "follow",
           "insights"
         ],
         "type": "string"
@@ -55,6 +56,18 @@
         ],
         "default": null,
         "description": "A metric to read instead of the default set; repeat for several. Sent as typed. Known: views, likes, replies, reposts, quotes, clicks, followers_count. Applies to: insights."
+      },
+      "no_browser": {
+        "anyOf": [
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Only give the page's address, even at a terminal. Default: false. Applies to: follow."
       },
       "since": {
         "anyOf": [
@@ -79,6 +92,18 @@
         ],
         "default": null,
         "description": "End of the range, in the same forms as since. Default: now. Applies to: insights."
+      },
+      "user": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "get: Another account's @username or profile link. Omit for your own. follow: The account's @username or profile link. Applies to: get, follow."
       }
     },
     "required": [
@@ -113,14 +138,31 @@
                 ],
                 "type": "object"
               },
+              "follower_count": {
+                "description": "On another account's profile only, like the other counts.",
+                "type": "integer"
+              },
               "id": {
+                "description": "Absent on another account's profile: discovery gives no id.",
                 "type": "string"
               },
               "is_verified": {
                 "type": "boolean"
               },
+              "likes_count": {
+                "type": "integer"
+              },
               "name": {
                 "type": "string"
+              },
+              "quotes_count": {
+                "type": "integer"
+              },
+              "replies_count": {
+                "type": "integer"
+              },
+              "reposts_count": {
+                "type": "integer"
               },
               "threads_biography": {
                 "type": "string"
@@ -133,12 +175,67 @@
               },
               "username": {
                 "type": "string"
+              },
+              "views_count": {
+                "type": "integer"
               }
             },
             "required": [
-              "id",
               "username",
               "url",
+              "asset"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "method",
+          "result"
+        ],
+        "type": "object"
+      },
+      {
+        "properties": {
+          "method": {
+            "const": "follow"
+          },
+          "result": {
+            "description": "Threads' web page for following an account: you click Follow there yourself.",
+            "properties": {
+              "asset": {
+                "description": "The asset that acted.",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "username": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id"
+                ],
+                "type": "object"
+              },
+              "note": {
+                "type": "string"
+              },
+              "opened": {
+                "description": "Whether skit opened it in the browser.",
+                "type": "boolean"
+              },
+              "url": {
+                "type": "string"
+              },
+              "username": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "username",
+              "url",
+              "opened",
+              "note",
               "asset"
             ],
             "type": "object"
