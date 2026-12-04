@@ -41,6 +41,7 @@ class Graph:
     def __init__(
         self, host: str, *, secret: str = "app_secret", renew: Callable[[assets.Asset], str] | None = None
     ) -> None:
+        self.host = host
         self.base = f"https://{host}/{VERSIONS[host]}"
         self.secret = secret
         """Which of the Meta app credentials signs the calls."""

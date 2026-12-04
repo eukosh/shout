@@ -1,6 +1,7 @@
 """FakeGraph and on-disk fixtures: logins, defaults and app credentials as skit stores them."""
 
 import json
+import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -255,5 +256,47 @@ def fb_comment(comment_id: str = FB_COMMENT, **overrides) -> dict:
         "like_count": 1,
         "comment_count": 0,
         "permalink_url": f"https://www.facebook.com/{PAGE_ID}/posts/200000000000001?comment_id=400000000000001",
+        **overrides,
+    }
+
+
+TH_ID = "25000000000001"
+TH_TOKEN = "THAAtoken"
+TH_SCOPES = ["threads_basic", "threads_content_publish", "threads_delete", "threads_manage_replies"]
+
+
+def write_threads_login(config_dir: Path, *, scopes: list[str] | None = None) -> None:
+    """A fresh Threads login (no refresh due), and the Threads app credentials its calls are signed with."""
+    write_app(config_dir, threads_app_id="9", threads_app_secret="th-secret")
+    issued = int(time.time())
+    write_json(
+        config_dir / "logins" / f"threads-{TH_ID}.json",
+        {
+            "kind": "threads",
+            "app_id": "9",
+            "user_id": TH_ID,
+            "username": "language_ranch",
+            "token": TH_TOKEN,
+            "issued_at": issued,
+            "expires_at": issued + 60 * 86400,
+            "data_access_expires_at": 0,
+            "scopes": TH_SCOPES if scopes is None else scopes,
+            "assets": [{"platform": "threads", "id": TH_ID, "username": "language_ranch", "token": TH_TOKEN}],
+        },
+    )
+
+
+def th_post(post_id: str = "18000000000000001", shortcode: str = "DTh1bC2dE3f", **overrides) -> dict:
+    """One Threads post as Graph returns it: a text post unless overridden."""
+    return {
+        "id": post_id,
+        "media_product_type": "THREADS",
+        "media_type": "TEXT_POST",
+        "permalink": f"https://www.threads.com/@language_ranch/post/{shortcode}",
+        "shortcode": shortcode,
+        "text": "Ranch day",
+        "timestamp": "2026-11-30T10:00:00+0000",
+        "username": "language_ranch",
+        "is_quote_post": False,
         **overrides,
     }
