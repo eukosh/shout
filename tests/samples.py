@@ -161,4 +161,19 @@ SAMPLES: dict[tuple[str, ...], Sample] = {
         ),
         {"comment": COMMENT},
     ),
+    ("ig_post_write", "create"): Sample(
+        lambda graph: _published(graph, ig_media(POST, caption="Ranch day")),
+        {"media": ["https://cdn.example/photo.jpg"], "caption": "Ranch day", "ai_generated": True},
+    ),
+    ("ig_post_write", "create", "read-back-failed"): Sample(
+        lambda graph: _published(graph, None),
+        {"media": ["https://cdn.example/photo.jpg"]},
+    ),
 }
+
+
+def _published(graph: FakeGraph, post: dict | None) -> None:
+    graph.on("POST", MEDIA, {"id": "C1"})
+    graph.on("GET", f"{GRAPH}/C1", {"status_code": "FINISHED"})
+    graph.on("POST", f"{MEDIA}_publish", {"id": POST})
+    graph.on("GET", f"{GRAPH}/{POST}", post or {}, status=200 if post else 500)

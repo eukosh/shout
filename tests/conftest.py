@@ -3,7 +3,8 @@ import os
 import httpx
 import pytest
 
-from social_kit.core import updates
+from social_kit.core import media, updates
+from social_kit.core.media import tunnel
 from social_kit.meta import graph
 
 from .fakes import FakeGraph, write_app
@@ -20,11 +21,18 @@ def isolated_env(monkeypatch, tmp_path):
     # The update check stays quiet and off PyPI; tests of it turn it back on.
     monkeypatch.setenv("CI", "1")
     monkeypatch.setattr(updates, "STATE_FILE", tmp_path / "cache" / "update-check.json")
-    monkeypatch.setattr(updates, "_client", _no_pypi)
+    monkeypatch.setattr(updates, "_client", _no_web)
+    monkeypatch.setattr(media, "_client", _no_web)
+    monkeypatch.setattr(tunnel, "_client", _no_web)
+    monkeypatch.setattr(tunnel, "_find", _no_cloudflared)
     return config_dir
 
 
-def _no_pypi() -> httpx.Client:
+def _no_cloudflared() -> str:
+    raise AssertionError("a test reached for the real cloudflared; use the fake_cloudflared fixture")
+
+
+def _no_web() -> httpx.Client:
     def refuse(request: httpx.Request) -> httpx.Response:
         raise AssertionError(f"a test reached for {request.url}")
 

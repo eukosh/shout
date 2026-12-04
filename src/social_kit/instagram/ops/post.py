@@ -1,15 +1,18 @@
 import re
 
 from ...core import assets, insights, links, pages, times
+from ...core import media as media_slot
 from ...core.assets import Asset
-from ...core.errors import InvalidRequest, NotFound, SkitError
+from ...core.errors import InvalidRequest, NetworkError, NotFound, SkitError
 from ...core.insights import Insights
+from ...core.media.tunnel import Tunnel
 from ...core.models import ActingAsset
 from ...core.operation import operation
+from ...meta import containers
 from ...meta.pages import edge
 from .. import PLATFORM, discovery, graph
 from .. import insights as ig_insights
-from ..models import Broadcast, Post
+from ..models import Broadcast, Post, WrittenPost
 
 FIELDS = (
     "id,caption,media_type,media_product_type,media_url,thumbnail_url,permalink,shortcode,timestamp,"
@@ -26,6 +29,9 @@ SHORTCODE = re.compile(r"[A-Za-z0-9_-]+")
 PAGE_CAP = 100
 """The most posts one /media request asks for."""
 SCOPES = ("instagram_basic", "pages_read_engagement")
+PUBLISH_SCOPES = (*SCOPES, "instagram_content_publish")
+CHECK = "skit ig post list --limit 3"
+"""Shows whether a publish whose outcome is unknown went out."""
 
 
 @operation(
@@ -137,6 +143,59 @@ def get_post(post: str) -> Post:
     return _find(code, asset)
 
 
+@operation(platform=PLATFORM, noun="post", verb="create", safety="write", pacing="publish", scopes=PUBLISH_SCOPES)
+def create_post(
+    media: list[str],
+    *,
+    caption: str | None = None,
+    alt_text: str | None = None,
+    ai_generated: bool = False,
+) -> WrittenPost:
+    """Publish a photo to your grid.
+
+    A local file reaches Meta through a temporary Cloudflare Quick Tunnel that lasts only this command
+    (needs cloudflared installed); a URL must be public. HEIC is refused: convert it to JPEG first.
+
+    Args:
+        media: The photo: a local file, or a URL starting with http:// or https://.
+        caption: The caption: up to 2,200 characters, 30 hashtags and 20 @mentions.
+        alt_text: Text describing the photo for people using screen readers.
+        ai_generated: Label the post as made or edited with AI.
+    """
+    asset = assets.current()
+    items = media_slot.items(media)
+    if len(items) != 1 or items[0].kind != "image":
+        raise InvalidRequest("skit publishes a single photo for now; reels and carousels aren't supported yet.")
+    with Tunnel() as tunnel:
+        urls = tunnel.urls(items)
+        container = containers.create(
+            graph,
+            f"/{asset.id}/media",
+            tunnel=tunnel,
+            urls=urls,
+            image_url=urls[0],
+            caption=caption,
+            alt_text=alt_text,
+            is_ai_generated="true" if ai_generated else None,
+        )
+        containers.wait(graph, container, kind="image", tunnel=tunnel, urls=urls, check=CHECK)
+        try:
+            published = graph.post(f"/{asset.id}/media_publish", creation_id=container)["id"]
+        except NetworkError as e:
+            raise NetworkError(str(e), reason=e.reason, details={**e.details, "check": CHECK}) from e
+    try:
+        return to_post(graph.get(f"/{published}", fields=FIELDS), asset, WrittenPost)
+    except SkitError:
+        return WrittenPost(
+            id=published,
+            kind="photo",
+            caption=caption,
+            url=f"https://www.instagram.com/{asset.username or ''}",
+            asset=ActingAsset.of(asset),
+            note="Published, but reading it back failed, so url is your profile. `skit ig post list` shows it.",
+        )
+
+
 def post_id(post: str) -> str:
     """The id of a post given by id, or of your own post given by link or shortcode."""
     code = _code(post)
@@ -216,10 +275,10 @@ def _find(code: str, asset: Asset) -> Post:
     )
 
 
-def to_post(data: dict, asset: Asset) -> Post:
+def to_post[T: Post](data: dict, asset: Asset, model: type[T] = Post) -> T:
     """A post as Graph returns it, anyone's: needs `permalink` or `shortcode` for its url."""
     url = data.get("permalink") or f"https://www.instagram.com/p/{data['shortcode']}/"
-    return Post.model_validate({**data, "kind": _kind(data), "url": url, "asset": ActingAsset.of(asset)})
+    return model.model_validate({**data, "kind": _kind(data), "url": url, "asset": ActingAsset.of(asset)})
 
 
 def _kind(data: dict) -> str:
