@@ -23,12 +23,15 @@ THREADS_HOST = errors.THREADS_HOST
 VERSIONS = {FACEBOOK_HOST: "v26.0", THREADS_HOST: "v1.0"}
 RETRY_DELAYS = (1.0, 3.0)
 """Seconds to wait before each retry of a read."""
+TIMEOUT = httpx.Timeout(30.0)
+CREATE_TIMEOUT = httpx.Timeout(30.0, read=120.0)
+"""Meta fetches the media while a container create call waits."""
 
 
 @functools.cache
 def _client() -> httpx.Client:
     """Built on the first call, so proxy or certificate settings fail inside a command, not at import."""
-    return httpx.Client(timeout=httpx.Timeout(30.0))
+    return httpx.Client(timeout=TIMEOUT)
 
 
 class Graph:
@@ -45,17 +48,24 @@ class Graph:
     def post(self, path: str, **data: Any) -> dict:
         return self._call("POST", path, data)
 
-    def delete(self, path: str, **params: Any) -> dict:
-        return self._call("DELETE", path, params)
+    def create(self, path: str, **data: Any) -> dict:
+        """Create a media container: the one write retried like a read, as nothing is public until it is published."""
+        return self._call("POST", path, data, retry=True, timeout=CREATE_TIMEOUT)
 
-    def _call(self, method: str, path: str, params: dict[str, Any]) -> dict:
+    def delete(self, path: str) -> dict:
+        return self._call("DELETE", path, {})
+
+    def _call(
+        self, method: str, path: str, params: dict[str, Any], *, retry: bool = False, timeout: httpx.Timeout = TIMEOUT
+    ) -> dict:
         asset = assets.current()
         secret = config.app_credential("meta", self.secret)
         if not secret:
             raise NotAuthorized("No Meta app credentials are set up. Run `skit auth login`.")
         auth = {"access_token": asset.token, "appsecret_proof": appsecret_proof(secret, asset.token)}
-        request = {"params": {**params, **auth}} if method in ("GET", "DELETE") else {"params": auth, "data": params}
-        delays = RETRY_DELAYS if method == "GET" else ()
+        request = {"params": {**params, **auth}} if method != "POST" else {"params": auth, "data": params}
+        request["timeout"] = timeout
+        delays = RETRY_DELAYS if method == "GET" or retry else ()
         for attempt in range(len(delays) + 1):
             try:
                 return _send(method, f"{self.base}{path}", request, asset)

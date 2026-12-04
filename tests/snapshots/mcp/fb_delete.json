@@ -6,7 +6,7 @@
     "read_only_hint": false,
     "title": null
   },
-  "description": "kind comment: Delete a comment on your Page's posts, or one your Page wrote. It can't be undone.\n\nWithout confirm nothing is deleted: the answer is confirmation_required with the plan (the comment's\ntext, link and time) and the command that deletes it.",
+  "description": "Delete a comment: the only way to delete, in two calls. First without confirm: it deletes nothing and answers confirmation_required with what it would delete and, in details.rerun, the call that deletes it. Show that to the user and ask; only if they agree, make that call. Something already gone is success, with already_gone.\n\nkind comment: Delete a comment or reply on your Page's posts and reels, anyone's, as the Page.",
   "input_schema": {
     "additionalProperties": false,
     "properties": {
@@ -32,10 +32,10 @@
           }
         ],
         "default": null,
-        "description": "The same id again, once the user agreed. Without it nothing is deleted."
+        "description": "The target's id, once the user agreed to delete it. Leave it out of the first call."
       },
       "id": {
-        "description": "What to delete, by id.",
+        "description": "comment: The comment's id.",
         "type": "string"
       },
       "kind": {
@@ -62,9 +62,10 @@
             "const": "comment"
           },
           "result": {
+            "description": "A post or comment deleted, as it stood just before.",
             "properties": {
               "already_gone": {
-                "description": "It was gone before this delete.",
+                "description": "True when Meta had no such thing to delete; success too.",
                 "type": "boolean"
               },
               "asset": {
@@ -82,20 +83,38 @@
                 ],
                 "type": "object"
               },
-              "deleted": {
-                "default": true,
-                "type": "boolean"
+              "created_time": {
+                "format": "date-time",
+                "type": "string"
               },
               "id": {
                 "type": "string"
               },
               "kind": {
-                "description": "What was deleted: post, story, comment or reply.",
+                "description": "Absent when it was already gone.",
+                "enum": [
+                  "text",
+                  "link",
+                  "photo",
+                  "video",
+                  "reel",
+                  "comment",
+                  "reply"
+                ],
+                "type": "string"
+              },
+              "note": {
+                "type": "string"
+              },
+              "text": {
+                "description": "The post's text or the comment, cut to 100 characters.",
+                "type": "string"
+              },
+              "url": {
                 "type": "string"
               }
             },
             "required": [
-              "kind",
               "id",
               "asset"
             ],

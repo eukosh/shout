@@ -68,3 +68,18 @@ class Comment(BaseModel):
 
 class WrittenComment(Comment, Written):
     """The comment as it stands after the write."""
+
+
+class Deleted(BaseModel):
+    """A post or comment deleted, as it stood just before."""
+
+    id: str
+    kind: Literal["text", "link", "photo", "video", "reel", "comment", "reply"] | None = Field(
+        None, description="Absent when it was already gone."
+    )
+    text: str | None = Field(None, description="The post's text or the comment, cut to 100 characters.")
+    url: str | None = None
+    created_time: Time | None = None
+    already_gone: bool | None = Field(None, description="True when Meta had no such thing to delete; success too.")
+    note: str | None = None
+    asset: ActingAsset

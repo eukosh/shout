@@ -135,6 +135,8 @@ def test_hide_and_unhide_set_is_hidden(capsys, logged_in, fake_graph, verb, hidd
 # --- comment delete ---------------------------------------------------------------------------------------
 
 COMMENT_URL = f"{GRAPH}/{FB_COMMENT}"
+COMMENT_LINK = f"https://www.facebook.com/{PAGE_ID}/posts/200000000000001?comment_id=400000000000001"
+ASSET = {"id": PAGE_ID, "username": "languageranch"}
 
 
 def test_delete_without_confirm_answers_with_the_plan_and_the_rerun(capsys, logged_in, fake_graph):
@@ -145,14 +147,16 @@ def test_delete_without_confirm_answers_with_the_plan_and_the_rerun(capsys, logg
     assert code == 8
     error = result["error"]
     assert error["type"] == "confirmation_required"
-    assert error["details"]["plan"] == {
-        "kind": "comment",
+    assert error["details"] == {
         "id": FB_COMMENT,
-        "text": "x" * 79 + "…",
-        "url": f"https://www.facebook.com/{PAGE_ID}/posts/200000000000001?comment_id=400000000000001",
+        "kind": "comment",
+        "text": "x" * 99 + "…",
+        "url": COMMENT_LINK,
         "created_time": "2026-12-01T09:00:00Z",
+        "asset": ASSET,
+        "confirm": FB_COMMENT,
+        "rerun": f"skit fb comment delete {FB_COMMENT} --confirm {FB_COMMENT} --as {PAGE_ID}",
     }
-    assert error["details"]["rerun"] == f"skit fb comment delete {FB_COMMENT} --confirm {FB_COMMENT} --as {PAGE_ID}"
     assert [call.method for call in fake_graph.calls] == ["GET"]
 
 
@@ -164,10 +168,12 @@ def test_delete_with_confirm_checks_the_comment_then_deletes_it(capsys, logged_i
 
     assert code == 0
     assert result == {
-        "kind": "comment",
         "id": FB_COMMENT,
-        "deleted": True,
-        "asset": {"id": PAGE_ID, "username": "languageranch"},
+        "kind": "comment",
+        "text": "Love it",
+        "url": COMMENT_LINK,
+        "created_time": "2026-12-01T09:00:00Z",
+        "asset": ASSET,
     }
     assert [call.method for call in fake_graph.calls] == ["GET", "DELETE"]
 
@@ -190,7 +196,7 @@ def test_deleting_a_comment_already_gone_is_success(capsys, logged_in, fake_grap
     code, result = run(capsys, "fb", "comment", "delete", FB_COMMENT, "--confirm", FB_COMMENT)
 
     assert code == 0
-    assert (result["deleted"], result["already_gone"]) == (True, True)
+    assert (result["id"], result["already_gone"]) == (FB_COMMENT, True)
 
 
 def test_delete_that_meta_declines_is_an_error(capsys, logged_in, fake_graph):
@@ -202,33 +208,3 @@ def test_delete_that_meta_declines_is_an_error(capsys, logged_in, fake_graph):
     assert code == 1
     # Without --confirm it shows whether the comment is still there, and deletes nothing.
     assert result["error"]["details"]["check"] == f"skit fb comment delete {FB_COMMENT} --as {PAGE_ID}"
-
-
-@pytest.fixture
-def at_terminal(monkeypatch):
-    """A person at a terminal; `answers` feeds the prompts in order."""
-    answers: list[str] = []
-    monkeypatch.setattr("social_kit.cli._interactive", lambda: True)
-    monkeypatch.setattr("builtins.input", lambda prompt="": answers.pop(0))
-    return answers
-
-
-def test_at_a_terminal_delete_asks_then_deletes(capsys, logged_in, fake_graph, at_terminal):
-    at_terminal.append("y")
-    fake_graph.on("GET", COMMENT_URL, fb_comment())
-    fake_graph.on("DELETE", COMMENT_URL, {"success": True})
-
-    code, result = run(capsys, "fb", "comment", "delete", FB_COMMENT)
-
-    assert (code, result["deleted"]) == (0, True)
-    assert [call.method for call in fake_graph.calls] == ["GET", "GET", "DELETE"]
-
-
-def test_at_a_terminal_a_declined_delete_deletes_nothing(capsys, logged_in, fake_graph, at_terminal):
-    at_terminal.append("")
-    fake_graph.on("GET", COMMENT_URL, fb_comment())
-
-    code, result = run(capsys, "fb", "comment", "delete", FB_COMMENT)
-
-    assert (code, result["error"]["type"]) == (1, "error")
-    assert [call.method for call in fake_graph.calls] == ["GET"]

@@ -1,6 +1,6 @@
-"""Warnings for stderr, `{"warning": {"reason", "message", "details"}}`, redacted. The adapter decides how they show.
+"""Warnings and progress for stderr, `{"warning" | "progress": {"reason", "message", "details"}}`, redacted.
 
-Inside an operation call each reason is emitted at most once.
+The adapter decides how they show. Inside an operation call each warning reason is emitted at most once.
 """
 
 from collections.abc import Callable, Generator
@@ -43,3 +43,8 @@ def warn(reason: str, message: str, **details: Any) -> None:
         emitted.add(reason)
     if _sink is not None:
         _sink(redact({"warning": {"reason": reason, "message": message, "details": details}}))
+
+
+def progress(reason: str, message: str, **details: Any) -> None:
+    if _sink is not None:
+        _sink(redact({"progress": {"reason": reason, "message": message, "details": details}}))

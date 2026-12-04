@@ -1,12 +1,13 @@
 from typing import Literal
 
 from ...core import assets, inputs, pages
+from ...core import deletes as core_deletes
 from ...core.errors import InvalidRequest, SkitError
 from ...core.models import ActingAsset
 from ...core.operation import operation
 from ...meta.pages import edge
-from .. import PLATFORM, graph
-from ..models import Comment, WrittenComment
+from .. import PLATFORM, deletes, graph
+from ..models import Comment, Deleted, WrittenComment
 from .post import post_id
 
 FIELDS = "id,text,timestamp,username,from,hidden,like_count,parent_id,media{id,permalink}"
@@ -95,6 +96,33 @@ def unhide_comment(comment: str) -> WrittenComment:
         comment: The comment's id.
     """
     return _set_hidden(comment, False)
+
+
+@operation(platform=PLATFORM, noun="comment", verb="delete", safety="delete", scopes=SCOPES)
+def delete_comment(comment: str, *, confirm: str | None = None) -> Deleted:
+    """Delete a comment or reply on one of your posts, anyone's. Comments on live videos can't be deleted.
+
+    Without confirm it deletes nothing and stops (confirmation_required) with what it would delete and the
+    exact call that deletes it. A comment already gone is success, with already_gone.
+
+    Args:
+        comment: The comment's id.
+        confirm: The comment's id, once the user agreed to delete it.
+    """
+    asset = assets.current()
+
+    def plan(data: dict) -> Deleted:
+        found = _comment(data, asset)
+        return Deleted(
+            id=found.id,
+            kind="reply" if found.parent_id else "comment",
+            text=core_deletes.preview(found.text),
+            url=found.url,
+            timestamp=found.timestamp,
+            asset=found.asset,
+        )
+
+    return deletes.delete(comment_id(comment), confirm, fields=FIELDS, plan=plan)
 
 
 def _set_hidden(comment: str, hidden: bool) -> WrittenComment:

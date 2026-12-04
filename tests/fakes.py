@@ -1,11 +1,13 @@
 """FakeGraph and on-disk fixtures: logins, defaults and app credentials as skit stores them."""
 
 import json
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import httpx
 
+Answer = httpx.Response | BaseException | Callable[[httpx.Request], httpx.Response]
 IG_ID = "17841400000000001"
 PAGE_ID = "100000000000001"
 USER_TOKEN = "user-token"
@@ -17,10 +19,11 @@ APP_SECRET = "app-secret"
 class FakeGraph:
     """Answers Graph calls from responses keyed by (method, host, path) and records every request.
 
-    A key holding several responses answers them in turn, repeating the last; an exception is raised.
+    A key holding several responses answers them in turn, repeating the last; an exception is raised, and
+    a function is called with the request for the response.
     """
 
-    responses: dict[tuple[str, str, str], list[httpx.Response | Exception]] = field(default_factory=dict)
+    responses: dict[tuple[str, str, str], list[Answer]] = field(default_factory=dict)
     calls: list[httpx.Request] = field(default_factory=list)
 
     def on(self, method: str, url: str, json_body: dict | None = None, *, status: int = 200, headers=None) -> None:
@@ -31,7 +34,7 @@ class FakeGraph:
         """Answer successive calls with `bodies`, e.g. the pages of a listing."""
         self.respond(method, url, *(httpx.Response(200, json=body) for body in bodies))
 
-    def respond(self, method: str, url: str, *responses: httpx.Response | Exception) -> None:
+    def respond(self, method: str, url: str, *responses: Answer) -> None:
         host, _, path = url.partition("/")
         self.responses[(method, host, f"/{path}")] = list(responses)
 
@@ -45,9 +48,9 @@ class FakeGraph:
             return httpx.Response(404, json={"error": {"message": f"FakeGraph has no {key}", "code": 803}})
         queued = self.responses[key]
         response = queued.pop(0) if len(queued) > 1 else queued[0]
-        if isinstance(response, Exception):
+        if isinstance(response, BaseException):
             raise response
-        return response
+        return response if isinstance(response, httpx.Response) else response(request)
 
     @property
     def params(self) -> dict[str, str]:

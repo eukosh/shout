@@ -1,13 +1,13 @@
 import re
 
-from ...core import assets, deletes, inputs, pages
-from ...core.deletes import Deleted, Plan
+from ...core import assets, inputs, pages
+from ...core import deletes as core_deletes
 from ...core.errors import InvalidRequest, SkitError
 from ...core.models import ActingAsset
 from ...core.operation import operation
 from ...meta.pages import edge
-from .. import PLATFORM, graph
-from ..models import Comment, WrittenComment
+from .. import PLATFORM, deletes, graph
+from ..models import Comment, Deleted, WrittenComment
 from .post import node
 
 FIELDS = "id,message,created_time,from,is_hidden,like_count,comment_count,parent{id},permalink_url"
@@ -99,30 +99,28 @@ def unhide_comment(comment: str) -> WrittenComment:
 
 @operation(platform=PLATFORM, noun="comment", verb="delete", safety="delete", scopes=WRITE_SCOPES)
 def delete_comment(comment: str, *, confirm: str | None = None) -> Deleted:
-    """Delete a comment on your Page's posts, or one your Page wrote. It can't be undone.
+    """Delete a comment or reply on your Page's posts and reels, anyone's, as the Page.
 
-    Without confirm nothing is deleted: the answer is confirmation_required with the plan (the comment's
-    text, link and time) and the command that deletes it.
+    Without confirm it deletes nothing and stops (confirmation_required) with what it would delete and the
+    exact call that deletes it. A comment already gone is success, with already_gone.
 
     Args:
         comment: The comment's id.
-        confirm: The comment's id again, once the user agreed to delete it.
+        confirm: The comment's id, once the user agreed to delete it.
     """
-    target = comment_id(comment)
 
-    def plan() -> Plan:
-        data = graph.get(f"/{target}", fields=FIELDS)
-        return Plan(
-            kind="comment",
-            id=target,
-            text=data.get("message"),
-            url=data.get("permalink_url"),
-            created_time=data.get("created_time"),
+    def plan(data: dict) -> Deleted:
+        found = _comment(data)
+        return Deleted(
+            id=found.id,
+            kind="reply" if found.parent_id else "comment",
+            text=core_deletes.preview(found.message),
+            url=found.url,
+            created_time=found.created_time,
+            asset=found.asset,
         )
 
-    return deletes.run(
-        target=target, confirm=confirm, plan=plan, remove=lambda: graph.delete(f"/{target}").get("success") is not False
-    )
+    return deletes.delete(comment_id(comment), confirm, fields=FIELDS, plan=plan)
 
 
 def _set_hidden(comment: str, hidden: bool) -> WrittenComment:

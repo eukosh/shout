@@ -161,6 +161,24 @@ SAMPLES: dict[tuple[str, ...], Sample] = {
         ),
         {"comment": COMMENT},
     ),
+    ("ig_delete", "post"): Sample(
+        lambda graph: (
+            graph.on("GET", f"{GRAPH}/{POST}", ig_media(POST)),
+            graph.on("DELETE", f"{GRAPH}/{POST}", {"success": True, "deleted_id": POST}),
+        ),
+        {"id": POST, "confirm": POST},
+    ),
+    ("ig_delete", "post", "already_gone"): Sample(
+        lambda graph: graph.respond("GET", f"{GRAPH}/{POST}", meta_error(100, "Unsupported get request.", subcode=33)),
+        {"id": POST},
+    ),
+    ("ig_delete", "comment"): Sample(
+        lambda graph: (
+            graph.on("GET", f"{GRAPH}/{COMMENT}", ig_comment(parent_id="17950000000000000")),
+            graph.on("DELETE", f"{GRAPH}/{COMMENT}", {"success": True}),
+        ),
+        {"id": COMMENT, "confirm": COMMENT},
+    ),
     ("ig_comment_write", "unhide"): Sample(
         lambda graph: (
             graph.on("POST", f"{GRAPH}/{COMMENT}", {"success": True}),
@@ -243,4 +261,19 @@ SAMPLES: dict[tuple[str, ...], Sample] = {
         lambda graph: graph.respond("GET", f"{GRAPH}/2_9", meta_error(100, subcode=33)),
         {"id": "2_9", "confirm": "2_9"},
     ),
+    ("ig_post_write", "create"): Sample(
+        lambda graph: _published(graph, ig_media(POST, caption="Ranch day")),
+        {"media": ["https://cdn.example/photo.jpg"], "caption": "Ranch day", "ai_generated": True},
+    ),
+    ("ig_post_write", "create", "read-back-failed"): Sample(
+        lambda graph: _published(graph, None),
+        {"media": ["https://cdn.example/photo.jpg"]},
+    ),
 }
+
+
+def _published(graph: FakeGraph, post: dict | None) -> None:
+    graph.on("POST", MEDIA, {"id": "C1"})
+    graph.on("GET", f"{GRAPH}/C1", {"status_code": "FINISHED"})
+    graph.on("POST", f"{MEDIA}_publish", {"id": POST})
+    graph.on("GET", f"{GRAPH}/{POST}", post or {}, status=200 if post else 500)
