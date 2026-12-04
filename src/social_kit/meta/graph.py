@@ -4,11 +4,13 @@ Reads (GET) retry Meta being unavailable up to twice; writes never retry. Every 
 are checked, with one warning per operation call when a bucket passes 75 %.
 """
 
+import contextlib
 import functools
 import hashlib
 import hmac
 import time
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -20,6 +22,8 @@ from . import errors, usage
 
 FACEBOOK_HOST = "graph.facebook.com"
 THREADS_HOST = errors.THREADS_HOST
+RUPLOAD_HOST = "rupload.facebook.com"
+"""Takes Facebook reel and story videos as bytes."""
 # Bumped only in a release that passed the live suite.
 VERSIONS = {FACEBOOK_HOST: "v26.0", THREADS_HOST: "v1.0"}
 RETRY_DELAYS = (1.0, 3.0)
@@ -27,6 +31,11 @@ RETRY_DELAYS = (1.0, 3.0)
 TIMEOUT = httpx.Timeout(30.0)
 CREATE_TIMEOUT = httpx.Timeout(30.0, read=120.0)
 """Meta fetches the media while a container create call waits."""
+
+
+def upload_timeout(size: int) -> httpx.Timeout:
+    """A byte upload's: a minute plus ten seconds per MB sent."""
+    return httpx.Timeout(60.0 + 10.0 * size / 1_000_000, connect=30.0)
 
 
 @functools.cache
@@ -57,9 +66,29 @@ class Graph:
         """Create a media container: the one write retried like a read, as nothing is public until it is published."""
         return self._call("POST", path, data, retry=True, timeout=CREATE_TIMEOUT)
 
-    def upload(self, path: str, files: dict[str, tuple[str, bytes, str]], **data: Any) -> dict:
-        """A write sending `files` as multipart bytes, each (filename, content, content type)."""
-        return self._call("POST", path, data, files=files, timeout=CREATE_TIMEOUT)
+    def upload(self, path: str, files: dict[str, tuple[str, Path | bytes, str]], **data: Any) -> dict:
+        """A write sending `files` as multipart bytes, each (filename, local file or bytes, content type)."""
+        with contextlib.ExitStack() as stack:
+            opened = {
+                name: (filename, stack.enter_context(file.open("rb")) if isinstance(file, Path) else file, kind)
+                for name, (filename, file, kind) in files.items()
+            }
+            size = sum(_size(file) for _, file, _ in files.values())
+            return self._call("POST", path, data, files=opened, timeout=upload_timeout(size))
+
+    def rupload(self, video: str, *, file: Path | None = None, url: str | None = None) -> dict:
+        """Send a video to Meta's upload host: a local file's bytes, or a public URL Meta fetches itself."""
+        asset = assets.current()
+        token = self.renew(asset) if self.renew else asset.token
+        address = f"https://{RUPLOAD_HOST}/video-upload/{VERSIONS[FACEBOOK_HOST]}/{video}"
+        headers = {"Authorization": f"OAuth {token}"}
+        if file is None:
+            request = {"headers": {**headers, "file_url": url}, "timeout": CREATE_TIMEOUT}
+            return _send("POST", address, request, asset)
+        size = file.stat().st_size
+        headers |= {"offset": "0", "file_size": str(size), "Content-Type": "application/octet-stream"}
+        with file.open("rb") as body:
+            return _send("POST", address, {"headers": headers, "content": body, "timeout": upload_timeout(size)}, asset)
 
     def delete(self, path: str) -> dict:
         return self._call("DELETE", path, {})
@@ -129,3 +158,7 @@ def _check_usage(response: httpx.Response) -> None:
 
 def appsecret_proof(secret: str, token: str) -> str:
     return hmac.new(secret.encode(), token.encode(), hashlib.sha256).hexdigest()
+
+
+def _size(file: Path | bytes) -> int:
+    return file.stat().st_size if isinstance(file, Path) else len(file)

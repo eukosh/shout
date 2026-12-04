@@ -5,6 +5,7 @@ not Meta's `media_unreachable` or `media_rejected`.
 """
 
 import time
+from collections.abc import Callable
 from typing import Any, Literal
 
 from ..core.errors import InvalidRequest, SkitError, TimedOut
@@ -39,33 +40,50 @@ def wait(
     check: str,
 ) -> None:
     """Return once the container is FINISHED. `check` is the command that shows whether a post went out."""
-    deadline = _now() + LIMIT_SECONDS[kind]
-    delay = FIRST_WAIT_SECONDS
-    while True:
+
+    def finished() -> bool:
         data = graph.get(f"/{container}", fields="status_code,status")
         code, status = data.get("status_code"), data.get("status")
-        if code == "FINISHED":
-            return
         if code in ("ERROR", "EXPIRED"):
-            raise _blamed(
-                InvalidRequest(
-                    f"Meta could not process the {kind}: {status or code}. Check the file meets Meta's requirements.",
-                    reason="media_rejected",
-                    details={"status": status or code, "container": container, "final": True},
-                ),
-                tunnel,
-                urls,
-            )
+            raise _blamed(rejected(kind, status or code, container), tunnel, urls)
+        return code == "FINISHED"
+
+    poll(finished, kind=kind, container=container, check=check)
+
+
+def poll(
+    finished: Callable[[], bool],
+    *,
+    kind: Literal["image", "video"],
+    container: str,
+    check: str,
+    outcome: str = "published nothing",
+) -> None:
+    """Ask `finished` with backoff until it says yes, for as long as Meta may take on the kind.
+
+    `outcome` says what stopping early leaves behind.
+    """
+    deadline = _now() + LIMIT_SECONDS[kind]
+    delay = FIRST_WAIT_SECONDS
+    while not finished():
         if _now() + delay > deadline:
             minutes = f"{LIMIT_SECONDS[kind] / 60:g}"
             raise TimedOut(
-                f"Meta was still processing the {kind} after {minutes} min, so skit stopped waiting and published "
-                f"nothing. Look at `{check}` before rerunning.",
+                f"Meta was still processing the {kind} after {minutes} min, so skit stopped waiting and {outcome}. "
+                f"Look at `{check}` before rerunning.",
                 reason="container_abandoned",
                 details={"container": container, "check": check},
             )
         _sleep(delay)
         delay = min(delay * BACKOFF, LONGEST_WAIT_SECONDS)
+
+
+def rejected(kind: str, status: str, container: str) -> InvalidRequest:
+    return InvalidRequest(
+        f"Meta could not process the {kind}: {status}. Check the file meets Meta's requirements.",
+        reason="media_rejected",
+        details={"status": status, "container": container, "final": True},
+    )
 
 
 def _blamed(error: SkitError, tunnel: Tunnel, urls: list[str]) -> SkitError:

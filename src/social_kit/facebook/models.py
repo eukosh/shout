@@ -79,11 +79,31 @@ class WrittenComment(Comment, Written):
     """The comment as it stands after the write."""
 
 
+class Story(BaseModel):
+    """A Page story: up 24 hours after posting, then archived."""
+
+    id: str = Field(description="The story's post id.")
+    kind: Literal["photo", "video"]
+    media_id: str | None = Field(None, description="The photo's or video's id.")
+    status: str | None = Field(
+        None, description="PUBLISHED, or ARCHIVED once it expired (kept when the archive is on)."
+    )
+    created_time: Time | None = None
+    url: str
+    asset: ActingAsset
+
+
+class WrittenStory(Story, Written):
+    """The story as posted."""
+
+    note: str | None = Field(None, description="Set when the story wasn't listed yet when read back.")
+
+
 class Deleted(BaseModel):
-    """A post or comment deleted, as it stood just before."""
+    """A post, story or comment deleted, as it stood just before."""
 
     id: str
-    kind: Literal["text", "link", "photo", "video", "reel", "comment", "reply"] | None = Field(
+    kind: Literal["text", "link", "photo", "video", "reel", "story", "comment", "reply"] | None = Field(
         None, description="Absent when it was already gone."
     )
     text: str | None = Field(None, description="The post's text or the comment, cut to 100 characters.")

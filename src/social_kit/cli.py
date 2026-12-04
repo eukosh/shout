@@ -79,6 +79,9 @@ def _command(operation: Callable) -> Callable:
         # `--text-file -` reads stdin; cyclopts would otherwise take `-` for a flag.
         else p.replace(annotation=Annotated[p.annotation, cyclopts.Parameter(allow_leading_hyphen=True)])
         if p.name.endswith("_file")
+        # A tri-state switch (`bool | None`, None for "skit decides") is the one flag spelled both ways.
+        else p.replace(annotation=Annotated[p.annotation, cyclopts.Parameter(negative_bool="no-")])
+        if p.annotation == bool | None
         else p
         for p in inspect.signature(operation).parameters.values()
     ]

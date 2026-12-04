@@ -7,9 +7,13 @@ so every new method needs an entry here. A third key part names another sample o
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
+import httpx
+
 from .fakes import (
     FB_COMMENT,
     FB_POST,
+    FB_STORY,
+    FB_VIDEO,
     IG_ID,
     PAGE_ID,
     FakeGraph,
@@ -17,6 +21,7 @@ from .fakes import (
     fb_comment,
     fb_post,
     fb_reel,
+    fb_story,
     graph_page,
     ig_comment,
     ig_media,
@@ -296,6 +301,44 @@ SAMPLES: dict[tuple[str, ...], Sample] = {
             graph.on("DELETE", f"{GRAPH}/{FB_POST}", {"success": True}),
         ),
         {"id": FB_POST, "confirm": FB_POST},
+    ),
+    ("fb_post_write", "create", "reel"): Sample(
+        lambda graph: (
+            graph.respond(
+                "POST",
+                f"{GRAPH}/{PAGE_ID}/video_reels",
+                httpx.Response(200, json={"video_id": FB_VIDEO}),
+                httpx.Response(200, json={"success": True}),
+            ),
+            graph.on("POST", f"rupload.facebook.com/video-upload/v26.0/{FB_VIDEO}", {"success": True}),
+            graph.respond(
+                "GET",
+                f"{GRAPH}/{FB_VIDEO}",
+                httpx.Response(200, json={"status": {"video_status": "ready"}}),
+                httpx.Response(200, json=fb_reel(FB_VIDEO)),
+            ),
+        ),
+        {"media": ["https://cdn.example/clip.mp4"], "reel": True, "title": "Day one", "ai_generated": True},
+    ),
+    ("fb_story_read", "list"): Sample(
+        lambda graph: graph.on("GET", f"{GRAPH}/{PAGE_ID}/stories", graph_page([fb_story()], after="A")),
+        {"limit": 1},
+    ),
+    ("fb_story_write", "create"): Sample(
+        lambda graph: (
+            graph.on("POST", f"{GRAPH}/{PAGE_ID}/photos", {"id": "501"}),
+            graph.on("POST", f"{GRAPH}/{PAGE_ID}/photo_stories", {"success": True, "post_id": FB_STORY}),
+            graph.on("GET", f"{GRAPH}/{PAGE_ID}/stories", graph_page([])),
+        ),
+        {"media": "https://cdn.example/photo.jpg"},
+    ),
+    ("fb_delete", "story"): Sample(
+        lambda graph: (
+            graph.on("GET", f"{GRAPH}/{PAGE_ID}/stories", graph_page([fb_story()])),
+            graph.on("GET", f"{GRAPH}/{FB_VIDEO}", fb_reel(FB_VIDEO)),
+            graph.on("DELETE", f"{GRAPH}/{FB_VIDEO}", {"success": True}),
+        ),
+        {"id": FB_STORY, "confirm": FB_STORY},
     ),
     ("ig_post_write", "create"): Sample(
         lambda graph: _published(graph, ig_media(POST, caption="Ranch day")),

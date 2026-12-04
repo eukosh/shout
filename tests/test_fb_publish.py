@@ -224,6 +224,19 @@ def test_help_shows_how_far_ahead_each_kind_of_post_may_be_scheduled(capsys):
 VIDEO_URL = "https://cdn.example/clip.mp4"
 
 
+def test_a_byte_upload_gets_a_minute_plus_ten_seconds_per_megabyte(capsys, logged_in, fake_graph, tmp_path):
+    big = tmp_path / "big.jpg"
+    big.write_bytes(JPEG + bytes(3_000_000 - len(JPEG)))
+    fake_graph.on("POST", PHOTOS, {"id": PHOTO_ID, "post_id": FB_POST})
+    fake_graph.on("GET", POST_URL, fb_post(status_type="added_photos"))
+
+    code, _ = run(capsys, "fb", "post", "create", str(big))
+
+    assert code == 0
+    timeout = fake_graph.calls[0].extensions["timeout"]
+    assert (timeout["write"], timeout["read"]) == (90.0, 90.0)
+
+
 # --- post update -----------------------------------------------------------------------------------------
 
 
@@ -285,7 +298,11 @@ def test_an_edit_whose_read_back_fails_is_still_a_success(capsys, logged_in, fak
     [
         ((), "text, a link, or media"),
         ((PHOTO_URL, VIDEO_URL), "mix"),
-        ((VIDEO_URL,), "video"),
+        ((VIDEO_URL, VIDEO_URL), "one video"),
+        ((VIDEO_URL, "--alt-text", "A barn"), "alt text"),
+        ((PHOTO_URL, "--title", "Barn"), "title"),
+        (("--text", "Hi", "--no-reel"), "reel"),
+        ((PHOTO_URL, "--thumb", "https://cdn.example/t.jpg"), "local image"),
         ((PHOTO_URL, "--link", "https://languageranch.example"), "link"),
         (("--text", "Hi", "--alt-text", "A barn"), "alt"),
         ((PHOTO_URL, "--alt-text", "A", "--alt-text", "B"), "alt"),

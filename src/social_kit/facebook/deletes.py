@@ -18,12 +18,12 @@ def delete(
     try:
         found = plan(graph.get(f"/{target}", fields=fields))
     except NotFound:
-        return _gone(target)
+        return gone(target)
     deletes.ask(confirm, target=target, plan=found.model_dump(mode="json", exclude_none=True))
     try:
         answer = graph.delete(f"/{target}")
     except NotFound:  # deleted meanwhile
-        return _gone(target)
+        return gone(target)
     if answer.get("success") is False:
         meta, asset = running(), assets.current()
         raise SkitError(
@@ -34,7 +34,7 @@ def delete(
     return found
 
 
-def _gone(target: str) -> Deleted:
+def gone(target: str) -> Deleted:
     asset = assets.current()
     return Deleted(
         id=target,
