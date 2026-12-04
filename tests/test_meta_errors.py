@@ -64,7 +64,7 @@ def run(capsys, *argv: str) -> tuple[int, dict]:
 def test_meta_errors_map_to_exit_type_and_reason(capsys, config_dir, fake_graph, case):
     code, subcode, status, message, exit_code, kind, reason, final = TABLE[case]
     write_login(config_dir)
-    fake_graph.answer("GET", PROFILE_URL, meta_error(code, message, subcode=subcode, status=status))
+    fake_graph.respond("GET", PROFILE_URL, meta_error(code, message, subcode=subcode, status=status))
 
     exited, error = run(capsys, "ig", "profile", "get")
 
@@ -77,7 +77,7 @@ def test_meta_errors_map_to_exit_type_and_reason(capsys, config_dir, fake_graph,
 
 def test_is_transient_is_meta_unavailable(capsys, config_dir, fake_graph):
     write_login(config_dir)
-    fake_graph.answer("GET", PROFILE_URL, meta_error(4321, "Try again.", is_transient=True))
+    fake_graph.respond("GET", PROFILE_URL, meta_error(4321, "Try again.", is_transient=True))
 
     exited, error = run(capsys, "ig", "profile", "get")
 
@@ -86,7 +86,7 @@ def test_is_transient_is_meta_unavailable(capsys, config_dir, fake_graph):
 
 def test_an_error_without_a_body_on_a_5xx_is_meta_unavailable(capsys, config_dir, fake_graph):
     write_login(config_dir)
-    fake_graph.answer("GET", PROFILE_URL, httpx.Response(502, text="Bad gateway"))
+    fake_graph.respond("GET", PROFILE_URL, httpx.Response(502, text="Bad gateway"))
 
     exited, error = run(capsys, "ig", "profile", "get")
 
@@ -148,7 +148,7 @@ def test_rate_limits_carry_usage_and_retry_after_in_seconds(capsys, config_dir, 
     usage = {"1": [{"type": "instagram", "call_count": 100, "total_cputime": 20, "total_time": 30,
                     "estimated_time_to_regain_access": 5}]}  # fmt: skip
     headers = {"X-Business-Use-Case-Usage": json.dumps(usage), "X-App-Usage": '{"call_count": 40}'}
-    fake_graph.answer("GET", PROFILE_URL, meta_error(80002, "Too many calls.", headers=headers))
+    fake_graph.respond("GET", PROFILE_URL, meta_error(80002, "Too many calls.", headers=headers))
 
     _, error = run(capsys, "ig", "profile", "get")
 

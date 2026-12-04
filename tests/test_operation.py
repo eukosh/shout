@@ -26,7 +26,7 @@ def test_a_nested_operation_keeps_the_asset_it_was_called_under(config_dir, regi
 
 def test_writes_are_never_retried(config_dir, registry, fake_graph):
     write_login(config_dir)
-    fake_graph.answer("POST", f"graph.facebook.com/v26.0/{IG_ID}/media", httpx.Response(503))
+    fake_graph.respond("POST", f"graph.facebook.com/v26.0/{IG_ID}/media", httpx.Response(503))
 
     @operation(platform=PLATFORM, noun="test", verb="write", safety="write", pacing="publish")
     def write() -> dict:

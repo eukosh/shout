@@ -289,7 +289,7 @@ def test_an_ambiguous_platform_variable_is_named_in_the_error(capsys, config_dir
 def test_an_error_with_a_broken_character_still_prints_the_envelope(config_dir, fake_graph, monkeypatch):
     write_login(config_dir)
     broken = rb'{"error": {"message": "Cut \ud83d", "code": 1234}}'
-    fake_graph.answer("GET", PROFILE_URL, httpx.Response(400, content=broken))
+    fake_graph.respond("GET", PROFILE_URL, httpx.Response(400, content=broken))
     stderr = io.TextIOWrapper(io.BytesIO(), encoding="cp1252")
     monkeypatch.setattr(sys, "stderr", stderr)
 
@@ -317,7 +317,7 @@ def test_secrets_never_reach_a_usage_error(capsys):
 
 def test_reads_retry_meta_being_unavailable_twice(capsys, config_dir, fake_graph):
     write_login(config_dir)
-    fake_graph.answer(
+    fake_graph.respond(
         "GET",
         PROFILE_URL,
         httpx.Response(503),
@@ -333,7 +333,7 @@ def test_reads_retry_meta_being_unavailable_twice(capsys, config_dir, fake_graph
 
 def test_reads_give_up_after_two_retries(capsys, config_dir, fake_graph):
     write_login(config_dir)
-    fake_graph.answer("GET", PROFILE_URL, httpx.ConnectError("refused"))
+    fake_graph.respond("GET", PROFILE_URL, httpx.ConnectError("refused"))
 
     code, _, _ = run(capsys, "ig", "profile", "get")
 
@@ -375,7 +375,7 @@ def test_usage_at_75_percent_stays_quiet(capsys, config_dir, fake_graph):
 
 def test_usage_warns_once_per_command(capsys, config_dir, fake_graph):
     write_login(config_dir)
-    fake_graph.answer(
+    fake_graph.respond(
         "GET",
         PROFILE_URL,
         httpx.Response(503, headers=usage_headers(80)),

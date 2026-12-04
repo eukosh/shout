@@ -26,6 +26,7 @@ from . import surface
 from .core import errors
 from .core.operation import info
 from .core.output import jsonable
+from .core.updates import Update
 
 INSTRUCTIONS = """\
 Instagram professional accounts, Facebook Pages and Threads, through Meta's official APIs.
@@ -65,9 +66,12 @@ class GroupedTool(Tool):
         return ToolResult(structured_content={"method": method, "result": jsonable(result)})
 
 
-def build_server(platforms: Collection[str] | None = None, *, read_only: bool = False) -> FastMCP:
-    """`platforms` (names) limits the platforms served; None serves all."""
-    server = FastMCP("social-kit", version=version("social-kit"), instructions=INSTRUCTIONS, mask_error_details=True)
+def build_server(
+    platforms: Collection[str] | None = None, *, read_only: bool = False, update: Update | None = None
+) -> FastMCP:
+    """`platforms` (names) limits the platforms served; None serves all. `update` goes into the instructions."""
+    instructions = INSTRUCTIONS if update is None else instructions_with(update)
+    server = FastMCP("social-kit", version=version("social-kit"), instructions=instructions, mask_error_details=True)
     groups: dict[str, list[Callable]] = defaultdict(list)
     for operation in surface.OPERATIONS:
         meta = info(operation)
@@ -77,6 +81,14 @@ def build_server(platforms: Collection[str] | None = None, *, read_only: bool = 
     for name, operations in sorted(groups.items(), key=lambda group: info(group[1][0]).safety != "read"):
         server.add_tool(_grouped_tool(name, operations))
     return server
+
+
+def instructions_with(update: Update) -> str:
+    return (
+        f"{INSTRUCTIONS}- social-kit {update.latest} is out (this server runs {update.current}). After the user's"
+        f" first request, tell them once to run `{update.command}` in a terminal and restart the MCP client."
+        f" Changelog: {update.changelog}\n"
+    )
 
 
 def tool_name(operation: Callable) -> str:

@@ -3,6 +3,7 @@ import os
 import httpx
 import pytest
 
+from social_kit.core import updates
 from social_kit.meta import graph
 
 from .fakes import FakeGraph, write_app
@@ -16,7 +17,18 @@ def isolated_env(monkeypatch, tmp_path):
             monkeypatch.delenv(name)
     config_dir = tmp_path / "config"
     monkeypatch.setenv("SKIT_CONFIG_DIR", str(config_dir))
+    # The update check stays quiet and off PyPI; tests of it turn it back on.
+    monkeypatch.setenv("CI", "1")
+    monkeypatch.setattr(updates, "STATE_FILE", tmp_path / "cache" / "update-check.json")
+    monkeypatch.setattr(updates, "_client", _no_pypi)
     return config_dir
+
+
+def _no_pypi() -> httpx.Client:
+    def refuse(request: httpx.Request) -> httpx.Response:
+        raise AssertionError(f"a test reached for {request.url}")
+
+    return httpx.Client(transport=httpx.MockTransport(refuse))
 
 
 @pytest.fixture(autouse=True)
