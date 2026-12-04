@@ -15,6 +15,7 @@ import httpx
 import pytest
 
 from social_kit.cli import main
+from social_kit.core import cloudflared as cloudflared_install
 from social_kit.core.media import tunnel
 from social_kit.meta import containers
 
@@ -379,7 +380,7 @@ def test_the_local_server_serves_only_the_commands_files(capsys, logged_in, fake
 
 def test_without_cloudflared_it_exits_1_with_the_install_line(capsys, logged_in, fake_graph, monkeypatch, photo):
     monkeypatch.setattr(tunnel, "_find", lambda: None)
-    monkeypatch.setattr(tunnel.sys, "platform", "darwin")
+    monkeypatch.setattr("sys.platform", "darwin")
 
     code, result, _ = run(capsys, "ig", "post", "create", str(photo))
 
@@ -394,12 +395,12 @@ def test_without_cloudflared_it_exits_1_with_the_install_line(capsys, logged_in,
 
 @pytest.mark.parametrize(
     ("platform", "line"),
-    [("win32", "winget install Cloudflare.cloudflared"), ("linux", "pkg.cloudflare.com")],
+    [("win32", "winget install --id Cloudflare.cloudflared"), ("linux", "pkg.cloudflare.com")],
 )
 def test_the_install_line_fits_the_os(monkeypatch, platform, line):
-    monkeypatch.setattr(tunnel.sys, "platform", platform)
+    monkeypatch.setattr("sys.platform", platform)
 
-    assert line in tunnel.install_line()
+    assert line in cloudflared_install.install_line()
 
 
 def test_cloudflared_exiting_before_the_create_call_is_tunnel_failed(

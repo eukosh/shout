@@ -1,4 +1,5 @@
 import os
+import sys
 
 import httpx
 import pytest
@@ -53,6 +54,16 @@ def fake_graph(monkeypatch) -> FakeGraph:
 def config_dir(isolated_env):
     write_app(isolated_env)
     return isolated_env
+
+
+@pytest.fixture
+def at_terminal(monkeypatch) -> list[str]:
+    """stdin and stderr are TTYs; the returned list feeds prompts and hidden prompts in order."""
+    answers: list[str] = []
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: True, raising=False)
+    monkeypatch.setattr("builtins.input", lambda prompt="": answers.pop(0))
+    monkeypatch.setattr("getpass.getpass", lambda prompt="", stream=None: answers.pop(0))
+    return answers
 
 
 @pytest.fixture

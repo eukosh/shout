@@ -32,6 +32,7 @@ from .core.operation import ASSET, info, publish_parameters
 from .core.output import jsonable
 from .core.redact import redact
 from .meta import auth as meta_auth
+from .meta import login as meta_login
 
 app = cyclopts.App(
     name="skit",
@@ -61,7 +62,15 @@ def _command(operation: Callable) -> Callable:
 
     @functools.wraps(operation)
     def command(*args, **kwargs):
-        return operation(*args, **kwargs)
+        if info(operation).safety != "delete" or not _interactive():
+            return operation(*args, **kwargs)
+        try:
+            return operation(*args, **kwargs)
+        except errors.ConfirmationRequired as e:
+            if not _agreed(e.details):
+                raise errors.SkitError("Nothing was deleted.", reason="delete_declined") from None
+            # The operation reads the target again before deleting it.
+            return operation(*args, **{**kwargs, "confirm": e.details["confirm"]})
 
     spelled = Annotated[str | None, cyclopts.Parameter(name="--as")]
     parameters = [
@@ -84,22 +93,32 @@ PlatformName = Literal["instagram", "facebook", "threads", "ig", "fb", "th"]
 
 
 @auth_app.command(name="login")
-def auth_login(platform: PlatformName | None = None, /, *, token: bool = False) -> logins.Status:
+def auth_login(
+    platform: PlatformName | None = None, /, *, token: bool = False, no_browser: bool = False
+) -> logins.Status:
     """Connect your Instagram accounts, Facebook Pages or Threads account.
 
-    The first asset found on a platform becomes its default (`skit auth switch` changes it).
+    Opens with what is connected, checked with Meta, then a menu of what to connect; naming a platform skips
+    the menu. The first run walks you through your Meta app's dashboard once. The first asset found on a
+    platform becomes its default (`skit auth switch` changes it).
 
     Args:
         platform: Only this platform.
         token: Paste a token instead of signing in through the browser: a system-user token (Facebook and
             Instagram) or a long-lived Threads token. It is read from a hidden prompt or stdin, never an argument.
+        no_browser: Print the sign-in link instead of opening a browser, and take the address the browser lands
+            on as a paste. For SSH.
     """
-    if not token:
+    name = platforms.named(platform).name if platform else None
+    if token:
+        return _login_with_token(name)
+    if not _interactive():
         raise errors.InvalidRequest(
-            "Signing in through the browser isn't available yet. "
-            "Run `skit auth login --token` and paste a system-user or Threads token."
+            "Signing in through the browser needs a terminal: run `skit auth login` in one. "
+            "Or pipe a system-user or Threads token to `skit auth login --token`."
         )
-    return _login_with_token(platforms.named(platform).name if platform else None)
+    meta_login.run(name, no_browser=no_browser)
+    return logins.status()
 
 
 def _login_with_token(platform: str | None) -> logins.Status:
@@ -121,7 +140,7 @@ def _login_with_token(platform: str | None) -> logins.Status:
     if interactive and meta_auth.missing_credentials(kind):
         _say(f"Your {kind.title} app ID and secret are on App settings > Basic in your app's dashboard.")
         credentials = {
-            kind.id_key: input(f"{kind.title} app ID: ").strip(),
+            kind.id_key: _ask(f"{kind.title} app ID: ").strip(),
             kind.secret_key: getpass.getpass(f"{kind.title} app secret (input hidden): ", stream=sys.stderr).strip(),
         }
     pasted = meta_auth.inspect(text, credentials)
@@ -132,7 +151,7 @@ def _login_with_token(platform: str | None) -> logins.Status:
         note = f"This token expires in {days} days, on {on}, and skit can't renew it. {meta_auth.KEEP_NEVER}"
         if interactive:
             _say(note)
-            if input("Keep it? [y/N] ").strip().lower() not in ("y", "yes"):
+            if _ask("Keep it? [y/N] ").strip().lower() not in ("y", "yes"):
                 raise errors.SkitError("The token was not saved. Generate one with Expiration: Never and paste it.")
     meta_auth.save(pasted)
     return logins.status(note=note)
@@ -202,6 +221,27 @@ def _say(text: str) -> None:
     print(text, file=sys.stderr)
 
 
+PLAN_SKIPS = ("confirm", "rerun", "asset", "reason")
+
+
+def _agreed(plan: dict) -> bool:
+    """Show what a delete would delete and ask the person at the terminal."""
+    asset = plan.get("asset") or {}
+    who = f"@{asset['username']}" if asset.get("username") else asset.get("id", "")
+    _say(f"This deletes, acting as {who}:")
+    for key, value in plan.items():
+        if key not in PLAN_SKIPS:
+            _say(f"  {key}: {value}")
+    print("Delete it? [y/N] ", end="", file=sys.stderr, flush=True)
+    return input().strip().lower() in ("y", "yes")
+
+
+def _ask(prompt: str) -> str:
+    """A line from the user; the prompt goes to stderr, since stdout carries only the result."""
+    print(prompt, end="", file=sys.stderr, flush=True)
+    return input()
+
+
 @app.command(name="mcp", group=SETUP)
 def serve_mcp(*, platform: str | None = None, read_only: bool = False) -> None:
     """Run the MCP server over stdio, exposing the same operations as tools.
@@ -260,8 +300,16 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 
 def _run(argv: list[str], human: bool) -> int:
+    def call() -> object:
+        return app(argv, exit_on_error=False, print_error=human, result_action="return_value")
+
     try:
-        result = app(argv, exit_on_error=False, print_error=human, result_action="return_value")
+        try:
+            result = call()
+        except errors.NotAuthorized as e:
+            if not _logged_in_again(e, argv):
+                raise
+            result = call()
     except CycloptsError as e:
         # The command may only exist in a newer release.
         update = updates.pending()
@@ -285,6 +333,25 @@ def _run(argv: list[str], human: bool) -> int:
     if result is not None:
         _print(result)
     return 0
+
+
+def _logged_in_again(error: errors.NotAuthorized, argv: list[str]) -> bool:
+    """At a terminal, an expired login on a platform command offers the browser sign-in; True once it is done."""
+    if error.reason != "login_expired" or not _interactive() or not argv:
+        return False
+    try:
+        platform = platforms.named(argv[0])
+    except errors.InvalidRequest:
+        return False
+    if not meta_login.can_sign_in(platform.name):
+        return False
+    _say(str(error))
+    login = error.details.get("login") or f"your {platform.asset_kind}"
+    answer = _ask(f"Login for {login} expired. Open the browser to log in again? [Y/n] ")
+    if answer.strip().lower() not in ("", "y", "yes"):
+        return False
+    meta_login.sign_in_again(platform.name)
+    return True
 
 
 def _print(result: object) -> None:

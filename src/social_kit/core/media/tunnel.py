@@ -24,7 +24,7 @@ from typing import IO, Self
 
 import httpx
 
-from .. import notices
+from .. import cloudflared, notices
 from ..errors import NetworkError, SkitError
 from . import Media
 
@@ -43,14 +43,6 @@ CONTENT_TYPES = {
 }
 _POLL_SECONDS = 0.25
 _STOP_SECONDS = 5.0
-
-
-def install_line() -> str:
-    if sys.platform == "darwin":
-        return "brew install cloudflared"
-    if sys.platform == "win32":
-        return "winget install Cloudflare.cloudflared"
-    return "install the cloudflared package from https://pkg.cloudflare.com (apt or rpm)"
 
 
 class Tunnel:
@@ -127,7 +119,7 @@ class Tunnel:
     def _start(self) -> None:
         executable = _find()
         if executable is None:
-            line = install_line()
+            line = cloudflared.install_line()
             raise SkitError(
                 f"Local files reach Meta through a temporary Cloudflare tunnel, which needs cloudflared. "
                 f"Install it ({line}), or pass a URL you host.",
