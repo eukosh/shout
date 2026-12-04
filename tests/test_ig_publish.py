@@ -526,10 +526,8 @@ def test_the_local_server_serves_only_the_commands_files(capsys, logged_in, fake
 
     run(capsys, "ig", "post", "create", str(photo))
 
-    assert {path: response.status_code for path, response in answers.items() if path != "post"} == dict.fromkeys(
-        [path for path in answers if path != "post"], 404
-    )
-    assert answers["post"].status_code == 501
+    assert {path: response.status_code for path, response in answers.items()} == dict.fromkeys(answers, 404)
+    assert {response.headers["cache-control"] for response in answers.values()} == {"no-store"}
 
 
 def test_without_cloudflared_it_exits_1_with_the_install_line(capsys, logged_in, fake_graph, monkeypatch, photo):
@@ -634,6 +632,23 @@ def test_meta_failing_to_fetch_a_file_the_live_tunnel_served_stays_media_unreach
     code, result, _ = run(capsys, "ig", "post", "create", str(photo))
 
     assert (code, result["error"]["details"]["reason"]) == (2, "media_unreachable")
+
+
+def test_a_reel_meta_rejects_stays_media_rejected_though_its_cover_was_never_fetched(
+    capsys, logged_in, fake_graph, cloudflared, photo
+):
+    video = Path(__file__).parent / "fixtures" / "video" / "rotated.mp4"
+
+    def create(request: httpx.Request) -> httpx.Response:
+        cloudflared.fetch(form(request)["video_url"])
+        return httpx.Response(200, json={"id": CONTAINER})
+
+    fake_graph.respond("POST", CREATE, create)
+    fake_graph.on("GET", f"{GRAPH}/{CONTAINER}", {"status_code": "ERROR", "status": "Error: Unsupported codec"})
+
+    code, result, _ = run(capsys, "ig", "post", "create", str(video), "--cover", str(photo))
+
+    assert (code, result["error"]["details"]["reason"]) == (2, "media_rejected")
 
 
 def test_a_container_rejected_for_a_file_the_tunnel_never_served_is_tunnel_failed(

@@ -260,6 +260,17 @@ def test_update_reschedules_a_scheduled_post(capsys, logged_in, fake_graph):
     assert form(fake_graph.calls[0]) == {"scheduled_publish_time": unix}
 
 
+def test_update_reschedules_a_scheduled_video_months_ahead(capsys, logged_in, fake_graph):
+    fake_graph.on("POST", f"{GRAPH}/{REEL}", {"success": True})
+    fake_graph.on("GET", f"{GRAPH}/{REEL}", fb_reel())
+    schedule, unix = ahead(days=90)
+
+    code, _ = run(capsys, "fb", "post", "update", f"https://www.facebook.com/videos/{REEL}", "--schedule", schedule)
+
+    assert code == 0
+    assert form(fake_graph.calls[0]) == {"scheduled_publish_time": unix}
+
+
 def test_update_edits_a_reels_description(capsys, logged_in, fake_graph):
     fake_graph.on("POST", f"{GRAPH}/{REEL}", {"success": True})
     fake_graph.on("GET", f"{GRAPH}/{REEL}", fb_reel(description="Edited"))

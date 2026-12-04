@@ -88,6 +88,7 @@ def draft(
         gif=gif is not None,
         reply_approval=reply_approval,
         countries=countries is not None,
+        raw=raw,
     )
     needs_text = not values and gif is None
     body = inputs.text(text, text_file) if needs_text or text is not None or text_file is not None else None

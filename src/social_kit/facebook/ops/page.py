@@ -230,7 +230,7 @@ def page_insights(
         breakdown: Split each total by this; repeat for several. With the default set, only the metrics that take it are read. Known: {breakdowns}.
         since: Start of the range: ISO date or datetime (naive is local time), or a span back like 12h, 3d, 2w. Default: 30d.
         until: End of the range, in the same forms as since. Default: now.
-        daily: One value per day instead of totals.
+        daily: One value per day instead of totals; metrics Meta has no daily series of stay totals, named in the note.
     """
     asset = assets.current()
     breakdowns = list(breakdown or ())
@@ -240,14 +240,27 @@ def page_insights(
     start, end = insights.span(since, until)
     metrics: dict = {}
     spans = []
+    notes = []
     if daily:
+        in_series = [name for name in names if name in fb_insights.PAGE and fb_insights.PAGE[name].daily]
         parts: dict[str, list[list[Point]]] = {}
-        for first, last in insights.windows(start, end, fb_insights.RANGE_CAP):
-            data = _read(asset.id, names, first, last, "day", ())
+        for first, last in insights.windows(start, end, fb_insights.RANGE_CAP) if in_series else ():
+            data = _read(asset.id, in_series, first, last, "day", ())
             for name, points in meta_insights.series(data.get("data") or []).items():
                 parts.setdefault(name, []).append(points)
             spans.append(meta_insights.bounds(data))
         metrics = {name: insights.stitch(found) for name, found in parts.items()}
+        if as_totals := [name for name in names if name not in in_series]:
+            if end - start > fb_insights.RANGE_CAP:
+                notes.append(
+                    f"Meta has no daily series of {', '.join(as_totals)} and totals them over at most"
+                    f" {fb_insights.RANGE_CAP.days} days, so they are left out; narrow since/until to read them."
+                )
+            else:
+                data = _read(asset.id, as_totals, start, end, "total_over_range", ())
+                metrics.update(fb_insights.read(data.get("data") or []))
+                spans.append(meta_insights.bounds(data))
+                notes.append(f"Meta has no daily series of {', '.join(as_totals)}; they are totals over the range.")
     else:
         summed = [name for name in names if name not in fb_insights.RUNNING]
         running = [name for name in names if name in fb_insights.RUNNING]
@@ -257,13 +270,15 @@ def page_insights(
                 metrics.update(fb_insights.read(data.get("data") or [], split))
                 spans.append(meta_insights.bounds(data))
     missing = [name for name in names if name not in metrics]
+    if missing:
+        notes.append("Meta left out metrics it has no value for.")
     return Insights(
         asset=ActingAsset.of(asset),
-        since=spans[0][0] or start,
-        until=spans[-1][1] or end,
+        since=(spans[0][0] if spans else None) or start,
+        until=(spans[-1][1] if spans else None) or end,
         metrics={name: metrics[name] for name in names if name in metrics},
         missing=missing or None,
-        note="Meta left out metrics it has no value for." if missing else None,
+        note=" ".join(notes) or None,
     )
 
 

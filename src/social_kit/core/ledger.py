@@ -42,9 +42,13 @@ def path() -> Path:
 
 
 def before(asset: Asset, kind: Kind) -> Pacing:
-    """The pace on `asset` so far, warning once on stderr when it calls for care. Unreadable ledger: SkitError."""
+    """The pace on `asset` so far, warning once on stderr when it calls for care, or when the ledger is unusable."""
     now = _now()
-    state = _read()
+    try:
+        state = _read()
+    except SkitError as e:
+        notices.warn("ledger_unusable", f"Could not read the write ledger, so pacing is unknown: {e}")
+        state = {"writes": [], "limits": []}
     writes = [entry for entry in state["writes"] if entry["asset"] == asset.id]
     times = sorted((_time(entry["at"]) for entry in writes), reverse=True)
     limit = max(

@@ -200,6 +200,7 @@ def test_a_refused_quote_says_development_mode_may_be_why(capsys, logged_in, fak
         (("--text", "Hi", "--ghost", "--who-can-reply", "followers"), "--who-can-reply"),
         (("--text", "Hi", "--ghost", "--reply-approval"), "--reply-approval"),
         (("--text", "Hi", "--ghost", "--long-text", "L"), "--long-text"),
+        (("--text", "Hi", "--ghost", "--raw"), "--raw"),
         ((IMAGE_URL, "--ghost"), "media"),
         ((IMAGE_URL, "--gif", "G"), "--gif"),
         ((IMAGE_URL, "--poll", "A|B"), "--poll"),

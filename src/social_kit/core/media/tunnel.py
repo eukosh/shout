@@ -280,6 +280,14 @@ def _serve(files: dict[str, Path], served: set[str]) -> http.server.ThreadingHTT
                     shutil.copyfileobj(file, self.wfile)
                     served.add(self.path)
 
+        def send_error(self, code: int, message: str | None = None, explain: str | None = None) -> None:
+            """404 for anything but a served file, whatever the method or request; nothing cached."""
+            self.send_response(404)
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", "0")
+            self.send_header("Connection", "close")
+            self.end_headers()
+
         def log_message(self, format: str, *args: object) -> None:
             pass
 

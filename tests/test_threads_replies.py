@@ -262,7 +262,9 @@ def test_reply_hide_on_a_nested_reply_says_meta_hides_top_level_replies_only(cap
     code, envelope = run(capsys, "th", "reply", "hide", REPLY)
 
     assert code == 2
-    assert envelope["error"]["message"] == "Meta can only hide top-level replies."
+    assert envelope["error"]["message"].startswith("Meta can only hide top-level replies.")
+    details = envelope["error"]["details"]
+    assert (details["reason"], details["final"], details["meta"]["code"]) == ("not_top_level", True, 2)
     assert len(fake_graph.calls) == 1
 
 

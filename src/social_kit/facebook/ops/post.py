@@ -400,8 +400,9 @@ def update_post(
     message = _message(text, text_file)
     if message is None and schedule is None:
         raise InvalidRequest("Give the new text or schedule.")
-    when = _schedule(schedule)
     target, kind = node(post)
+    # A video node may be a reel (29 days) or long-form (6 months); Meta refuses a reel past its window.
+    when = _schedule(schedule, kind=kind)
     graph.post(
         f"/{target}",
         **_given(**{"message" if kind == "post" else "description": message, "scheduled_publish_time": when}),

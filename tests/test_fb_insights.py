@@ -148,6 +148,33 @@ def test_daily_is_read_in_93_day_windows_and_stitched(capsys, logged_in, fake_gr
     assert {call.url.params["period"] for call in fake_graph.calls} == {"day"}
 
 
+def test_daily_reads_a_metric_without_a_daily_series_as_a_total_and_names_it(capsys, logged_in, fake_graph):
+    totals = {"data": [insight("monetization_approximate_earnings", (end(30), 12.5), period="total_over_range")]}
+    days = {"data": [insight("page_follows", (end(29), 40), (end(30), 42))]}
+    fake_graph.respond("GET", INSIGHTS_URL, by_period(totals, days))
+
+    code, result = run(
+        capsys,
+        "fb",
+        "page",
+        "insights",
+        "--metric",
+        "page_follows",
+        "--metric",
+        "monetization_approximate_earnings",
+        "--daily",
+    )
+
+    assert code == 0
+    assert [point["value"] for point in result["metrics"]["page_follows"]] == [40, 42]
+    assert result["metrics"]["monetization_approximate_earnings"] == 12.5
+    assert "no daily series of monetization_approximate_earnings" in result["note"]
+    assert [call.url.params["metric"] for call in fake_graph.calls] == [
+        "page_follows",
+        "monetization_approximate_earnings",
+    ]
+
+
 def test_older_than_two_years_is_out_of_retention(capsys, logged_in, fake_graph):
     code, result = run(capsys, "fb", "page", "insights", "--since", "750d", "--until", "740d")
 
