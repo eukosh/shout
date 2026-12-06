@@ -568,3 +568,20 @@ def test_writes_start_only_on_a_yes():
     assert not harness.ask("Plan.", lambda prompt: "")
     assert not harness.ask("Plan.", lambda prompt: "sure, later")
     assert asked == ["Plan.\nStart? [y/N] "]
+
+
+def test_an_earlier_waiver_does_not_hide_a_failure_from_this_run():
+    earlier = a_run()
+    earlier.waive(IG_GET, "the test Instagram account had no post")
+    for name in (IG_LIST, FB_PAGE, IG_PROFILE):
+        earlier.passed(name)
+    previous = acceptance.merged({}, earlier, operations=SMALL, waived={})
+
+    later = a_run()
+    for name in (IG_LIST, FB_PAGE, IG_PROFILE):
+        later.passed(name)
+    later.failed(IG_GET, Forbidden("Meta says no.", details={"meta": {"code": 10}}))
+    data = acceptance.merged(previous, later, operations=SMALL, waived={})
+
+    assert data["waived"] == []
+    assert gate(data) == ["instagram post get: failed on this source tree: forbidden (Meta code 10): Meta says no."]
