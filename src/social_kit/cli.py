@@ -382,6 +382,11 @@ def _run(argv: list[str], human: bool, stderr: _Stderr) -> int:
         try:
             result = call()
         except errors.NotAuthorized as e:
+            if sent := e.details.get("sent"):
+                # Running it again would send those twice.
+                raise errors.NotAuthorized(
+                    f"{e} Already sent: {', '.join(sent)}. Once logged in again, send only the rest.", details=e.details
+                ) from e
             if not _logged_in_again(e, argv):
                 raise
             result = call()

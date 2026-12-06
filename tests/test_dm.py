@@ -618,3 +618,33 @@ def test_moderation_meta_answers_unsuccessful_is_an_error(capsys, logged_in, fak
 
     assert code == 1
     assert "block" in result["error"]["message"]
+
+
+def test_a_login_expiring_midway_through_a_send_is_not_replayed(capsys, logged_in, fake_graph, monkeypatch):
+    from social_kit import cli
+    from social_kit.meta import login as meta_login
+
+    from .fakes import meta_error
+
+    answers = iter([httpx.Response(200, json={"recipient_id": PERSON, "message_id": "m_1"})])
+    fake_graph.respond(
+        "POST",
+        f"{GRAPH}/me/messages",
+        lambda _: next(answers, None) or meta_error(190, "Error validating access token: Session has expired"),
+    )
+    signed_in = []
+    monkeypatch.setattr(cli, "_interactive", lambda: True)
+    monkeypatch.setattr(cli, "_ask", lambda prompt: "y")
+    monkeypatch.setattr(meta_login, "can_sign_in", lambda name: True)
+    monkeypatch.setattr(meta_login, "sign_in_again", signed_in.append)
+
+    code, envelope = run(capsys, "fb", "dm", "send", PERSON, "--text", "Look", "https://cdn.example/a.jpg")
+
+    assert code == 4
+    assert [send["message"] for send in sends(fake_graph)] == [
+        {"text": "Look"},
+        {"attachment": {"type": "image", "payload": {"url": "https://cdn.example/a.jpg"}}},
+    ]
+    assert envelope["error"]["details"]["sent"] == ["m_1"]
+    assert "m_1" in envelope["error"]["message"]
+    assert not signed_in
