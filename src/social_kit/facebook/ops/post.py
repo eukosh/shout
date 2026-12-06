@@ -263,7 +263,7 @@ def create_post(
     when = _schedule(schedule, kind=kind or "post")
     timing = {} if when is None else {"published": "false", "scheduled_publish_time": when}
     alts = [*(alt_text or []), *[None] * len(items)]
-    check = f"skit fb post list{' --scheduled' if when else ''} --limit 3"
+    check = f"skit fb post list{' --scheduled' if when else ''} --limit 3 --as {asset.id}"
     try:
         if video and kind == "reel":
             created = videos.reel(

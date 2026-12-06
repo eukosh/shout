@@ -114,7 +114,7 @@ def test_a_story_publish_without_an_answer_says_to_look_at_story_list(capsys, lo
     code, envelope = run(capsys, "ig", "story", "create", "https://cdn.example/photo.jpg")
 
     assert code == 7
-    assert envelope["error"]["details"]["check"] == "skit ig story list"
+    assert envelope["error"]["details"]["check"] == f"skit ig story list --as {IG_ID}"
 
 
 def test_story_delete_confirms_first_then_deletes(capsys, logged_in, fake_graph):

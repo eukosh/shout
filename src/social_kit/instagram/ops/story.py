@@ -60,8 +60,9 @@ def create_story(media: str) -> WrittenStory:
         container = containers.create(
             graph, f"/{asset.id}/media", tunnel=tunnel, urls=urls, media_type="STORIES", **source
         )
-        containers.wait(graph, container, kind=kind, tunnel=tunnel, urls=urls, check=CHECK)
-        published = publishing.publish(container, check=CHECK)
+        check = f"{CHECK} --as {asset.id}"
+        containers.wait(graph, container, kind=kind, tunnel=tunnel, urls=urls, check=check)
+        published = publishing.publish(container, check=check)
     try:
         return _story(graph.get(f"/{published}", fields=FIELDS), asset, WrittenStory)
     except SkitError:

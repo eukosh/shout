@@ -203,7 +203,7 @@ def create_reply(
     to = post_id(target, EITHER)
     quoted = post_id(quote, EITHER) if quote is not None else None
     try:
-        done = publish(ready, check=CHECK, reply_to_id=to, quote_post_id=quoted)
+        done = publish(ready, check=f"{CHECK} --as {assets.current().id}", reply_to_id=to, quote_post_id=quoted)
     except (NotFound, Forbidden) as e:
         raise reach.beyond(e) from e
     return _read_back(

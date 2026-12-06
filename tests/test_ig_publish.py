@@ -173,7 +173,7 @@ def test_the_publish_call_is_never_retried_and_says_what_to_check(capsys, logged
     code, result, _ = run(capsys, "ig", "post", "create", PHOTO_URL)
 
     assert code == 7
-    assert result["error"]["details"]["check"] == "skit ig post list --limit 3"
+    assert result["error"]["details"]["check"] == f"skit ig post list --limit 3 --as {IG_ID}"
     assert [call.url.path for call in fake_graph.calls].count(f"/v26.0/{IG_ID}/media_publish") == 1
 
 
@@ -204,7 +204,7 @@ def test_a_photo_still_processing_after_2_min_is_abandoned_unpublished(capsys, l
         "timeout",
         "container_abandoned",
     )
-    assert result["error"]["details"]["check"] == "skit ig post list --limit 3"
+    assert result["error"]["details"]["check"] == f"skit ig post list --limit 3 --as {IG_ID}"
     assert sum(clock) <= 120
     assert not [call for call in fake_graph.calls if call.url.path.endswith("media_publish")]
 

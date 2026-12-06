@@ -405,7 +405,7 @@ def test_a_publish_that_fails_unclearly_says_what_to_check(capsys, logged_in, fa
     code, envelope = run(capsys, "th", "post", "create", "--text", "Hi")
 
     assert code == 7
-    assert envelope["error"]["details"]["check"] == "skit th post list --limit 3"
+    assert envelope["error"]["details"]["check"] == f"skit th post list --limit 3 --as {TH_ID}"
     assert len([call for call in fake_graph.calls if call.url.path.endswith("/threads_publish")]) == 1
 
 
@@ -565,3 +565,14 @@ def test_a_carousel_child_meta_rejects_is_media_rejected_whatever_its_siblings(
     code, result = run(capsys, "th", "post", "create", str(photo), str(second))
 
     assert (code, result["error"]["details"]["reason"]) == (2, "media_rejected")
+
+
+def test_a_ghost_post_that_fails_unclearly_points_at_the_ghost_list(capsys, logged_in, fake_graph):
+    fake_graph.on("POST", CREATE, {"id": CONTAINER})
+    fake_graph.on("GET", f"{TH}/{CONTAINER}", {"status": "FINISHED"})
+    fake_graph.respond("POST", PUBLISH, httpx.ConnectError("reset"))
+
+    code, envelope = run(capsys, "th", "post", "create", "--text", "Hi", "--ghost")
+
+    assert code == 7
+    assert envelope["error"]["details"]["check"] == f"skit th post list --ghost --limit 3 --as {TH_ID}"
