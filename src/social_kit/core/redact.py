@@ -17,6 +17,11 @@ _PATTERNS = [
 _SECRET_KEY = re.compile(rf"{_NAME}$")
 
 
+def token_shape(pattern: str) -> None:
+    """Also blank whatever matches `pattern` on its own: a provider's bare tokens, which its messages may echo."""
+    _PATTERNS.append((re.compile(pattern), BLANK))
+
+
 def redact[T](value: T) -> T:
     """`value` with secrets blanked: in strings, and under secret-named keys when the value is a string.
 
