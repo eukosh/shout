@@ -4,6 +4,7 @@ import contextlib
 import http.server
 import queue
 import socket
+import socketserver
 import sys
 import threading
 from collections.abc import Iterator
@@ -74,6 +75,11 @@ def parse(landed: str) -> dict[str, str]:
 
 class _Server(http.server.ThreadingHTTPServer):
     daemon_threads = True
+
+    def server_bind(self) -> None:
+        # HTTPServer's own looks the host up by reverse DNS, which can stall for many seconds (macOS CI).
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
 
 
 class _Server6(_Server):

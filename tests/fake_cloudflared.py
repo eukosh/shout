@@ -8,6 +8,7 @@ of a child it starts in its process group, and the config file's contents.
 import http.server
 import json
 import os
+import socketserver
 import subprocess
 import sys
 import threading
@@ -31,10 +32,17 @@ def main() -> None:
     print("INF Requesting new quick Tunnel on trycloudflare.com...", file=sys.stderr, flush=True)
     if mode == "ok":
         host, port = argv[argv.index("--metrics") + 1].rsplit(":", 1)
-        server = http.server.HTTPServer((host, int(port)), Metrics)
+        server = Server((host, int(port)), Metrics)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         print(f"INF {'Registered tunnel connection'} connIndex=0 location=fra01", file=sys.stderr, flush=True)
     time.sleep(600)
+
+
+class Server(http.server.HTTPServer):
+    def server_bind(self) -> None:
+        # HTTPServer's own looks the host up by reverse DNS, which can stall for many seconds.
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
 
 
 class Metrics(http.server.BaseHTTPRequestHandler):

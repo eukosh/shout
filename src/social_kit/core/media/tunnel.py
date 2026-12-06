@@ -14,6 +14,7 @@ import secrets
 import shutil
 import signal
 import socket
+import socketserver
 import subprocess
 import sys
 import tempfile
@@ -68,7 +69,7 @@ class Tunnel:
         """Each local file by the path it is served at."""
         self._served: set[str] = set()
         self._base: str | None = None
-        self._server: http.server.ThreadingHTTPServer | None = None
+        self._server: _Server | None = None
         self._process: subprocess.Popen | None = None
         self._config: Path | None = None
         self._log: collections.deque[str] = collections.deque(maxlen=20)
@@ -271,7 +272,16 @@ def _client() -> httpx.Client:
     return httpx.Client(timeout=5)
 
 
-def _serve(files: dict[str, Path], served: set[str]) -> http.server.ThreadingHTTPServer:
+class _Server(http.server.ThreadingHTTPServer):
+    daemon_threads = True
+
+    def server_bind(self) -> None:
+        # HTTPServer's own looks the host up by reverse DNS, which can stall for many seconds (macOS CI).
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
+
+
+def _serve(files: dict[str, Path], served: set[str]) -> _Server:
     class Handler(http.server.BaseHTTPRequestHandler):
         def do_GET(self) -> None:
             self._answer(body=True)
@@ -312,7 +322,6 @@ def _serve(files: dict[str, Path], served: set[str]) -> http.server.ThreadingHTT
         def log_message(self, format: str, *args: object) -> None:
             pass
 
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    server.daemon_threads = True
+    server = _Server(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server

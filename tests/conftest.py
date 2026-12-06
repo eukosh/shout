@@ -1,6 +1,7 @@
 import contextlib
 import os
 import signal
+import socket
 import sys
 import webbrowser
 from dataclasses import dataclass, field
@@ -34,6 +35,8 @@ def isolated_env(monkeypatch, tmp_path):
     monkeypatch.setattr(tunnel, "_find", _no_cloudflared)
     # Run with -s at a terminal, a command would open the real browser; the browser fixture records instead.
     monkeypatch.setattr(webbrowser, "open", lambda url, *args, **kwargs: False)
+    # Reverse DNS stalls on some hosts (macOS CI), so no local server may look itself up.
+    monkeypatch.setattr(socket, "getfqdn", _no_reverse_dns)
     return config_dir
 
 
@@ -130,3 +133,7 @@ def registry(monkeypatch) -> list:
     monkeypatch.setattr(operation, "OPERATIONS", copy)
     monkeypatch.setattr(surface, "OPERATIONS", copy)
     return copy
+
+
+def _no_reverse_dns(name: str = "") -> str:
+    raise AssertionError("a test looked up a host by reverse DNS")
