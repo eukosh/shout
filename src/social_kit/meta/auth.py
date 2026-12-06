@@ -12,7 +12,8 @@ from urllib.parse import urlencode
 
 from ..core import config, logins
 from ..core.assets import Asset
-from ..core.errors import InvalidRequest, NetworkError, NotAuthorized, SkitError
+from ..core.errors import InvalidRequest, NetworkError, NotAuthorized, RateLimited, SkitError
+from ..core.redact import BLANK, redact
 from . import graph, setup
 from .graph import FACEBOOK_HOST, THREADS_HOST
 
@@ -364,32 +365,42 @@ def still_skipped(skipped: list[str], login: dict) -> list[str]:
 
 
 def check(login_id: str, login: dict) -> None:
-    """One `debug_token` on the login's token, recorded as its last live check."""
+    """One `debug_token` on the login's token, recorded as its last live check.
+
+    Only Meta's verdict on the token is recorded as the check. When Meta refuses to give one (a rate limit, the
+    app's credentials), the previous check stands and the refusal is kept as `check_error`.
+    """
     app = app_for_login(login)
     credentials = {key: config.app_credential(PROVIDER, key) or "" for key in (app.id_key, app.secret_key)}
-    result: dict[str, Any] = {"at": int(time.time())}
-    changes: dict[str, Any] = {}
+    token = login.get("token", "")
+    now = int(time.time())
     try:
-        data = _debug(app, credentials, login.get("token", ""))
+        data = _debug(app, credentials, token)
     except NetworkError:
         raise
     except SkitError as e:
-        result |= {"valid": False, "error": str(e)}
-    else:
-        result["valid"] = bool(data.get("is_valid"))
-        if not result["valid"]:
-            result["error"] = (data.get("error") or {}).get("message") or "Meta reports the token as not valid."
-        changes = {key: int(data[key] or 0) for key in ("expires_at", "data_access_expires_at") if key in data}
-    if "inactive" in result.get("error", "").lower():
-        result["error"] += f" {INACTIVE_APP}"
-    logins.update(login_id, {**changes, "check": result, "previous_check": login.get("check")})
+        logins.update(login_id, {"check_error": {"at": now, "error": _scrubbed(str(e), token)}})
+        return
+    result: dict[str, Any] = {"at": now, "valid": bool(data.get("is_valid"))}
+    if not result["valid"]:
+        error = (data.get("error") or {}).get("message") or "Meta reports the token as not valid."
+        if "inactive" in error.lower():
+            error += f" {INACTIVE_APP}"
+        result["error"] = _scrubbed(error, token)
+    changes = {key: int(data[key] or 0) for key in ("expires_at", "data_access_expires_at") if key in data}
+    logins.update(login_id, {**changes, "check": result, "previous_check": login.get("check"), "check_error": None})
+
+
+def _scrubbed(text: str, token: str) -> str:
+    """`text` redacted, and without the checked token even where it has no shape redaction knows."""
+    return redact(text.replace(token, BLANK) if token else text)
 
 
 def _debug(app: App, credentials: dict[str, str], token: str) -> dict:
     app_token = f"{app.token_prefix}{credentials[app.id_key]}|{credentials[app.secret_key]}"
     try:
         answer = graph.send("GET", _url(app.host, "/debug_token"), {"input_token": token, "access_token": app_token})
-    except NetworkError:
+    except (NetworkError, RateLimited):
         raise
     except SkitError as e:
         raise NotAuthorized(

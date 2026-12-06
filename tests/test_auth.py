@@ -5,6 +5,7 @@ import json
 import sys
 from unittest import mock
 
+import httpx
 import pytest
 
 from social_kit.cli import main
@@ -630,3 +631,36 @@ def test_refresh_reports_a_login_meta_refuses_and_goes_on(capsys, config_dir, fa
 
     assert code == 0
     assert "facebook-1" in out["note"]
+
+
+def test_a_check_never_stores_the_token_meta_echoes(capsys, config_dir, fake_graph):
+    write_login(config_dir)
+    echoed = f"Malformed access token {USER_TOKEN}"
+    fake_graph.on("GET", f"{FB}/debug_token", {"data": {"is_valid": False, "error": {"message": echoed}}})
+
+    _, out, _ = run(capsys, "auth", "status", "--check")
+
+    assert stored(config_dir, "facebook-1")["check"]["error"] == "Malformed access token ***"
+    assert USER_TOKEN not in json.dumps(out)
+
+
+@pytest.mark.parametrize(
+    "refusal",
+    [
+        {"code": 4, "message": "Application request limit reached"},
+        {"code": 190, "message": "Invalid OAuth access token signature."},
+    ],
+    ids=["rate-limited", "app-credentials"],
+)
+def test_a_check_meta_refuses_to_run_keeps_the_previous_verdict(capsys, config_dir, fake_graph, refusal):
+    previous = {"at": NOW - 100, "valid": True}
+    write_login(config_dir, check=previous)
+    fake_graph.respond("GET", f"{FB}/debug_token", httpx.Response(400, json={"error": refusal}))
+
+    code, out, _ = run(capsys, "auth", "status", "--check")
+
+    assert code == 0
+    assert stored(config_dir, "facebook-1")["check"] == previous
+    login = out["logins"][0]
+    assert (login["check"], login.get("regressed")) == ("passed", None)
+    assert refusal["message"] in login["warning"]
