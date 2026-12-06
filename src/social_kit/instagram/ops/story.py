@@ -94,6 +94,10 @@ def delete_story(story: str, *, confirm: str | None = None) -> Deleted:
     asset = assets.current()
 
     def plan(data: dict) -> Deleted:
+        if data.get("media_product_type") != "STORY":
+            raise InvalidRequest(
+                f"{data['id']} is a post, not a story. Delete it with skit ig post delete {data['id']}."
+            )
         found = _story(data, asset)
         return Deleted(id=found.id, kind="story", url=found.url, timestamp=found.timestamp, asset=found.asset)
 

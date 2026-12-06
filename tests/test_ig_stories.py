@@ -149,3 +149,13 @@ def test_a_story_already_gone_is_success(capsys, logged_in, fake_graph):
 
     assert code == 0
     assert result["already_gone"] is True
+
+
+def test_story_delete_refuses_a_feed_post_and_points_at_post_delete(capsys, logged_in, fake_graph):
+    fake_graph.on("GET", f"{GRAPH}/{STORY}", ig_story(media_product_type="FEED"))
+
+    code, envelope = run(capsys, "ig", "story", "delete", STORY, "--confirm", STORY)
+
+    assert (code, envelope["error"]["type"]) == (2, "invalid_request")
+    assert f"skit ig post delete {STORY}" in envelope["error"]["message"]
+    assert not [call for call in fake_graph.calls if call.method == "DELETE"]

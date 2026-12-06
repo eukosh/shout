@@ -219,3 +219,13 @@ def test_a_long_caption_is_cut_in_the_plan(capsys, logged_in, fake_graph):
 
     text = envelope["error"]["details"]["text"]
     assert (code, len(text), text[-1]) == (8, 100, "…")
+
+
+def test_post_delete_refuses_a_story_and_points_at_story_delete(capsys, logged_in, fake_graph):
+    fake_graph.on("GET", f"{GRAPH}/{POST}", ig_media(media_product_type="STORY"))
+
+    code, envelope = run(capsys, "ig", "post", "delete", POST, "--confirm", POST)
+
+    assert (code, envelope["error"]["type"]) == (2, "invalid_request")
+    assert f"skit ig story delete {POST}" in envelope["error"]["message"]
+    assert not deletes(fake_graph)

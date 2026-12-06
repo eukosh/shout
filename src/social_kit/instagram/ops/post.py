@@ -404,8 +404,14 @@ def delete_post(post: str, *, confirm: str | None = None) -> Deleted:
         confirm,
         names={post.strip(), *filter(None, [_code(post)])},
         fields=FIELDS,
-        plan=lambda data: _deleted(to_post(data, asset)),
+        plan=lambda data: _deleted(to_post(_not_a_story(data), asset)),
     )
+
+
+def _not_a_story(data: dict) -> dict:
+    if data.get("media_product_type") == "STORY":
+        raise InvalidRequest(f"{data['id']} is a story. Delete it with skit ig story delete {data['id']}.")
+    return data
 
 
 def _deleted(post: Post) -> Deleted:
