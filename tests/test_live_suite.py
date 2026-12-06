@@ -1,6 +1,7 @@
 """The live suite's plumbing, offline: nothing here reaches Meta or runs a live test."""
 
 import contextlib
+import re
 from datetime import UTC, datetime
 from types import SimpleNamespace
 
@@ -243,10 +244,25 @@ def test_a_damaged_file_fails_the_gate(tmp_path, capsys):
     assert "not valid JSON" in capsys.readouterr().err
 
 
-def test_the_release_workflow_runs_the_gate_before_building():
-    workflow = (acceptance.ROOT / ".github" / "workflows" / "release.yml").read_text()
-    build = workflow.split("\n  build:\n", 1)[1].split("\n  publish:\n", 1)[0]
-    assert "python -m tests.live.acceptance" in build
+def _jobs(workflow: str) -> dict[str, str]:
+    """Each job's YAML text by name."""
+    body = workflow.split("\njobs:\n", 1)[1]
+    parts = re.split(r"^  ([\w-]+):\n", body, flags=re.MULTILINE)
+    return dict(zip(parts[1::2], parts[2::2], strict=True))
+
+
+def test_the_release_workflow_runs_the_gate_before_the_release_exists():
+    jobs = _jobs((acceptance.ROOT / ".github" / "workflows" / "release.yml").read_text())
+    releasing = [
+        name for name, job in jobs.items() if "release-please-action" in job and "skip-github-release" not in job
+    ]
+    assert [name for name, job in jobs.items() if "release-please-action" in job and name not in releasing]
+    (release,) = releasing
+    assert "skip-github-pull-request: true" in jobs[release]
+    gate = re.search(r"needs: \[?([\w-]+)", jobs[release])[1]
+    assert "python -m tests.live.acceptance" in jobs[gate]
+    # Kept in the build too, for a release run by hand with its tag.
+    build = jobs["build"]
     assert build.index("python -m tests.live.acceptance") < build.index("uv build")
 
 

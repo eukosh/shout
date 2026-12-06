@@ -73,10 +73,12 @@ END_COMMIT_OVERRIDE
 
 [Release Please](https://github.com/googleapis/release-please) keeps a release pull
 request open that bumps the version in `pyproject.toml`, `uv.lock`,
-`.claude-plugin/plugin.json` and `server.json`, and adds the changelog entry. Merging it
-tags the release and creates the GitHub release. The Release workflow then runs the tests,
-publishes to PyPI, publishes `server.json` to the MCP Registry, and attaches the built
-files to the GitHub release.
+`.claude-plugin/plugin.json` and `server.json`, and adds the changelog entry. Once it is
+merged, the Release workflow checks the live acceptance first (below); only if that passes
+does Release Please tag the release and create the GitHub release. The workflow then runs
+the tests, publishes to PyPI, publishes `server.json` to the MCP Registry, and attaches
+the built files to the GitHub release. A failed gate leaves no tag or release: push an
+updated `.github/live-acceptance.json` to `main`, and that run releases.
 
 The release pull request shows no checks, because pull requests opened by GitHub Actions
 don't trigger workflows. That's expected: the release job runs the tests again before it

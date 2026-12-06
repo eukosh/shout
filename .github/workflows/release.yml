@@ -17,8 +17,45 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  release-please:
+  # Release Please in two passes, so the live gate runs before any tag or GitHub release exists:
+  # this one only keeps the release pull request up to date.
+  release-pr:
     if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pull-requests: write
+    outputs:
+      pending: ${{ steps.pending.outputs.pending }}
+    steps:
+      - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7  # v5.0.0
+        with:
+          skip-github-release: true
+      # A merged release pull request not yet tagged: this push is a release.
+      - id: pending
+        run: |
+          count=$(gh pr list --repo "$GITHUB_REPOSITORY" --state merged --label "autorelease: pending" --json number --jq length)
+          echo "pending=$([ "$count" -gt 0 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  gate:
+    needs: release-pr
+    if: needs.release-pr.outputs.pending == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2  # v10.3.3
+      # Every operation passed the live suite on this exact source tree, or is waived with a reason.
+      - name: Check the live acceptance
+        run: uv run --locked python -m tests.live.acceptance
+
+  release-please:
+    needs: gate
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -30,6 +67,8 @@ jobs:
     steps:
       - id: release
         uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7  # v5.0.0
+        with:
+          skip-github-pull-request: true
 
   build:
     needs: release-please
