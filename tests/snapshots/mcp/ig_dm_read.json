@@ -77,18 +77,6 @@
         ],
         "type": "string"
       },
-      "save": {
-        "anyOf": [
-          {
-            "type": "string"
-          },
-          {
-            "type": "null"
-          }
-        ],
-        "default": null,
-        "description": "Download the attachments into this directory. Applies to: get."
-      },
       "since": {
         "anyOf": [
           {

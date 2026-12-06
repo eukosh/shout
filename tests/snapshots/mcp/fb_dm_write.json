@@ -120,18 +120,6 @@
         ],
         "default": null,
         "description": "What to say. Applies to: send."
-      },
-      "text_file": {
-        "anyOf": [
-          {
-            "type": "string"
-          },
-          {
-            "type": "null"
-          }
-        ],
-        "default": null,
-        "description": "Read the text from this file instead (on the command line, - reads standard input). Applies to: send."
       }
     },
     "required": [

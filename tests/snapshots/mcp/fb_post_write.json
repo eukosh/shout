@@ -208,18 +208,6 @@
         "default": null,
         "description": "create: The post's text; a photo post's caption, a video's or reel's description. update: The new text; on a reel or video, its description. Applies to: create, update."
       },
-      "text_file": {
-        "anyOf": [
-          {
-            "type": "string"
-          },
-          {
-            "type": "null"
-          }
-        ],
-        "default": null,
-        "description": "Read the text from this file instead (on the command line, - reads standard input). Applies to: create, update."
-      },
       "thumb": {
         "anyOf": [
           {

@@ -82,12 +82,32 @@ async def test_fb_delete_deletes_a_comment_once_confirmed(mcp, config_dir, fake_
     assert [call.method for call in fake_graph.calls] == ["GET", "DELETE"]
 
 
-async def test_text_from_stdin_is_refused_as_stdin_carries_mcp(mcp, config_dir, fake_graph):
-    write_login(config_dir)
+async def test_local_file_parameters_stay_off_mcp(mcp):
+    cli_only = {
+        tool.name: [name for name in tool.input_schema["properties"] if name.endswith("_file") or name == "save"]
+        for tool in await mcp.list_tools()
+    }
 
-    with pytest.raises(ToolError, match="text_file can't be -"):
-        await mcp.call_tool("ig_comment_write", {"method": "create", "post": "1", "text_file": "-"})
+    assert {name: params for name, params in cli_only.items() if params} == {}
+
+
+@pytest.mark.parametrize(
+    ("tool", "arguments"),
+    [
+        ("fb_comment_write", {"method": "create", "post": "1", "text_file": "LOGIN"}),
+        ("ig_dm_read", {"method": "get", "conversation": "1", "save": "SAVE"}),
+        ("fb_dm_read", {"method": "get", "conversation": "1", "save": "SAVE"}),
+    ],
+)
+async def test_a_local_file_parameter_sent_anyway_is_refused(mcp, config_dir, fake_graph, tool, arguments):
+    write_login(config_dir)
+    paths = {"LOGIN": str(config_dir / "logins" / "facebook-1.json"), "SAVE": str(config_dir / "saved")}
+    arguments = {name: paths.get(value, value) for name, value in arguments.items()}
+
+    with pytest.raises(ToolError, match="only on the command line"):
+        await mcp.call_tool(tool, arguments)
     assert not fake_graph.calls
+    assert not (config_dir / "saved").exists()
 
 
 async def test_read_tools_are_marked_read_only(mcp):

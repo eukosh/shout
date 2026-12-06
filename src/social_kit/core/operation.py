@@ -32,6 +32,11 @@ class OperationInfo:
     scopes: tuple[str, ...]
     """Permissions it uses; they only enrich Meta's refusal, never refuse a call."""
     paginated: bool
+    cli_only: tuple[str, ...] = ()
+    """Parameters that touch local files, kept off MCP; `*_file` ones are always CLI-only."""
+
+    def local(self, parameter: str) -> bool:
+        return parameter.endswith("_file") or parameter in self.cli_only
 
 
 OPERATIONS: list[Callable] = []
@@ -56,8 +61,9 @@ def operation[**P, R](
     pacing: Pacing | None = None,
     scopes: tuple[str, ...] = (),
     paginated: bool = False,
+    cli_only: tuple[str, ...] = (),
 ) -> Callable[[Callable[P, R]], Callable[P, R]]:
-    op_info = OperationInfo(platform, noun, verb, safety, pacing, scopes, paginated)
+    op_info = OperationInfo(platform, noun, verb, safety, pacing, scopes, paginated, cli_only)
 
     def decorate(fn: Callable[P, R]) -> Callable[P, R]:
         @functools.wraps(fn)

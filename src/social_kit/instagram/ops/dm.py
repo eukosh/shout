@@ -55,7 +55,7 @@ def list_conversations(
     )
 
 
-@operation(platform=PLATFORM, noun="dm", verb="get", safety="read", scopes=SCOPES)
+@operation(platform=PLATFORM, noun="dm", verb="get", safety="read", scopes=SCOPES, cli_only=("save",))
 def get_conversation(conversation: str, *, all: bool = False, save: str | None = None) -> ConversationMessages:
     """A conversation's messages, oldest first: the 20 most recent unless you ask for all.
 

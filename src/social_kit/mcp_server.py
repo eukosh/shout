@@ -185,15 +185,16 @@ async def _call(
     *,
     rephrase: Callable[[errors.SkitError], errors.SkitError] = lambda error: error,
 ) -> Any:
-    accepted = inspect.signature(operation).parameters
+    if local := [name for name in given if info(operation).local(name)]:
+        raise _tool_error(
+            errors.InvalidRequest(
+                f"{label} takes {', '.join(local)} only on the command line; over MCP, pass text inline."
+            )
+        )
+    accepted = [name for name in inspect.signature(operation).parameters if not info(operation).local(name)]
     if stray := [name for name in given if name not in accepted]:
         raise _tool_error(
             errors.InvalidRequest(f"{label} takes no {', '.join(stray)}. Its parameters: {', '.join(accepted)}.")
-        )
-    # stdin carries the MCP protocol itself.
-    if piped := [name for name in given if name.endswith("_file") and given[name] == "-"]:
-        raise _tool_error(
-            errors.InvalidRequest(f"{piped[0]} can't be - over MCP: pass the text itself or a file path.")
         )
     try:
         validated = _arguments(operation).model_validate(given)
@@ -339,6 +340,8 @@ def _input_schema(operations: list[Callable]) -> dict:
         defs.update(schema.get("$defs", {}))
         signature = inspect.signature(operation).parameters
         for param, prop in schema.get("properties", {}).items():
+            if info(operation).local(param):
+                continue
             shape = _nullable({key: value for key, value in prop.items() if key not in ("default", "description")})
             if _comparable(shapes.setdefault(param, shape)) != _comparable(shape):
                 raise TypeError(
