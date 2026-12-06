@@ -140,7 +140,19 @@ def _send(method: str, url: str, request: dict, asset: assets.Asset | None) -> d
     _check_usage(response)
     if response.is_error:
         raise errors.from_response(response, asset=asset, operation=running())
-    return response.json()
+    try:
+        answer = response.json()
+    except ValueError:
+        answer = None
+    # Some edges answer a bare true or false.
+    if isinstance(answer, bool):
+        return {"success": answer}
+    if not isinstance(answer, dict):
+        raise NetworkError(
+            f"Meta's answer (HTTP {response.status_code}) wasn't the JSON object it sends. Retry later.",
+            reason="meta_unavailable",
+        )
+    return answer
 
 
 def _check_usage(response: httpx.Response) -> None:
