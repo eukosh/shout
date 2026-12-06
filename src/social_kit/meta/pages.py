@@ -26,7 +26,7 @@ def edge(graph: Graph, path: str, *, cursors: bool = False, **params: Any) -> pa
     def fetch(resume: pages.Resume | None, count: int) -> pages.Page[dict]:
         with stale_cursor(resume):
             data = graph.get(path, **{**params, **(resume or {}), "limit": count})
-        return pages.Page(data.get("data") or [], _resume(data) or (after(data) if cursors else None))
+        return pages.Page(data.get("data") or [], following(data) or (after(data) if cursors else None))
 
     return fetch
 
@@ -57,7 +57,7 @@ def stale_cursor(resume: pages.Resume | None) -> Generator[None]:
         raise
 
 
-def _resume(data: dict) -> pages.Resume | None:
+def following(data: dict) -> pages.Resume | None:
     """The query of `paging.next` (cursor or time bounds); None when Meta says nothing follows."""
     link = (data.get("paging") or {}).get("next")
     if not link:

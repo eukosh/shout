@@ -14,7 +14,7 @@ from ...core.media import Media
 from ...core.models import ActingAsset
 from ...core.operation import operation
 from ...meta import insights as meta_insights
-from ...meta.pages import edge
+from ...meta.pages import edge, following
 from .. import PLATFORM, deletes, graph, likes, videos
 from .. import insights as fb_insights
 from ..models import Deleted, Like, ListedPost, Post, PostListing, Reactions, TaggedPost, WrittenPost
@@ -24,6 +24,8 @@ VIDEO_FIELDS = "id,description,title,created_time,permalink_url,picture,length"
 TAGGED_FIELDS = "id,message,created_time,permalink_url,from"
 PAGE_CAP = 100
 """The most posts one request asks for (Meta's documented maximum on the feed edges)."""
+EMPTY_HOPS = 5
+"""How many empty pages in a row the merged post list follows on one edge before it stops reading that edge."""
 SCOPES = ("pages_read_engagement", "pages_read_user_content")
 WRITE_SCOPES = (*SCOPES, "pages_manage_posts")
 LIKE_SCOPES = (*SCOPES, "pages_manage_engagement")
@@ -148,13 +150,18 @@ def _published(page_id: str, since: datetime | None, until: datetime | None, exp
         for source, (path, _) in SOURCES.items():
             if source in done:
                 continue
+            asked = {"fields": fields_of[source], "limit": min(count + len(skip), PAGE_CAP)}
             data = graph.get(
                 f"/{page_id}/{path}",
-                fields=fields_of[source],
-                limit=min(count + len(skip), PAGE_CAP),
+                **asked,
                 **({"since": int(since.timestamp())} if since else {}),
                 **({"until": before} if before is not None else {}),
             )
+            # Meta may answer an empty page that still links on.
+            for _ in range(EMPTY_HOPS):
+                if data.get("data") or not (link := following(data)):
+                    break
+                data = graph.get(f"/{page_id}/{path}", **asked, **link)
             more[source] = bool((data.get("paging") or {}).get("next"))
             found += [(source, item) for item in data.get("data") or [] if item["id"] not in skip]
         found.sort(key=lambda pair: (_created(pair[1]), pair[1]["id"]), reverse=True)
