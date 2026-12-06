@@ -316,3 +316,23 @@ def test_update_without_a_switch_changes_nothing(capsys, logged_in, fake_graph):
 
     assert code != 0
     assert not fake_graph.calls
+
+
+def test_a_stale_cursor_keeps_what_meta_said(capsys, logged_in, fake_graph):
+    fake_graph.on("GET", MEDIA_URL, graph_page(posts("1"), after="A"))
+    _, first = run(capsys, "ig", "post", "list", "--limit", "1")
+    fake_graph.error("GET", MEDIA_URL, code=100, message="Invalid cursor.")
+
+    _, result = run(capsys, "ig", "post", "list", "--cursor", first["next_cursor"])
+
+    assert "Invalid cursor." in result["error"]["details"]["meta_said"]
+
+
+def test_a_refusal_meta_classifies_on_a_later_page_stays_what_it_is(capsys, logged_in, fake_graph):
+    fake_graph.on("GET", MEDIA_URL, graph_page(posts("1"), after="A"))
+    _, first = run(capsys, "ig", "post", "list", "--limit", "1")
+    fake_graph.error("GET", MEDIA_URL, code=100, message="Unsupported get request.", subcode=33)
+
+    code, result = run(capsys, "ig", "post", "list", "--cursor", first["next_cursor"])
+
+    assert (code, result["error"]["type"]) == (3, "not_found")

@@ -238,7 +238,8 @@ def create_post(
         urls = tunnel.urls(found)
         labels = {"caption": caption, "is_ai_generated": "true" if ai_generated else None, **added}
         create = functools.partial(containers.create, graph, f"/{asset.id}/media", tunnel=tunnel)
-        wait = functools.partial(containers.wait, graph, tunnel=tunnel, check=CHECK)
+        check = f"{CHECK} --as {asset.id}"
+        wait = functools.partial(containers.wait, graph, tunnel=tunnel, check=check)
         if kind == "photo":
             container = create(
                 urls=urls, image_url=urls[0], alt_text=alt_text, user_tags=chosen.tags_param(image=True), **labels
@@ -267,7 +268,7 @@ def create_post(
                 wait(child, kind=item.kind, urls=[url])
             container = create(urls=urls, media_type="CAROUSEL", children=",".join(children), **labels)
         wait(container, kind="video" if kind == "reel" else "image", urls=urls[:1] if kind == "reel" else urls)
-        published = publishing.publish(container, check=CHECK)
+        published = publishing.publish(container, check=check)
     try:
         return to_post(graph.get(f"/{published}", fields=FIELDS), asset, WrittenPost)
     except SkitError:
@@ -404,8 +405,14 @@ def delete_post(post: str, *, confirm: str | None = None) -> Deleted:
         confirm,
         names={post.strip(), *filter(None, [_code(post)])},
         fields=FIELDS,
-        plan=lambda data: _deleted(to_post(data, asset)),
+        plan=lambda data: _deleted(to_post(_not_a_story(data), asset)),
     )
+
+
+def _not_a_story(data: dict) -> dict:
+    if data.get("media_product_type") == "STORY":
+        raise InvalidRequest(f"{data['id']} is a story. Delete it with skit ig story delete {data['id']}.")
+    return data
 
 
 def _deleted(post: Post) -> Deleted:

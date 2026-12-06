@@ -129,3 +129,19 @@ def test_deleting_a_story_no_longer_listed_is_success(capsys, logged_in, fake_gr
     code, result = run(capsys, "fb", "story", "delete", STORY, "--confirm", STORY)
 
     assert (code, result["id"], result["already_gone"]) == (0, STORY, True)
+
+
+def test_at_a_terminal_a_yes_deletes_the_stories_video(capsys, logged_in, fake_graph, monkeypatch):
+    from social_kit import cli
+
+    fake_graph.on("GET", STORIES, graph_page([fb_story()]))
+    fake_graph.on("GET", f"{GRAPH}/{VIDEO}", fb_reel(VIDEO))
+    fake_graph.on("DELETE", f"{GRAPH}/{VIDEO}", {"success": True})
+    monkeypatch.setattr(cli, "_interactive", lambda: True)
+    monkeypatch.setattr("builtins.input", lambda prompt="": "y")
+
+    code, result = run(capsys, "fb", "story", "delete", STORY)
+
+    assert code == 0
+    assert (result["id"], result["kind"]) == (STORY, "story")
+    assert len(calls(fake_graph, "DELETE", f"{GRAPH}/{VIDEO}")) == 1

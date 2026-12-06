@@ -159,7 +159,7 @@ def test_a_publish_call_is_never_retried_and_says_what_to_check(capsys, logged_i
 
     code, result = run(capsys, "fb", "post", "create", "--text", "Hello")
 
-    assert (code, result["error"]["details"]["check"]) == (7, "skit fb post list --limit 3")
+    assert (code, result["error"]["details"]["check"]) == (7, f"skit fb post list --limit 3 --as {PAGE_ID}")
     assert len(fake_graph.calls) == 1
 
 
@@ -383,3 +383,12 @@ def test_deleting_a_post_already_gone_is_success(capsys, logged_in, fake_graph):
 
     assert code == 0
     assert (result["id"], result["already_gone"]) == (FB_POST, True)
+
+
+def test_a_scheduled_post_that_fails_unclearly_points_at_the_scheduled_list(capsys, logged_in, fake_graph):
+    fake_graph.respond("POST", FEED, httpx.ConnectError("reset"))
+    schedule, _ = ahead(days=3)
+
+    code, result = run(capsys, "fb", "post", "create", "--text", "Soon", "--schedule", schedule)
+
+    assert (code, result["error"]["details"]["check"]) == (7, f"skit fb post list --scheduled --limit 3 --as {PAGE_ID}")

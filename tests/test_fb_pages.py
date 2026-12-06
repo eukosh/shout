@@ -234,3 +234,16 @@ def test_post_get_refuses_what_is_not_a_post(capsys, logged_in, fake_graph, give
     assert code == 2
     assert result["error"]["type"] == "invalid_request"
     assert not fake_graph.calls
+
+
+def test_post_list_reads_past_an_empty_page_that_says_more_follow(capsys, logged_in, fake_graph):
+    empty = {"data": [], "paging": {"next": f"https://{POSTS}?after=EMPTY&limit=25"}}
+    fake_graph.pages("GET", POSTS, empty, graph_page([fb_post()]))
+    fake_graph.on("GET", REELS, graph_page([]))
+
+    code, result = run(capsys, "fb", "post", "list", "--limit", "5")
+
+    assert code == 0
+    assert [item["id"] for item in result["items"]] == [FB_POST]
+    posts = [call for call in fake_graph.calls if call.url.path.endswith("/published_posts")]
+    assert [call.url.params.get("after") for call in posts] == [None, "EMPTY"]

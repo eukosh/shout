@@ -1,6 +1,6 @@
 """Warnings and progress, `{"warning" | "progress": {"reason", "message", "details"}}`, redacted.
 
-They go to stderr, and progress also to the MCP call it belongs to; the adapter decides how they show. Inside an operation call each warning reason is emitted at most once.
+They go to stderr, and to the MCP call they belong to (progress as notifications, warnings with its answer); the adapter decides how they show. Inside an operation call each warning reason is emitted at most once.
 """
 
 from collections.abc import Callable, Generator
@@ -15,6 +15,7 @@ Sink = Callable[[dict[str, Any]], None]
 _sink: Sink | None = None
 _emitted: ContextVar[set[str] | None] = ContextVar("social_kit_warned", default=None)
 _listener: ContextVar[Sink | None] = ContextVar("social_kit_progress_listener", default=None)
+_collected: ContextVar[list[dict[str, Any]] | None] = ContextVar("social_kit_warnings", default=None)
 
 
 def set_sink(sink: Sink | None) -> None:
@@ -42,8 +43,22 @@ def warn(reason: str, message: str, **details: Any) -> None:
         if reason in emitted:
             return
         emitted.add(reason)
+    notice = redact({"warning": {"reason": reason, "message": message, "details": details}})
+    if (collected := _collected.get()) is not None:
+        collected.append(notice["warning"])
     if _sink is not None:
-        _sink(redact({"warning": {"reason": reason, "message": message, "details": details}}))
+        _sink(notice)
+
+
+@contextmanager
+def collecting() -> Generator[list[dict[str, Any]]]:
+    """Warnings inside the block are also gathered in the list yielded, e.g. to return with one MCP call."""
+    collected: list[dict[str, Any]] = []
+    token = _collected.set(collected)
+    try:
+        yield collected
+    finally:
+        _collected.reset(token)
 
 
 @contextmanager

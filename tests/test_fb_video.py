@@ -321,6 +321,6 @@ def test_a_video_still_processing_after_15_minutes_is_abandoned_with_what_to_che
     code, result = run(capsys, "fb", "post", "create", str(PORTRAIT))
 
     assert (code, result["error"]["details"]["reason"]) == (10, "container_abandoned")
-    assert result["error"]["details"]["check"] == "skit fb post list --limit 3"
+    assert result["error"]["details"]["check"] == f"skit fb post list --limit 3 --as {PAGE_ID}"
     assert "may still go out" in result["error"]["message"]
     assert sum(clock) <= 900

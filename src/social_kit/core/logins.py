@@ -238,6 +238,9 @@ def _login_status(login_id: str, login: dict) -> LoginStatus:
         verdict = "passed" if check.get("valid") else "failed"
     if verdict == "failed" and check.get("error"):
         warnings.append(f"The last live check failed: {check['error']}")
+    refused = login.get("check_error") or {}
+    if refused.get("at", 0) > (checked_at or 0):
+        warnings.append(f"Meta didn't run the last live check, so the one before stands: {refused.get('error')}")
     previous = login.get("previous_check") or {}
     notes = [platform.data_access_note for platform in platforms if platform.data_access_note]
     note = notes[0].format(date=_date(data_access)) if notes and data_access else None

@@ -5,6 +5,7 @@ import os
 import sys
 from typing import Literal
 
+import httpx
 import pytest
 from fastmcp import Client
 from fastmcp.client.transports import StdioTransport
@@ -82,12 +83,32 @@ async def test_fb_delete_deletes_a_comment_once_confirmed(mcp, config_dir, fake_
     assert [call.method for call in fake_graph.calls] == ["GET", "DELETE"]
 
 
-async def test_text_from_stdin_is_refused_as_stdin_carries_mcp(mcp, config_dir, fake_graph):
-    write_login(config_dir)
+async def test_local_file_parameters_stay_off_mcp(mcp):
+    cli_only = {
+        tool.name: [name for name in tool.input_schema["properties"] if name.endswith("_file") or name == "save"]
+        for tool in await mcp.list_tools()
+    }
 
-    with pytest.raises(ToolError, match="text_file can't be -"):
-        await mcp.call_tool("ig_comment_write", {"method": "create", "post": "1", "text_file": "-"})
+    assert {name: params for name, params in cli_only.items() if params} == {}
+
+
+@pytest.mark.parametrize(
+    ("tool", "arguments"),
+    [
+        ("fb_comment_write", {"method": "create", "post": "1", "text_file": "LOGIN"}),
+        ("ig_dm_read", {"method": "get", "conversation": "1", "save": "SAVE"}),
+        ("fb_dm_read", {"method": "get", "conversation": "1", "save": "SAVE"}),
+    ],
+)
+async def test_a_local_file_parameter_sent_anyway_is_refused(mcp, config_dir, fake_graph, tool, arguments):
+    write_login(config_dir)
+    paths = {"LOGIN": str(config_dir / "logins" / "facebook-1.json"), "SAVE": str(config_dir / "saved")}
+    arguments = {name: paths.get(value, value) for name, value in arguments.items()}
+
+    with pytest.raises(ToolError, match="only on the command line"):
+        await mcp.call_tool(tool, arguments)
     assert not fake_graph.calls
+    assert not (config_dir / "saved").exists()
 
 
 async def test_read_tools_are_marked_read_only(mcp):
@@ -496,3 +517,38 @@ async def test_progress_reaches_the_client_as_progress_notifications(registry, c
         "waiting for Meta to process it",
     ]
     assert [progress for progress, _, _ in seen] == sorted({progress for progress, _, _ in seen})
+
+
+NEAR_LIMIT = {"x-app-usage": json.dumps({"call_count": 90, "total_cputime": 5, "total_time": 5})}
+
+
+async def test_a_warning_comes_back_with_the_result(mcp, config_dir, fake_graph):
+    write_login(config_dir)
+    fake_graph.respond("GET", PROFILE_URL, httpx.Response(200, json=ig_user(), headers=NEAR_LIMIT))
+
+    result = await mcp.call_tool("ig_profile_read", {"method": "get"})
+
+    [warning] = result.structured_content["warnings"]
+    assert (warning["reason"], warning["details"]["usage"]["app"]["call_count"]) == ("rate_limit_near", 90)
+
+
+async def test_a_warning_comes_back_with_the_error(mcp, config_dir, fake_graph):
+    write_login(config_dir)
+    fake_graph.respond(
+        "GET", PROFILE_URL, httpx.Response(400, json={"error": {"code": 100, "message": "No."}}, headers=NEAR_LIMIT)
+    )
+
+    with pytest.raises(ToolError) as raised:
+        await mcp.call_tool("ig_profile_read", {"method": "get"})
+
+    details = json.loads(str(raised.value).split(" Details: ", 1)[1])
+    assert [warning["reason"] for warning in details["warnings"]] == ["rate_limit_near"]
+
+
+async def test_a_call_without_warnings_carries_none(mcp, config_dir, fake_graph):
+    write_login(config_dir)
+    fake_graph.on("GET", PROFILE_URL, ig_user())
+
+    result = await mcp.call_tool("ig_profile_read", {"method": "get"})
+
+    assert "warnings" not in result.structured_content

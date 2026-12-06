@@ -14,6 +14,8 @@ import getpass
 import inspect
 import io
 import json
+import os
+import signal
 import sys
 import time
 from collections.abc import Callable, Sequence
@@ -28,6 +30,7 @@ from rich.markup import escape
 
 from . import surface
 from .core import errors, logins, notices, platforms, updates
+from .core.media import tunnel
 from .core.operation import ASSET, info, publish_parameters
 from .core.output import jsonable
 from .core.redact import redact
@@ -78,8 +81,12 @@ def _command(operation: Callable) -> Callable:
         except errors.ConfirmationRequired as e:
             if not _agreed(e.details):
                 raise errors.SkitError("Nothing was deleted.", reason="delete_declined") from None
-            # The operation reads the target again before deleting it.
-            return operation(*args, **{**kwargs, "confirm": e.details["confirm"]})
+            # As the plan's rerun: its target and asset. The operation reads the target again before deleting it.
+            signature = inspect.signature(operation)
+            given = signature.bind(*args, **kwargs).arguments
+            target = next(iter(signature.parameters))
+            confirm = e.details["confirm"]
+            return operation(**{**given, target: confirm, "confirm": confirm, ASSET: e.details["asset"]["id"]})
 
     spelled = Annotated[str | None, cyclopts.Parameter(name="--as")]
     parameters = [
@@ -286,9 +293,26 @@ def serve_mcp(*, platform: str | None = None, read_only: bool = False) -> None:
     from . import mcp_server  # deferred: FastMCP is slow to import and only needed here
 
     updates.refresh_in_background()
+    exit_on_signals()
     # No terminal here, so the model passes the reminder on.
     update = updates.notice(stamp="noticed_mcp")
     mcp_server.build_server(chosen, read_only=read_only, update=update).run(show_banner=False)
+
+
+def exit_on_signals() -> None:
+    """On SIGTERM or SIGINT, close every open tunnel, then die of the signal.
+
+    MCP operations run in worker threads, where a tunnel can't install its own handlers. Raising SystemExit
+    instead would wait on the worker thread, which may poll Meta for minutes.
+    """
+
+    def stop(number: int, frame: object) -> None:
+        tunnel.close_all()
+        signal.signal(number, signal.SIG_DFL)
+        os.kill(os.getpid(), number)
+
+    for number in (signal.SIGTERM, signal.SIGINT):
+        signal.signal(number, stop)
 
 
 @app.command(name="upgrade", group=SETUP)
@@ -382,6 +406,11 @@ def _run(argv: list[str], human: bool, stderr: _Stderr) -> int:
         try:
             result = call()
         except errors.NotAuthorized as e:
+            if sent := e.details.get("sent"):
+                # Running it again would send those twice.
+                raise errors.NotAuthorized(
+                    f"{e} Already sent: {', '.join(sent)}. Once logged in again, send only the rest.", details=e.details
+                ) from e
             if not _logged_in_again(e, argv):
                 raise
             result = call()

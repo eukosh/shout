@@ -2,6 +2,7 @@
 
 import pytest
 
+import social_kit.meta  # noqa: F401  -- registers the shape of Meta's tokens
 from social_kit.core.redact import redact
 
 
@@ -29,6 +30,10 @@ from social_kit.core.redact import redact
             "no secrets here: https://graph.facebook.com/v26.0/me",
             "no secrets here: https://graph.facebook.com/v26.0/me",
         ),
+        ("Malformed access token EAABsbCS1iHgBAKZBZC9ZAx0ZD here", "Malformed access token *** here"),
+        (f"Bad token IGAAR{'x7' * 30}.", "Bad token ***."),
+        (f"Bad token THAAJ{'Qz' * 30}", "Bad token ***"),
+        ("THANKSGIVING and IGNORED words and EAA stay", "THANKSGIVING and IGNORED words and EAA stay"),
     ],
 )
 def test_secret_values_in_text_are_blanked(text, expected):

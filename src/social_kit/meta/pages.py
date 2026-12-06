@@ -9,6 +9,7 @@ import httpx
 
 from ..core import pages
 from ..core.errors import SkitError
+from .errors import MAPPED_SUBCODES
 from .graph import Graph
 
 # Sent on every request anyway, so not part of where a page resumes.
@@ -26,7 +27,7 @@ def edge(graph: Graph, path: str, *, cursors: bool = False, **params: Any) -> pa
     def fetch(resume: pages.Resume | None, count: int) -> pages.Page[dict]:
         with stale_cursor(resume):
             data = graph.get(path, **{**params, **(resume or {}), "limit": count})
-        return pages.Page(data.get("data") or [], _resume(data) or (after(data) if cursors else None))
+        return pages.Page(data.get("data") or [], following(data) or (after(data) if cursors else None))
 
     return fetch
 
@@ -48,16 +49,20 @@ def after(data: dict) -> pages.Resume | None:
 
 @contextmanager
 def stale_cursor(resume: pages.Resume | None) -> Generator[None]:
-    """Meta's code 100 on a request that resumes a listing means the cursor went stale."""
+    """Meta's plain code 100 on a request that resumes a listing means the cursor went stale.
+
+    A code 100 whose subcode the error table knows keeps its own meaning.
+    """
     try:
         yield
     except SkitError as e:
-        if resume is not None and e.details.get("meta", {}).get("code") == 100:
-            raise pages.invalid_cursor("is no longer valid") from e
+        meta = e.details.get("meta", {})
+        if resume is not None and meta.get("code") == 100 and meta.get("error_subcode") not in MAPPED_SUBCODES:
+            raise pages.invalid_cursor("is no longer valid", meta_said=str(e), meta=meta) from e
         raise
 
 
-def _resume(data: dict) -> pages.Resume | None:
+def following(data: dict) -> pages.Resume | None:
     """The query of `paging.next` (cursor or time bounds); None when Meta says nothing follows."""
     link = (data.get("paging") or {}).get("next")
     if not link:

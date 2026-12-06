@@ -176,3 +176,14 @@ def test_hide_and_unhide_switch_whether_a_comment_shows(capsys, logged_in, fake_
     assert code == 0
     assert form(fake_graph.calls[0]) == {"hide": value}
     assert result["hidden"] is (value == "true")
+
+
+def test_a_replies_cursor_reads_on_only_under_its_own_comment(capsys, logged_in, fake_graph):
+    fake_graph.on("GET", f"{GRAPH}/{COMMENT}/replies", graph_page([ig_comment("3", parent_id=COMMENT)], after="A"))
+    _, first = run(capsys, "ig", "comment", "replies", COMMENT, "--limit", "1")
+    fake_graph.calls.clear()
+
+    code, result = run(capsys, "ig", "comment", "replies", "17950000000000002", "--cursor", first["next_cursor"])
+
+    assert (code, result["error"]["details"]["reason"]) == (2, "invalid_cursor")
+    assert not fake_graph.calls

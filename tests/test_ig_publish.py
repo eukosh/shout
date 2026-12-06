@@ -6,6 +6,7 @@ cloudflared is the stand-in in fake_cloudflared.py and DNS over HTTPS is faked: 
 import json
 import os
 import signal
+import subprocess
 import sys
 import time
 from dataclasses import dataclass
@@ -173,7 +174,7 @@ def test_the_publish_call_is_never_retried_and_says_what_to_check(capsys, logged
     code, result, _ = run(capsys, "ig", "post", "create", PHOTO_URL)
 
     assert code == 7
-    assert result["error"]["details"]["check"] == "skit ig post list --limit 3"
+    assert result["error"]["details"]["check"] == f"skit ig post list --limit 3 --as {IG_ID}"
     assert [call.url.path for call in fake_graph.calls].count(f"/v26.0/{IG_ID}/media_publish") == 1
 
 
@@ -204,7 +205,7 @@ def test_a_photo_still_processing_after_2_min_is_abandoned_unpublished(capsys, l
         "timeout",
         "container_abandoned",
     )
-    assert result["error"]["details"]["check"] == "skit ig post list --limit 3"
+    assert result["error"]["details"]["check"] == f"skit ig post list --limit 3 --as {IG_ID}"
     assert sum(clock) <= 120
     assert not [call for call in fake_graph.calls if call.url.path.endswith("media_publish")]
 
@@ -660,3 +661,58 @@ def test_a_container_rejected_for_a_file_the_tunnel_never_served_is_tunnel_faile
     code, result, _ = run(capsys, "ig", "post", "create", str(photo))
 
     assert (code, result["error"]["details"]["reason"]) == (7, "tunnel_failed")
+
+
+def test_a_fetch_meta_cut_off_midway_counts_as_served(capsys, logged_in, fake_graph, cloudflared, tmp_path):
+    large = tmp_path / "large.jpg"
+    large.write_bytes(JPEG + b"\0" * 6_000_000)
+
+    def create(request: httpx.Request) -> httpx.Response:
+        path = form(request)["image_url"].removeprefix("https://fake-words.trycloudflare.com")
+        with httpx.stream("GET", f"{cloudflared.origin}{path}", trust_env=False) as response:
+            next(response.iter_raw(1024))
+        return meta_error(9004, "Media download has failed.", subcode=2207052)
+
+    fake_graph.respond("POST", CREATE, create)
+
+    code, result, _ = run(capsys, "ig", "post", "create", str(large))
+
+    assert (code, result["error"]["details"]["reason"]) == (2, "media_unreachable")
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the fake cloudflared is a POSIX script")
+@pytest.mark.parametrize("stop", [signal.SIGTERM, signal.SIGINT], ids=["sigterm", "sigint"])
+def test_stopping_the_mcp_server_mid_publish_closes_the_tunnel(cloudflared, monkeypatch, photo, stop):
+    executable = tunnel._find()
+    worker = Path(__file__).with_name("tunnel_worker.py")
+    server = subprocess.Popen(
+        [sys.executable, str(worker), executable, str(photo)], stdout=subprocess.PIPE, text=True, env=os.environ
+    )
+    try:
+        assert server.stdout.readline().startswith("['https://fake-words.trycloudflare.com/")
+        server.send_signal(stop)
+        server.wait(10)
+    finally:
+        server.kill()
+
+    assert gone(cloudflared.record["pid"])
+    assert gone(cloudflared.record["child"])
+
+
+def test_skit_mcp_takes_over_sigterm_and_sigint_before_serving(monkeypatch):
+    from fastmcp import FastMCP
+
+    from social_kit import cli
+
+    handlers = {}
+    monkeypatch.setattr(
+        FastMCP,
+        "run",
+        lambda self, **kwargs: handlers.update({n: signal.getsignal(n) for n in (signal.SIGTERM, signal.SIGINT)}),
+    )
+
+    assert main(["mcp"]) == 0
+
+    assert {getattr(handler, "__qualname__", "") for handler in handlers.values()} == {
+        f"{cli.exit_on_signals.__qualname__}.<locals>.stop"
+    }

@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from . import assets, ledger, notices
-from .errors import SkitError
+from .errors import NetworkError, SkitError, TimedOut
 from .models import WriteDetails, Written
 from .platforms import Platform
 
@@ -32,6 +32,11 @@ class OperationInfo:
     scopes: tuple[str, ...]
     """Permissions it uses; they only enrich Meta's refusal, never refuse a call."""
     paginated: bool
+    cli_only: tuple[str, ...] = ()
+    """Parameters that touch local files, kept off MCP; `*_file` ones are always CLI-only."""
+
+    def local(self, parameter: str) -> bool:
+        return parameter.endswith("_file") or parameter in self.cli_only
 
 
 OPERATIONS: list[Callable] = []
@@ -56,8 +61,9 @@ def operation[**P, R](
     pacing: Pacing | None = None,
     scopes: tuple[str, ...] = (),
     paginated: bool = False,
+    cli_only: tuple[str, ...] = (),
 ) -> Callable[[Callable[P, R]], Callable[P, R]]:
-    op_info = OperationInfo(platform, noun, verb, safety, pacing, scopes, paginated)
+    op_info = OperationInfo(platform, noun, verb, safety, pacing, scopes, paginated, cli_only)
 
     def decorate(fn: Callable[P, R]) -> Callable[P, R]:
         @functools.wraps(fn)
@@ -87,12 +93,21 @@ def _ledgered[R](op_info: OperationInfo, asset: assets.Asset, call: Callable[[],
         result = call()
     except SkitError as e:
         ledger.limited(asset, op_info.pacing, e)
+        if op_info.pacing and _may_have_landed(e):
+            ledger.wrote(asset, op_info.pacing)
         raise
     if op_info.pacing:
         ledger.wrote(asset, op_info.pacing)
         if isinstance(result, Written):
             result.details = (result.details or WriteDetails()).model_copy(update={"pacing": pacing})
     return result
+
+
+def _may_have_landed(error: SkitError) -> bool:
+    """A write whose outcome is unknown: no answer came, or the error says what to check."""
+    if error.reason == "tunnel_failed":  # Meta never got the file, so nothing went out
+        return False
+    return isinstance(error, NetworkError | TimedOut) or "check" in error.details
 
 
 def info(fn: Callable) -> OperationInfo:

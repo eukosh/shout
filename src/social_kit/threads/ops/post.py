@@ -310,8 +310,10 @@ def create_post(
         raw=raw,
     )
     quoted = post_id(quote, ("threads", "replies")) if quote is not None else None
+    # Ghost posts are listed apart.
+    check = f"skit th post list{' --ghost' if ghost else ''} --limit 3 --as {asset.id}"
     try:
-        done = publish(ready, check=CHECK, quote_post_id=quoted)
+        done = publish(ready, check=check, quote_post_id=quoted)
     except (NotFound, Forbidden) as e:
         raise (reach.beyond(e) if quoted else e) from e
     try:
@@ -349,7 +351,7 @@ def repost(post: str) -> WrittenPost:
     except (NotFound, Forbidden) as e:
         raise reach.beyond(e) from e
     except NetworkError as e:
-        raise NetworkError(str(e), reason=e.reason, details={**e.details, "check": CHECK}) from e
+        raise NetworkError(str(e), reason=e.reason, details={**e.details, "check": f"{CHECK} --as {asset.id}"}) from e
     try:
         return to_post(graph.get(f"/{made}", fields=FIELDS), asset, WrittenPost)
     except SkitError:

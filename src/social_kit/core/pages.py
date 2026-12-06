@@ -108,9 +108,10 @@ def _decode(cursor: str, scope: str) -> Resume:
     return resume
 
 
-def invalid_cursor(why: str) -> InvalidRequest:
+def invalid_cursor(why: str, **details: Any) -> InvalidRequest:
     """A cursor that can't be read on from; the provider uses it for one it rejects as stale."""
     return InvalidRequest(
         f"This cursor {why}. Pass the next_cursor of the same command and asset, or leave cursor out to start over.",
         reason="invalid_cursor",
+        details=details,
     )

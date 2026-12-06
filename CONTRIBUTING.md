@@ -73,10 +73,12 @@ END_COMMIT_OVERRIDE
 
 [Release Please](https://github.com/googleapis/release-please) keeps a release pull
 request open that bumps the version in `pyproject.toml`, `uv.lock`,
-`.claude-plugin/plugin.json` and `server.json`, and adds the changelog entry. Merging it
-tags the release and creates the GitHub release. The Release workflow then runs the tests,
-publishes to PyPI, publishes `server.json` to the MCP Registry, and attaches the built
-files to the GitHub release.
+`.claude-plugin/plugin.json` and `server.json`, and adds the changelog entry. Once it is
+merged, the Release workflow checks the live acceptance first (below); only if that passes
+does Release Please tag the release and create the GitHub release. The workflow then runs
+the tests, publishes to PyPI, publishes `server.json` to the MCP Registry, and attaches
+the built files to the GitHub release. A failed gate leaves no tag or release: push an
+updated `.github/live-acceptance.json` to `main`, and that run releases.
 
 The release pull request shows no checks, because pull requests opened by GitHub Actions
 don't trigger workflows. That's expected: the release job runs the tests again before it
@@ -107,8 +109,9 @@ SKIT_LIVE=1 SKIT_LIVE_WRITES=1 uv run pytest tests/live -rs    # reads, then pac
   minutes apart per account, everything else about 30 s), and delete everything they
   made. Before the first write the suite states the count and spacing and asks; it needs
   a terminal and a yes. A full run takes about 45 minutes.
-- Media writes need `SKIT_LIVE_IMAGE` (a JPEG path or https URL; Instagram post and story,
-  Facebook story) and `SKIT_LIVE_VIDEO` (an MP4 for the Instagram reel).
+- Media writes need `SKIT_LIVE_IMAGE` (a JPEG path or https URL; Instagram post and story)
+  and `SKIT_LIVE_VIDEO` (a vertical MP4 for the Instagram reel and the Facebook story, a
+  video so the suite can delete it). Without one, the steps that need it skip.
 - Optional: `SKIT_LIVE_IG_OTHER` and `SKIT_LIVE_TH_OTHER` (another account to read,
   default `instagram` and `threads`), `SKIT_LIVE_IG_HASHTAG` (default `coffee`),
   `SKIT_LIVE_IG_AUDIO` (default `piano`), `SKIT_LIVE_IG_MENTION` (`LINK @author` of a post

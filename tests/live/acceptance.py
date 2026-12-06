@@ -91,8 +91,8 @@ class Run:
 def merged(
     previous: Mapping[str, Any], run: Run, *, operations: Mapping[str, OperationInfo], waived: Mapping[str, str]
 ) -> dict[str, Any]:
-    """`previous` updated with `run`: rows of operations it didn't reach stay, `waived` (fixed waivers) is added,
-    and operations that no longer exist drop out."""
+    """`previous` updated with `run`: rows of operations it didn't reach stay, an earlier waiver of an operation it
+    ran is dropped, `waived` (fixed waivers) is added, and operations that no longer exist drop out."""
     rows = {row["operation"]: row for row in previous.get("operations") or []}
     waivers = {entry["operation"]: entry["reason"] for entry in previous.get("waived") or []}
     for name, outcome in run.results.items():
@@ -105,8 +105,8 @@ def merged(
             "os": run.os,
             "source_hash": run.source,
         }
-        if outcome["result"] == "passed":
-            waivers.pop(name, None)
+        # It ran, so this run's result stands, not an earlier waiver.
+        waivers.pop(name, None)
     waivers.update({name: reason for name, reason in run.waivers.items() if name not in run.results})
     waivers.update(waived)
     return {

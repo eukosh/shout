@@ -49,15 +49,16 @@ def create_story(media: str, *, ai_generated: bool = False) -> WrittenStory:
     item = media_slot.item(media)
     if ai_generated and item.kind == "image":
         raise InvalidRequest("Meta takes the AI label on video stories only, not on photo stories.")
+    check = f"{CHECK} --as {asset.id}"
     try:
         if item.kind == "video":
-            post, media_id = videos.story(asset.id, item, check=CHECK, is_ai_generated="true" if ai_generated else None)
+            post, media_id = videos.story(asset.id, item, check=check, is_ai_generated="true" if ai_generated else None)
         else:
             media_id = str(_photo(asset.id, item)["id"])
             answer = graph.post(f"/{asset.id}/photo_stories", photo_id=media_id)
             post = str(answer.get("post_id") or media_id)
     except NetworkError as e:
-        raise NetworkError(str(e), reason=e.reason, details={**e.details, "check": CHECK}) from e
+        raise NetworkError(str(e), reason=e.reason, details={**e.details, "check": check}) from e
     kind = "video" if item.kind == "video" else "photo"
     try:
         found = _find(post)

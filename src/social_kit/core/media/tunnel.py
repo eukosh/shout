@@ -5,6 +5,7 @@ exposes it under a random trycloudflare.com hostname. Started only when a comman
 and closed when the command is done with it, fails or is interrupted.
 """
 
+import atexit
 import collections
 import contextlib
 import http.server
@@ -43,6 +44,20 @@ CONTENT_TYPES = {
 }
 _POLL_SECONDS = 0.25
 _STOP_SECONDS = 5.0
+_open: set["Tunnel"] = set()
+"""Tunnels with a cloudflared running, from any thread."""
+_open_lock = threading.Lock()
+
+
+def close_all() -> None:
+    """Close every tunnel still open: at exit, or when the process is told to stop."""
+    with _open_lock:
+        tunnels = list(_open)
+    for opened in tunnels:
+        opened.close()
+
+
+atexit.register(close_all)
 
 
 class Tunnel:
@@ -102,7 +117,9 @@ class Tunnel:
         return _failed(f"The temporary tunnel {what} before Meta fetched it.", meta_said=str(error), **details)
 
     def close(self) -> None:
-        process, self._process = self._process, None
+        with _open_lock:
+            _open.discard(self)
+            process, self._process = self._process, None
         if process is not None:
             _stop(process)
         if self._server is not None:
@@ -141,9 +158,11 @@ class Tunnel:
         # Empty, so a user's own config (its ingress rules would override --url) is never read.
         self._config = Path(name)
         metrics = f"127.0.0.1:{_free_port()}"
-        self._process = _spawn(
-            [executable, "tunnel", "--no-autoupdate", "--config", name, "--metrics", metrics, "--url", origin]
-        )
+        with _open_lock:
+            self._process = _spawn(
+                [executable, "tunnel", "--no-autoupdate", "--config", name, "--metrics", metrics, "--url", origin]
+            )
+            _open.add(self)
         self._reader = threading.Thread(target=self._read_log, args=(self._process.stderr,), daemon=True)
         self._reader.start()
         while not self._registered.wait(_POLL_SECONDS):
@@ -277,8 +296,10 @@ def _serve(files: dict[str, Path], served: set[str]) -> http.server.ThreadingHTT
                 self.send_header("Cache-Control", "no-store")
                 self.end_headers()
                 if body:
-                    shutil.copyfileobj(file, self.wfile)
+                    # Meta fetched it, even if it hangs up midway: what went wrong then is Meta's to say.
                     served.add(self.path)
+                    with contextlib.suppress(ConnectionError):
+                        shutil.copyfileobj(file, self.wfile)
 
         def send_error(self, code: int, message: str | None = None, explain: str | None = None) -> None:
             """404 for anything but a served file, whatever the method or request; nothing cached."""

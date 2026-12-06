@@ -1,6 +1,7 @@
 """The live suite's plumbing, offline: nothing here reaches Meta or runs a live test."""
 
 import contextlib
+import re
 from datetime import UTC, datetime
 from types import SimpleNamespace
 
@@ -243,10 +244,25 @@ def test_a_damaged_file_fails_the_gate(tmp_path, capsys):
     assert "not valid JSON" in capsys.readouterr().err
 
 
-def test_the_release_workflow_runs_the_gate_before_building():
-    workflow = (acceptance.ROOT / ".github" / "workflows" / "release.yml").read_text()
-    build = workflow.split("\n  build:\n", 1)[1].split("\n  publish:\n", 1)[0]
-    assert "python -m tests.live.acceptance" in build
+def _jobs(workflow: str) -> dict[str, str]:
+    """Each job's YAML text by name."""
+    body = workflow.split("\njobs:\n", 1)[1]
+    parts = re.split(r"^  ([\w-]+):\n", body, flags=re.MULTILINE)
+    return dict(zip(parts[1::2], parts[2::2], strict=True))
+
+
+def test_the_release_workflow_runs_the_gate_before_the_release_exists():
+    jobs = _jobs((acceptance.ROOT / ".github" / "workflows" / "release.yml").read_text())
+    releasing = [
+        name for name, job in jobs.items() if "release-please-action" in job and "skip-github-release" not in job
+    ]
+    assert [name for name, job in jobs.items() if "release-please-action" in job and name not in releasing]
+    (release,) = releasing
+    assert "skip-github-pull-request: true" in jobs[release]
+    gate = re.search(r"needs: \[?([\w-]+)", jobs[release])[1]
+    assert "python -m tests.live.acceptance" in jobs[gate]
+    # Kept in the build too, for a release run by hand with its tag.
+    build = jobs["build"]
     assert build.index("python -m tests.live.acceptance") < build.index("uv build")
 
 
@@ -568,3 +584,27 @@ def test_writes_start_only_on_a_yes():
     assert not harness.ask("Plan.", lambda prompt: "")
     assert not harness.ask("Plan.", lambda prompt: "sure, later")
     assert asked == ["Plan.\nStart? [y/N] "]
+
+
+def test_an_earlier_waiver_does_not_hide_a_failure_from_this_run():
+    earlier = a_run()
+    earlier.waive(IG_GET, "the test Instagram account had no post")
+    for name in (IG_LIST, FB_PAGE, IG_PROFILE):
+        earlier.passed(name)
+    previous = acceptance.merged({}, earlier, operations=SMALL, waived={})
+
+    later = a_run()
+    for name in (IG_LIST, FB_PAGE, IG_PROFILE):
+        later.passed(name)
+    later.failed(IG_GET, Forbidden("Meta says no.", details={"meta": {"code": 10}}))
+    data = acceptance.merged(previous, later, operations=SMALL, waived={})
+
+    assert data["waived"] == []
+    assert gate(data) == ["instagram post get: failed on this source tree: forbidden (Meta code 10): Meta says no."]
+
+
+def test_the_facebook_story_the_writes_make_is_a_video_one_they_can_delete():
+    (step,) = [step for step in write_steps("facebook") if step.name == "facebook story create"]
+    ctx = Context(assets={}, settings={"SKIT_LIVE_VIDEO": "clip.mp4"})
+
+    assert step.args(ctx) == {"media": "clip.mp4"}

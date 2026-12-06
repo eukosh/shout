@@ -1,5 +1,6 @@
 import contextlib
 import os
+import signal
 import sys
 import webbrowser
 from dataclasses import dataclass, field
@@ -34,6 +35,15 @@ def isolated_env(monkeypatch, tmp_path):
     # Run with -s at a terminal, a command would open the real browser; the browser fixture records instead.
     monkeypatch.setattr(webbrowser, "open", lambda url, *args, **kwargs: False)
     return config_dir
+
+
+@pytest.fixture(autouse=True)
+def own_signals():
+    """`skit mcp` takes over SIGTERM and SIGINT; pytest gets its own handlers back."""
+    handlers = {number: signal.getsignal(number) for number in (signal.SIGTERM, signal.SIGINT)}
+    yield
+    for number, handler in handlers.items():
+        signal.signal(number, handler)
 
 
 def _no_cloudflared() -> str:

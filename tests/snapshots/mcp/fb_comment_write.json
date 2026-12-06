@@ -83,18 +83,6 @@
         ],
         "default": null,
         "description": "create: What to say. reply: What to say. update: The new text. dm: What to say. Applies to: create, reply, update, dm."
-      },
-      "text_file": {
-        "anyOf": [
-          {
-            "type": "string"
-          },
-          {
-            "type": "null"
-          }
-        ],
-        "default": null,
-        "description": "Read the text from this file instead (on the command line, - reads standard input). Applies to: create, reply, update, dm."
       }
     },
     "required": [
@@ -1004,6 +992,31 @@
         "type": "object"
       }
     ],
+    "properties": {
+      "warnings": {
+        "description": "What skit warned about during the call, e.g. writing too fast. Absent when nothing.",
+        "items": {
+          "properties": {
+            "details": {
+              "type": "object"
+            },
+            "message": {
+              "type": "string"
+            },
+            "reason": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason",
+            "message",
+            "details"
+          ],
+          "type": "object"
+        },
+        "type": "array"
+      }
+    },
     "type": "object"
   }
 }

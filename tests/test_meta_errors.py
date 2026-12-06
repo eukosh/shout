@@ -11,7 +11,7 @@ import pytest
 from social_kit.cli import main
 from social_kit.meta import errors
 
-from .fakes import IG_ID, meta_error, write_login
+from .fakes import FB_POST, IG_ID, meta_error, write_login
 
 PROFILE_URL = f"graph.facebook.com/v26.0/{IG_ID}"
 FINAL_HINT = "another login, --as or the MCP server"
@@ -173,3 +173,35 @@ def test_the_threads_quota_refusal_is_publish_limit():
     error = errors.from_response(response)
 
     assert (error.exit_code, error.reason) == (5, "publish_limit")
+
+
+LIKES = f"graph.facebook.com/v26.0/{FB_POST}/likes"
+
+
+def test_a_bare_true_answer_is_success(capsys, config_dir, fake_graph):
+    write_login(config_dir)
+    fake_graph.respond("POST", LIKES, httpx.Response(200, content=b"true"))
+
+    code = main(["fb", "post", "like", FB_POST])
+
+    assert code == 0
+    assert json.loads(capsys.readouterr().out)["liked"] is True
+
+
+def test_a_bare_false_answer_is_a_refusal(capsys, config_dir, fake_graph):
+    write_login(config_dir)
+    fake_graph.respond("POST", LIKES, httpx.Response(200, content=b"false"))
+
+    exited, error = run(capsys, "fb", "post", "like", FB_POST)
+
+    assert (exited, error["message"]) == (1, f"Meta answered that it did not like {FB_POST}. Retry later.")
+
+
+def test_a_success_that_is_not_json_is_meta_unavailable_without_its_body(capsys, config_dir, fake_graph):
+    write_login(config_dir)
+    fake_graph.respond("GET", PROFILE_URL, httpx.Response(200, text="<html>secret page</html>"))
+
+    exited, error = run(capsys, "ig", "profile", "get")
+
+    assert (exited, error["type"], error["details"]["reason"]) == (7, "network", "meta_unavailable")
+    assert "secret page" not in json.dumps(error)

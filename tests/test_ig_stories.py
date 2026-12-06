@@ -114,7 +114,7 @@ def test_a_story_publish_without_an_answer_says_to_look_at_story_list(capsys, lo
     code, envelope = run(capsys, "ig", "story", "create", "https://cdn.example/photo.jpg")
 
     assert code == 7
-    assert envelope["error"]["details"]["check"] == "skit ig story list"
+    assert envelope["error"]["details"]["check"] == f"skit ig story list --as {IG_ID}"
 
 
 def test_story_delete_confirms_first_then_deletes(capsys, logged_in, fake_graph):
@@ -149,3 +149,13 @@ def test_a_story_already_gone_is_success(capsys, logged_in, fake_graph):
 
     assert code == 0
     assert result["already_gone"] is True
+
+
+def test_story_delete_refuses_a_feed_post_and_points_at_post_delete(capsys, logged_in, fake_graph):
+    fake_graph.on("GET", f"{GRAPH}/{STORY}", ig_story(media_product_type="FEED"))
+
+    code, envelope = run(capsys, "ig", "story", "delete", STORY, "--confirm", STORY)
+
+    assert (code, envelope["error"]["type"]) == (2, "invalid_request")
+    assert f"skit ig post delete {STORY}" in envelope["error"]["message"]
+    assert not [call for call in fake_graph.calls if call.method == "DELETE"]

@@ -43,7 +43,8 @@ Instagram professional accounts, Facebook Pages and Threads, through Meta's offi
 - Lists answer {{items, next_cursor}}: pass next_cursor back as `cursor` for the next page; `limit` defaults to 25,
   at most 500. A list ends when next_cursor is absent.
 - Rate limits: on rate_limited wait details.retry_after seconds (about an hour without one); on publish_limit
-  check post quota. A recent_writes or limit_in_effect warning means slow down. When details.final is true,
+  check post quota. Warnings come in `warnings` (an error's in details.warnings): recent_writes, limit_in_effect
+  or rate_limit_near means slow down. When details.final is true,
   stop: don't retry through another asset, login or the CLI; tell the user what Meta said.
 - Every platform tool takes `asset`: which of the user's assets (Instagram accounts, Facebook Pages, Threads
   accounts) to act as, by id, @username or exact name. Omit it for the platform's default asset; the user may
@@ -80,8 +81,8 @@ class GroupedTool(Tool):
         method = given.pop("method", None)
         if not isinstance(method, str) or method not in self.operations:
             raise _tool_error(errors.InvalidRequest(f"No method {method!r}. Methods: {', '.join(self.operations)}."))
-        result = await _call(method, self.operations[method], given)
-        return ToolResult(structured_content={"method": method, "result": jsonable(result)})
+        answer = await _call(method, self.operations[method], given)
+        return ToolResult(structured_content={"method": method, **answer})
 
 
 class DeleteTool(Tool):
@@ -103,8 +104,8 @@ class DeleteTool(Tool):
         operation = self.operations[kind]
         if "id" in given:
             given[_target(operation)] = given.pop("id")
-        result = await _call(kind, operation, given, rephrase=functools.partial(self._rerun, kind))
-        return ToolResult(structured_content={"kind": kind, "result": jsonable(result)})
+        answer = await _call(kind, operation, given, rephrase=functools.partial(self._rerun, kind))
+        return ToolResult(structured_content={"kind": kind, **answer})
 
     def _rerun(self, kind: str, error: errors.SkitError) -> errors.SkitError:
         """A confirmation's rerun as a call of this tool, in place of the command line."""
@@ -184,27 +185,32 @@ async def _call(
     given: dict[str, Any],
     *,
     rephrase: Callable[[errors.SkitError], errors.SkitError] = lambda error: error,
-) -> Any:
-    accepted = inspect.signature(operation).parameters
+) -> dict[str, Any]:
+    if local := [name for name in given if info(operation).local(name)]:
+        raise _tool_error(
+            errors.InvalidRequest(
+                f"{label} takes {', '.join(local)} only on the command line; over MCP, pass text inline."
+            )
+        )
+    accepted = [name for name in inspect.signature(operation).parameters if not info(operation).local(name)]
     if stray := [name for name in given if name not in accepted]:
         raise _tool_error(
             errors.InvalidRequest(f"{label} takes no {', '.join(stray)}. Its parameters: {', '.join(accepted)}.")
-        )
-    # stdin carries the MCP protocol itself.
-    if piped := [name for name in given if name.endswith("_file") and given[name] == "-"]:
-        raise _tool_error(
-            errors.InvalidRequest(f"{piped[0]} can't be - over MCP: pass the text itself or a file path.")
         )
     try:
         validated = _arguments(operation).model_validate(given)
     except ValidationError as e:
         raise _tool_error(errors.InvalidRequest(f"Invalid parameters for {label}: {e}")) from e
     call = functools.partial(operation, **{name: getattr(validated, name) for name in given})
-    try:
-        with notices.listening(_progress_reporter()):
-            return await anyio.to_thread.run_sync(call)
-    except errors.SkitError as e:
-        raise _tool_error(rephrase(e)) from e
+    with notices.listening(_progress_reporter()), notices.collecting() as warnings:
+        try:
+            result = await anyio.to_thread.run_sync(call)
+        except errors.SkitError as e:
+            error = rephrase(e)
+            if warnings:
+                error.details = {**error.details, "warnings": warnings}
+            raise _tool_error(error) from e
+    return {"result": jsonable(result), **({"warnings": warnings} if warnings else {})}
 
 
 def _progress_reporter() -> notices.Sink:
@@ -339,6 +345,8 @@ def _input_schema(operations: list[Callable]) -> dict:
         defs.update(schema.get("$defs", {}))
         signature = inspect.signature(operation).parameters
         for param, prop in schema.get("properties", {}).items():
+            if info(operation).local(param):
+                continue
             shape = _nullable({key: value for key, value in prop.items() if key not in ("default", "description")})
             if _comparable(shapes.setdefault(param, shape)) != _comparable(shape):
                 raise TypeError(
@@ -396,6 +404,17 @@ def _nullable(schema: dict) -> dict:
 _NULL = {"type": "null"}
 
 
+WARNINGS = {
+    "type": "array",
+    "description": "What skit warned about during the call, e.g. writing too fast. Absent when nothing.",
+    "items": {
+        "type": "object",
+        "properties": {"reason": {"type": "string"}, "message": {"type": "string"}, "details": {"type": "object"}},
+        "required": ["reason", "message", "details"],
+    },
+}
+
+
 def _output_schema(operations: list[Callable], *, key: str = "method") -> dict:
     """`{key, result}`; `key` is the verb, or the noun when it is a delete's `kind`."""
     defs: dict[str, Any] = {}
@@ -414,7 +433,7 @@ def _output_schema(operations: list[Callable], *, key: str = "method") -> dict:
                 "required": [key, "result"],
             }
         )
-    schema = {"type": "object", "oneOf": branches}
+    schema = {"type": "object", "properties": {"warnings": WARNINGS}, "oneOf": branches}
     # Inlining $defs strips any discriminator, so it goes on afterwards; FastMCP would inline them later.
     inlined = compress_schema(dereference_refs({**schema, "$defs": defs}), prune_titles=True)
     return {**inlined, "discriminator": {"propertyName": key}}

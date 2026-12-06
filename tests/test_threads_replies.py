@@ -228,7 +228,7 @@ def test_a_reply_publish_that_fails_unclearly_says_what_to_check(capsys, logged_
     code, envelope = run(capsys, "th", "reply", "create", POST, "--text", "Hi")
 
     assert code == 7
-    assert envelope["error"]["details"]["check"] == "skit th reply list --limit 3"
+    assert envelope["error"]["details"]["check"] == f"skit th reply list --limit 3 --as {TH_ID}"
 
 
 def test_a_reply_published_but_not_read_back_says_so(capsys, logged_in, fake_graph):

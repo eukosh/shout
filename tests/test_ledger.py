@@ -5,6 +5,7 @@ import stat
 import threading
 from datetime import UTC, datetime, timedelta
 
+import httpx
 import pytest
 
 from social_kit.cli import main
@@ -253,3 +254,27 @@ def test_parallel_writers_lose_no_entry(logged_in, registry):
         thread.join()
 
     assert len(ledger(logged_in)["writes"]) == 20
+
+
+def test_a_write_that_may_have_gone_out_is_recorded(capsys, logged_in, fake_graph):
+    fake_graph.respond("POST", f"{GRAPH}/{POST}/comments", httpx.ConnectError("reset"))
+
+    code, _, _ = comment(capsys)
+
+    assert code == 7
+    [entry] = ledger(logged_in)["writes"]
+    assert (entry["asset"], entry["kind"]) == (IG_ID, "reply")
+
+
+def test_a_write_whose_error_names_a_check_is_recorded(logged_in, registry):
+    from social_kit.core.errors import SkitError
+
+    @operation(platform=PLATFORM, noun="ledger", verb="maybe", safety="write", pacing="publish")
+    def maybe() -> None:
+        raise SkitError("Meta answered oddly.", details={"check": "skit ig post list"})
+
+    with pytest.raises(SkitError):
+        maybe()
+
+    [entry] = ledger(logged_in)["writes"]
+    assert entry["kind"] == "publish"

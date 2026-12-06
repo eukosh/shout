@@ -682,11 +682,11 @@ Install lines (verified on Claude Code 2.1.309, Codex 0.161.0, skills 1.7.4; eac
 ### Releases and CI
 
 - ytk's Release Please config renamed: python, minor bumps before 1.0, same changelog sections, starting at 0.1.0; extra files `uv.lock`, `.claude-plugin/plugin.json`, both versions in `server.json`. Conventional Commits PR-title check.
-- Pipeline: release-please → build (tag matches version, tests) → PyPI trusted publishing in a `pypi` environment → MCP registry (`github-oidc`, retries) → dist attached to the GitHub release.
+- Pipeline: release-please PR pass (`skip-github-release`) → live gate, only when a merged release PR awaits its tag → release-please release pass (`skip-github-pull-request`) → build (tag matches version, live gate again, tests) → PyPI trusted publishing in a `pypi` environment → MCP registry (`github-oidc`, retries) → dist attached to the GitHub release.
 - Repo settings: squash merges only, PR title as the default commit message, Actions allowed to create PRs.
 - First release, before automation: the `pypi` environment, a PyPI pending trusted publisher (`release.yml`, environment `pypi`), the manifest at `0.1.0`, a hand-made `v0.1.0` tag and release, then `workflow_dispatch` with that tag. CONTRIBUTING.md documents it.
 - CI: ruff check and format; pytest on 3.12, 3.13, 3.14 on Ubuntu plus 3.14 on macOS; a wheel smoke test (`skit --version`); actions pinned by SHA; Dependabot monthly, grouped (`chore(deps)` for uv, `ci(deps)` for Actions). CI never calls Meta.
-- **Release gate on live evidence**: `.github/live-acceptance.json` holds one row per operation from its last hand-run live test (operation, platform, asset kind, passed or failed, Meta error, time, OS, hash of the source tree). Untestable operations sit under `waived` with a reason. The release workflow fails when an operation is neither passed on the current source hash nor waived. The live suite writes the file.
+- **Release gate on live evidence**: `.github/live-acceptance.json` holds one row per operation from its last hand-run live test (operation, platform, asset kind, passed or failed, Meta error, time, OS, hash of the source tree). Untestable operations sit under `waived` with a reason. The release workflow fails when an operation is neither passed on the current source hash nor waived, before the tag and GitHub release are made. The live suite writes the file.
 - **Docs policy test**: one pytest scans README, docs, SKILL.md and `references/`, failing on any example that passes a token or secret as an argument or in a URL, and on any `pip install` of a name other than `social-kit`.
 
 ## Tests

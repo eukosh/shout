@@ -97,6 +97,8 @@ TABLE = [
     Row(InvalidRequest, None, codes=(100,)),
     UNAVAILABLE,
 ]
+MAPPED_SUBCODES = {subcode for row in TABLE for subcode in row.subcodes}
+"""Subcodes that give an error its own meaning, whatever its code."""
 
 
 def from_response(
