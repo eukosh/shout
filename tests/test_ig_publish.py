@@ -6,6 +6,7 @@ cloudflared is the stand-in in fake_cloudflared.py and DNS over HTTPS is faked: 
 import json
 import os
 import signal
+import subprocess
 import sys
 import time
 from dataclasses import dataclass
@@ -677,3 +678,41 @@ def test_a_fetch_meta_cut_off_midway_counts_as_served(capsys, logged_in, fake_gr
     code, result, _ = run(capsys, "ig", "post", "create", str(large))
 
     assert (code, result["error"]["details"]["reason"]) == (2, "media_unreachable")
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the fake cloudflared is a POSIX script")
+@pytest.mark.parametrize("stop", [signal.SIGTERM, signal.SIGINT], ids=["sigterm", "sigint"])
+def test_stopping_the_mcp_server_mid_publish_closes_the_tunnel(cloudflared, monkeypatch, photo, stop):
+    executable = tunnel._find()
+    worker = Path(__file__).with_name("tunnel_worker.py")
+    server = subprocess.Popen(
+        [sys.executable, str(worker), executable, str(photo)], stdout=subprocess.PIPE, text=True, env=os.environ
+    )
+    try:
+        assert server.stdout.readline().startswith("['https://fake-words.trycloudflare.com/")
+        server.send_signal(stop)
+        server.wait(10)
+    finally:
+        server.kill()
+
+    assert gone(cloudflared.record["pid"])
+    assert gone(cloudflared.record["child"])
+
+
+def test_skit_mcp_takes_over_sigterm_and_sigint_before_serving(monkeypatch):
+    from fastmcp import FastMCP
+
+    from social_kit import cli
+
+    handlers = {}
+    monkeypatch.setattr(
+        FastMCP,
+        "run",
+        lambda self, **kwargs: handlers.update({n: signal.getsignal(n) for n in (signal.SIGTERM, signal.SIGINT)}),
+    )
+
+    assert main(["mcp"]) == 0
+
+    assert {getattr(handler, "__qualname__", "") for handler in handlers.values()} == {
+        f"{cli.exit_on_signals.__qualname__}.<locals>.stop"
+    }
