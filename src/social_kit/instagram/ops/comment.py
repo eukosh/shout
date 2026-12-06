@@ -47,8 +47,10 @@ def list_replies(comment: str, *, limit: int = 25, cursor: str | None = None) ->
         limit: How many replies, 1 to 500.
         cursor: The next_cursor of the previous page, to read on.
     """
-    fetch = edge(graph, f"/{comment_id(comment)}/replies", fields=FIELDS)
-    return _listing(pages.read(fetch, listing="instagram comment replies", limit=limit, cursor=cursor, cap=PAGE_CAP))
+    target = comment_id(comment)
+    fetch = edge(graph, f"/{target}/replies", fields=FIELDS)
+    listing = f"instagram comment replies {target}"
+    return _listing(pages.read(fetch, listing=listing, limit=limit, cursor=cursor, cap=PAGE_CAP))
 
 
 @operation(platform=PLATFORM, noun="comment", verb="create", safety="write", pacing="reply", scopes=SCOPES)
