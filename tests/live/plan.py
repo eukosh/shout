@@ -321,7 +321,11 @@ WRITES: dict[str, list[list[Step]]] = {
         ],
         [
             Step(
-                fb_story.create_story, lambda c: {"media": c.setting(IMAGE)}, makes="story", undo=fb_story.delete_story
+                # A video story: photo stories can't be deleted, only expire.
+                fb_story.create_story,
+                lambda c: {"media": c.setting(VIDEO)},
+                makes="story",
+                undo=fb_story.delete_story,
             ),
             deleting(fb_story.delete_story, FB, "story"),
         ],

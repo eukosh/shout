@@ -585,3 +585,10 @@ def test_an_earlier_waiver_does_not_hide_a_failure_from_this_run():
 
     assert data["waived"] == []
     assert gate(data) == ["instagram post get: failed on this source tree: forbidden (Meta code 10): Meta says no."]
+
+
+def test_the_facebook_story_the_writes_make_is_a_video_one_they_can_delete():
+    (step,) = [step for step in write_steps("facebook") if step.name == "facebook story create"]
+    ctx = Context(assets={}, settings={"SKIT_LIVE_VIDEO": "clip.mp4"})
+
+    assert step.args(ctx) == {"media": "clip.mp4"}
