@@ -607,6 +607,31 @@
         "type": "object"
       }
     ],
+    "properties": {
+      "warnings": {
+        "description": "What skit warned about during the call, e.g. writing too fast. Absent when nothing.",
+        "items": {
+          "properties": {
+            "details": {
+              "type": "object"
+            },
+            "message": {
+              "type": "string"
+            },
+            "reason": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason",
+            "message",
+            "details"
+          ],
+          "type": "object"
+        },
+        "type": "array"
+      }
+    },
     "type": "object"
   }
 }

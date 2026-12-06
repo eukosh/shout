@@ -5,6 +5,7 @@ import os
 import sys
 from typing import Literal
 
+import httpx
 import pytest
 from fastmcp import Client
 from fastmcp.client.transports import StdioTransport
@@ -516,3 +517,38 @@ async def test_progress_reaches_the_client_as_progress_notifications(registry, c
         "waiting for Meta to process it",
     ]
     assert [progress for progress, _, _ in seen] == sorted({progress for progress, _, _ in seen})
+
+
+NEAR_LIMIT = {"x-app-usage": json.dumps({"call_count": 90, "total_cputime": 5, "total_time": 5})}
+
+
+async def test_a_warning_comes_back_with_the_result(mcp, config_dir, fake_graph):
+    write_login(config_dir)
+    fake_graph.respond("GET", PROFILE_URL, httpx.Response(200, json=ig_user(), headers=NEAR_LIMIT))
+
+    result = await mcp.call_tool("ig_profile_read", {"method": "get"})
+
+    [warning] = result.structured_content["warnings"]
+    assert (warning["reason"], warning["details"]["usage"]["app"]["call_count"]) == ("rate_limit_near", 90)
+
+
+async def test_a_warning_comes_back_with_the_error(mcp, config_dir, fake_graph):
+    write_login(config_dir)
+    fake_graph.respond(
+        "GET", PROFILE_URL, httpx.Response(400, json={"error": {"code": 100, "message": "No."}}, headers=NEAR_LIMIT)
+    )
+
+    with pytest.raises(ToolError) as raised:
+        await mcp.call_tool("ig_profile_read", {"method": "get"})
+
+    details = json.loads(str(raised.value).split(" Details: ", 1)[1])
+    assert [warning["reason"] for warning in details["warnings"]] == ["rate_limit_near"]
+
+
+async def test_a_call_without_warnings_carries_none(mcp, config_dir, fake_graph):
+    write_login(config_dir)
+    fake_graph.on("GET", PROFILE_URL, ig_user())
+
+    result = await mcp.call_tool("ig_profile_read", {"method": "get"})
+
+    assert "warnings" not in result.structured_content
