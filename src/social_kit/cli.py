@@ -78,8 +78,12 @@ def _command(operation: Callable) -> Callable:
         except errors.ConfirmationRequired as e:
             if not _agreed(e.details):
                 raise errors.SkitError("Nothing was deleted.", reason="delete_declined") from None
-            # The operation reads the target again before deleting it.
-            return operation(*args, **{**kwargs, "confirm": e.details["confirm"]})
+            # As the plan's rerun: its target and asset. The operation reads the target again before deleting it.
+            signature = inspect.signature(operation)
+            given = signature.bind(*args, **kwargs).arguments
+            target = next(iter(signature.parameters))
+            confirm = e.details["confirm"]
+            return operation(**{**given, target: confirm, "confirm": confirm, ASSET: e.details["asset"]["id"]})
 
     spelled = Annotated[str | None, cyclopts.Parameter(name="--as")]
     parameters = [
