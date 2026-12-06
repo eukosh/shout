@@ -660,3 +660,20 @@ def test_a_container_rejected_for_a_file_the_tunnel_never_served_is_tunnel_faile
     code, result, _ = run(capsys, "ig", "post", "create", str(photo))
 
     assert (code, result["error"]["details"]["reason"]) == (7, "tunnel_failed")
+
+
+def test_a_fetch_meta_cut_off_midway_counts_as_served(capsys, logged_in, fake_graph, cloudflared, tmp_path):
+    large = tmp_path / "large.jpg"
+    large.write_bytes(JPEG + b"\0" * 6_000_000)
+
+    def create(request: httpx.Request) -> httpx.Response:
+        path = form(request)["image_url"].removeprefix("https://fake-words.trycloudflare.com")
+        with httpx.stream("GET", f"{cloudflared.origin}{path}", trust_env=False) as response:
+            next(response.iter_raw(1024))
+        return meta_error(9004, "Media download has failed.", subcode=2207052)
+
+    fake_graph.respond("POST", CREATE, create)
+
+    code, result, _ = run(capsys, "ig", "post", "create", str(large))
+
+    assert (code, result["error"]["details"]["reason"]) == (2, "media_unreachable")

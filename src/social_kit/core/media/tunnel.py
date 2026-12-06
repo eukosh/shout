@@ -277,8 +277,10 @@ def _serve(files: dict[str, Path], served: set[str]) -> http.server.ThreadingHTT
                 self.send_header("Cache-Control", "no-store")
                 self.end_headers()
                 if body:
-                    shutil.copyfileobj(file, self.wfile)
+                    # Meta fetched it, even if it hangs up midway: what went wrong then is Meta's to say.
                     served.add(self.path)
+                    with contextlib.suppress(ConnectionError):
+                        shutil.copyfileobj(file, self.wfile)
 
         def send_error(self, code: int, message: str | None = None, explain: str | None = None) -> None:
             """404 for anything but a served file, whatever the method or request; nothing cached."""

@@ -125,30 +125,31 @@ def publish(ready: Draft, *, check: str, **extra: str | None) -> Published:
     with Tunnel() as tunnel:
         urls = tunnel.urls(items)
 
-        def container(**params: str | None) -> str:
+        def container(fetched: list[str], **params: str | None) -> str:
+            """`fetched`: the media URLs Meta fetches for this container, the only ones a failure can blame."""
             try:
-                return containers.create(graph, f"/{asset.id}/threads", tunnel=tunnel, urls=urls, **params)
+                return containers.create(graph, f"/{asset.id}/threads", tunnel=tunnel, urls=fetched, **params)
             except InvalidRequest as e:
                 raise _length_hinted(e, params.get("text")) from e
 
-        def wait(made: str, kind: Literal["image", "video"]) -> None:
-            containers.wait(graph, made, kind=kind, tunnel=tunnel, urls=urls, check=check)
+        def wait(made: str, kind: Literal["image", "video"], fetched: list[str]) -> None:
+            containers.wait(graph, made, kind=kind, tunnel=tunnel, urls=fetched, check=check)
 
         if len(items) > 1:
             children = [
-                container(**_media(item, url), is_carousel_item="true", alt_text=alt)
+                container([url], **_media(item, url), is_carousel_item="true", alt_text=alt)
                 for item, url, alt in zip(items, urls, alts, strict=True)
             ]
-            for child, item in zip(children, items, strict=True):
-                wait(child, item.kind)
-            made, kind = container(media_type="CAROUSEL", children=",".join(children), **own), "carousel"
-            wait(made, "image")  # the carousel itself gets the image limit once its children are done
+            for child, item, url in zip(children, items, urls, strict=True):
+                wait(child, item.kind, [url])
+            made, kind = container(urls, media_type="CAROUSEL", children=",".join(children), **own), "carousel"
+            wait(made, "image", urls)  # the carousel itself gets the image limit once its children are done
         elif items:
-            made, kind = container(**_media(items[0], urls[0]), alt_text=alts[0], **own), items[0].kind
-            wait(made, items[0].kind)
+            made, kind = container(urls, **_media(items[0], urls[0]), alt_text=alts[0], **own), items[0].kind
+            wait(made, items[0].kind, urls)
         else:
-            made, kind = container(media_type="TEXT", **own), "text"
-            wait(made, "image")
+            made, kind = container([], media_type="TEXT", **own), "text"
+            wait(made, "image", [])
         try:
             published = graph.post(f"/{asset.id}/threads_publish", creation_id=made)["id"]
         except NetworkError as e:
