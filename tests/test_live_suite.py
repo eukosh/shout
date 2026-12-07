@@ -341,14 +341,27 @@ def test_what_a_step_keeps_feeds_later_steps():
 
 
 def test_a_step_whose_target_the_account_lacks_waives_the_operation_and_calls_nothing():
+    listing = fake_op("instagram", "post", "list", body=lambda **kwargs: SimpleNamespace(items=[]))
+    op = fake_op("instagram", "post", "get")
+    ctx, run = a_context(), a_run()
+    harness.run_step(Step(listing, keep={"post": lambda r: None}), ctx, run)
+
+    outcome = harness.run_step(Step(op, lambda c: {"post": c.find("instagram", "post")}), ctx, run)
+
+    assert (outcome.status, outcome.message) == ("waived", "the test Instagram account has no post")
+    assert op.calls == []
+    assert run.waivers == {IG_GET: "the test Instagram account has no post"}
+
+
+def test_a_step_whose_lookup_did_not_run_this_session_is_skipped_not_waived():
     op = fake_op("instagram", "post", "get")
     run = a_run()
 
     outcome = harness.run_step(Step(op, lambda c: {"post": c.find("instagram", "post")}), a_context(), run)
 
-    assert (outcome.status, outcome.message) == ("waived", "the test Instagram account has no post")
+    assert outcome.status == "skipped"
     assert op.calls == []
-    assert run.waivers == {IG_GET: "the test Instagram account has no post"}
+    assert (run.results, run.waivers) == ({}, {})
 
 
 def test_a_step_after_a_failed_one_is_skipped_not_waived():

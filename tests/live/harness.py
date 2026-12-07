@@ -66,6 +66,8 @@ class Context:
     settings: dict[str, str]
     found: dict[tuple[str, str], str] = field(default_factory=dict)
     broken: set[tuple[str, str]] = field(default_factory=set)
+    looked: set[tuple[str, str]] = field(default_factory=set)
+    """What a step of this session looked for and the account answered, found or not."""
     made: dict[tuple[str, str], str] = field(default_factory=dict)
     leftovers: list[Leftover] = field(default_factory=list)
     stamp: str = field(default_factory=lambda: datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC"))
@@ -89,6 +91,8 @@ class Context:
             return self.found[key]
         if key in self.broken:
             raise NotReady(f"the step that finds a {what} didn't pass")
+        if key not in self.looked:
+            raise NotReady(f"the step that finds a {what} didn't run in this session")
         raise Missing(f"the test {PLATFORMS[platform].asset_kind} has no {what}")
 
     def take(self, platform: str, what: str) -> str:
@@ -178,6 +182,7 @@ def run_step(step: Step, ctx: Context, run: Run, *, pacer: "Pacer | None" = None
         return Outcome("failed", f"{step.id}: {problem}")
     run.passed(step.name)
     for what, pick in step.keep.items():
+        ctx.looked.add((step.platform, what))
         if (value := pick(result)) is not None:
             ctx.found[(step.platform, what)] = value
     return Outcome("passed")
