@@ -92,3 +92,13 @@ def test_app_credentials_are_keyed_by_provider_and_overridden_by_env(isolated_en
     for key in ("app_id", "app_secret", "threads_app_id", "threads_app_secret"):
         monkeypatch.setenv(f"SKIT_META_{key.upper()}", f"env-{key}")
         assert config.app_credential("meta", key) == f"env-{key}"
+
+
+def test_an_app_json_entry_that_is_not_a_provider_is_ignored(isolated_env):
+    from social_kit.core import logins
+
+    config.write_json(isolated_env / "app.json", {"app_id": "1", "meta": {"app_secret": "s"}})
+
+    assert config.app_credential("meta", "app_secret") == "s"
+    assert config.app_credential("app_id", "x") is None
+    assert "app_id" not in logins.status().app

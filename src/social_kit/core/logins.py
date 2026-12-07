@@ -202,7 +202,7 @@ def status(note: str | None = None) -> Status:
 def _app() -> dict[str, dict[str, str]]:
     shown: dict[str, dict[str, str]] = {}
     providers = {platform.provider: platform for platform in PLATFORMS.values()}
-    stored = config.read_json(config.config_dir() / "app.json")
+    stored = config.app_providers()
     for provider in sorted({*providers, *stored}):
         keys = sorted(
             {*stored.get(provider, {}), *(p.app_id_key for p in PLATFORMS.values() if p.provider == provider)}

@@ -30,7 +30,12 @@ def app_credential(provider: str, key: str) -> str | None:
     """One app credential, e.g. ("meta", "app_secret"); `SKIT_META_APP_SECRET` overrides `app.json`."""
     if value := os.environ.get(f"SKIT_{provider}_{key}".upper()):
         return value
-    return read_json(config_dir() / "app.json").get(provider, {}).get(key)
+    return app_providers().get(provider, {}).get(key)
+
+
+def app_providers() -> dict[str, dict]:
+    """`app.json`'s provider entries; anything else in it (an older flat layout) is ignored."""
+    return {name: entry for name, entry in read_json(config_dir() / "app.json").items() if isinstance(entry, dict)}
 
 
 def save_app_credentials(provider: str, values: dict[str, str]) -> None:
