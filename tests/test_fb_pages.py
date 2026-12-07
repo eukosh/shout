@@ -160,6 +160,19 @@ def test_post_list_merges_by_date_across_a_short_page(capsys, logged_in, fake_gr
     assert seen == [f"2026-11-0{n}" for n in (5, 4, 3, 2, 1)]
 
 
+@pytest.mark.parametrize("changed", [["--since", "400d"], ["--until", "1d"]], ids=lambda changed: changed[0])
+def test_post_list_cursor_is_refused_under_another_time_span(capsys, logged_in, fake_graph, changed):
+    fake_graph.on("GET", POSTS, graph_page([fb_post(), fb_post(f"{PAGE_ID}_2")], after="A"))
+    fake_graph.on("GET", REELS, graph_page([]))
+    _, first = run(capsys, "fb", "post", "list", "--limit", "1")
+    calls = len(fake_graph.calls)
+
+    code, result = run(capsys, "fb", "post", "list", *changed, "--cursor", first["next_cursor"])
+
+    assert (code, result["error"]["details"]["reason"]) == (2, "invalid_cursor")
+    assert len(fake_graph.calls) == calls
+
+
 def test_post_list_scheduled_reads_scheduled_posts(capsys, logged_in, fake_graph):
     scheduled = fb_post(is_published=False, scheduled_publish_time=1796000000)
     fake_graph.on("GET", f"{GRAPH}/{PAGE_ID}/scheduled_posts", graph_page([scheduled]))

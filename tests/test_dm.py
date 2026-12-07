@@ -183,6 +183,27 @@ def test_fb_list_unread_keeps_conversations_meta_counts_unread(capsys, logged_in
     assert [item["id"] for item in result["items"]] == [FB_CONVERSATION]
 
 
+@pytest.mark.parametrize(
+    ("platform", "changed"),
+    [
+        ("ig", ["--waiting"]),
+        ("ig", ["--since", "1d"]),
+        ("fb", ["--waiting"]),
+        ("fb", ["--unread"]),
+        ("fb", ["--since", "1d"]),
+    ],
+)
+def test_a_list_cursor_is_refused_under_other_filters(capsys, logged_in, fake_graph, platform, changed):
+    found = ig_conversation() if platform == "ig" else fb_conversation()
+    fake_graph.on("GET", f"{GRAPH}/me/conversations", listing(found, after="MORE"))
+    _, first = run(capsys, platform, "dm", "list", "--limit", "1")
+
+    code, result = run(capsys, platform, "dm", "list", *changed, "--cursor", first["next_cursor"])
+
+    assert (code, result["error"]["details"]["reason"]) == (2, "invalid_cursor")
+    assert len(fake_graph.calls) == 1
+
+
 def test_fb_list_falls_back_silently_when_meta_drops_unread_count(capsys, logged_in, fake_graph):
     def answer(request: httpx.Request) -> httpx.Response:
         if "unread_count" in request.url.params["fields"]:

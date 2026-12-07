@@ -156,6 +156,17 @@ def test_a_cursor_from_another_asset_is_exit_2(capsys, config_dir, fake_graph):
     assert not fake_graph.calls
 
 
+@pytest.mark.parametrize("changed", [["--since", "400d"], ["--until", "1d"]], ids=lambda changed: changed[0])
+def test_a_cursor_is_refused_under_another_time_span(capsys, logged_in, fake_graph, changed):
+    fake_graph.on("GET", MEDIA_URL, graph_page(posts("1"), after="A"))
+    _, first = run(capsys, "ig", "post", "list", "--limit", "1")
+
+    code, result = run(capsys, "ig", "post", "list", *changed, "--cursor", first["next_cursor"])
+
+    assert (code, result["error"]["details"]["reason"]) == (2, "invalid_cursor")
+    assert len(fake_graph.calls) == 1
+
+
 def test_a_cursor_meta_rejects_as_stale_is_exit_2(capsys, logged_in, fake_graph):
     fake_graph.on("GET", MEDIA_URL, graph_page(posts("1"), after="A"))
     _, first = run(capsys, "ig", "post", "list", "--limit", "1")

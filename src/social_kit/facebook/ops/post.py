@@ -96,7 +96,7 @@ def list_posts(
         if start and end and start >= end:
             raise InvalidRequest("since must be before until.")
         fetch = pages.back_to(_published(asset.id, start, end, expansions), start, _created)
-        listing = "facebook post list"
+        listing = f"facebook post list {since} {until}"
     names = [name for _, group in expansions.values() for name in group]
     with meta_insights.refusals(names, fb_insights.POST, "fb post list") if names else contextlib.nullcontext():
         read = pages.read(fetch, listing=listing, limit=limit, cursor=cursor, cap=PAGE_CAP)

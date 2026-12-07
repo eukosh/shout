@@ -95,16 +95,12 @@ def list_posts(
     start, end = span(since, until)
     if user is not None:
         name = links.username(user, sites=SITES)
-        path, fields, listing, params = (
-            "/profile_posts",
-            OTHERS_FIELDS,
-            f"threads post list @{name}",
-            {"username": name},
-        )
+        path, fields, whose, params = "/profile_posts", OTHERS_FIELDS, f"@{name}", {"username": name}
     elif ghost:
-        path, fields, listing, params = f"/{asset.id}/ghost_posts", GHOST_FIELDS, "threads post list --ghost", {}
+        path, fields, whose, params = f"/{asset.id}/ghost_posts", GHOST_FIELDS, "--ghost", {}
     else:
-        path, fields, listing, params = f"/{asset.id}/threads", FIELDS, "threads post list", {}
+        path, fields, whose, params = f"/{asset.id}/threads", FIELDS, "", {}
+    listing = f"threads post list {whose} {since} {until}"
     if names:
         fields = f"{fields},{meta_insights.expanded(names)}"
     fetch = edge(graph, path, fields=fields, since=start, until=end, **params)
@@ -208,19 +204,17 @@ def search_posts(
     if query is None or not query.strip():
         raise InvalidRequest("Pass what to search for, or history for your recent searches.")
     start, end = span(since, until)
-    fetch = edge(
-        graph,
-        "/keyword_search",
-        fields=OTHERS_FIELDS,
-        q=query.strip(),
-        search_type="RECENT" if recent else "TOP",
-        search_mode="TAG" if topic else "KEYWORD",
-        media_type=type and type.upper(),
-        author_username=author and links.username(author, sites=SITES),
-        since=start,
-        until=end,
-    )
-    read = pages.read(fetch, listing=f"threads post search {query.strip()}", limit=limit, cursor=cursor, cap=PAGE_CAP)
+    filters = {
+        "q": query.strip(),
+        "search_type": "RECENT" if recent else "TOP",
+        "search_mode": "TAG" if topic else "KEYWORD",
+        "media_type": type and type.upper(),
+        "author_username": author and links.username(author, sites=SITES),
+    }
+    fetch = edge(graph, "/keyword_search", fields=OTHERS_FIELDS, **filters, since=start, until=end)
+    # since and until as given: a span like 3d resolves to another time on each call.
+    listing = f"threads post search {filters} {since} {until}"
+    read = pages.read(fetch, listing=listing, limit=limit, cursor=cursor, cap=PAGE_CAP)
     return pages.Listing(items=[to_post(item, asset) for item in read.items], next_cursor=read.next_cursor)
 
 

@@ -100,7 +100,7 @@ def list_posts(
             until=end and int(end.timestamp()),
         )
         fetch = pages.back_to(fetch, start, stamped("timestamp"))
-        listing = "instagram post list"
+        listing = f"instagram post list {since} {until}"
     with ig_insights.refusals(names, ig_insights.POST, "ig post list") if names else contextlib.nullcontext():
         read = pages.read(fetch, listing=listing, limit=limit, cursor=cursor, cap=PAGE_CAP)
     items = [{**item, "insights": _item_insights(item, names, given=bool(metric))} for item in read.items]

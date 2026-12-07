@@ -1,7 +1,7 @@
 import re
 from collections.abc import Callable
 
-from ...core import assets, inputs, links, times
+from ...core import assets, inputs, links
 from ...core import media as media_slot
 from ...core.models import ActingAsset
 from ...core.operation import operation
@@ -47,9 +47,7 @@ def list_conversations(
         limit: How many conversations, 1 to 500.
         cursor: The next_cursor of the previous page, to read on.
     """
-    found = messaging.conversations(
-        INBOX, limit=limit, cursor=cursor, waiting=waiting, since=times.parse(since) if since else None
-    )
+    found = messaging.conversations(INBOX, limit=limit, cursor=cursor, waiting=waiting, since=since)
     return Conversations(
         items=[_conversation(item) for item in found.items], next_cursor=found.next_cursor, note=INSTAGRAM_DM_NOTE
     )

@@ -322,6 +322,39 @@ def test_post_search_topic_searches_the_query_as_a_topic_tag_top_first(capsys, l
     assert (fake_graph.params["search_mode"], fake_graph.params["search_type"]) == ("TAG", "TOP")
 
 
+def alice_cursor(capsys, fake_graph) -> str:
+    """The next_cursor of a search for coffee by @alice."""
+    after = f"https://{SEARCH}?q=coffee&author_username=alice&after=AFTER1"
+    fake_graph.on("GET", SEARCH, {"data": [th_post("8", "SR8")], "paging": {"next": after}})
+    code, result = run(capsys, "th", "post", "search", "coffee", "--author", "@alice", "--limit", "1")
+    assert code == 0, result
+    return result["next_cursor"]
+
+
+@pytest.mark.parametrize(
+    "changed",
+    [["--author", "@bob"], ["--type", "image"], ["--topic"], ["--recent"], ["--since", "3d"], ["--until", "1d"]],
+    ids=lambda changed: changed[0],
+)
+def test_a_search_cursor_is_refused_under_other_filters(capsys, logged_in, fake_graph, changed):
+    cursor = alice_cursor(capsys, fake_graph)
+    author = [] if changed[0] == "--author" else ["--author", "@alice"]
+
+    code, result = run(capsys, "th", "post", "search", "coffee", *author, *changed, "--cursor", cursor)
+
+    assert (code, result["error"]["details"]["reason"]) == (2, "invalid_cursor")
+    assert len(fake_graph.calls) == 1
+
+
+def test_a_search_cursor_reads_on_with_the_author_given_as_a_link(capsys, logged_in, fake_graph):
+    cursor = alice_cursor(capsys, fake_graph)
+
+    code, result = run(capsys, "th", "post", "search", "coffee", "--author", "threads.net/@alice", "--cursor", cursor)
+
+    assert code == 0, result
+    assert fake_graph.params["after"] == "AFTER1"
+
+
 def test_post_search_history_lists_recently_searched_keywords(capsys, logged_in, fake_graph):
     searched = {"id": TH_ID, "recently_searched_keywords": [{"query": "ranch", "timestamp": 1796000000}]}
     fake_graph.on("GET", f"{TH}/{TH_ID}", searched)
