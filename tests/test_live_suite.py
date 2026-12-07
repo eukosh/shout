@@ -395,6 +395,35 @@ def test_a_step_after_a_failed_one_is_skipped_not_waived():
     assert run.waivers == {}
 
 
+def test_a_refusal_the_setup_explains_waives_the_step_and_those_after_it():
+    refused = fake_op("facebook", "lead", "forms", body=refusing(Forbidden("This login lacks leads_retrieval.")))
+    later = fake_op("facebook", "lead", "list")
+    ctx, run = a_context(facebook="Test Page"), a_run()
+    step = Step(refused, keep={"lead form": lambda r: "F1"}, waive_on={"leads_retrieval": "no leads permissions"})
+
+    assert harness.run_step(step, ctx, run) == harness.Outcome("waived", "no leads permissions")
+    reading = Step(later, lambda c: {"form": c.find("facebook", "lead form")}, keep={"lead": lambda r: "L1"})
+    outcome = harness.run_step(reading, ctx, run)
+
+    assert outcome == harness.Outcome("waived", "no leads permissions")
+    assert later.calls == []
+    assert run.results == {}
+    last = fake_op("facebook", "lead", "get")
+    assert harness.run_step(Step(last, lambda c: {"lead": c.find("facebook", "lead")}), ctx, run).status == "waived"
+
+
+def test_a_refusal_the_setup_doesnt_explain_still_fails():
+    refused = fake_op("facebook", "lead", "forms", body=refusing(Forbidden("Something else.")))
+    run = a_run()
+
+    step = Step(refused, waive_on={"leads_retrieval": "no leads permissions"})
+
+    outcome = harness.run_step(step, a_context(facebook="Test Page"), run)
+
+    assert outcome.status == "failed"
+    assert run.waivers == {}
+
+
 def test_a_platform_without_a_named_test_asset_is_skipped_and_left_unrecorded():
     op = fake_op("threads", "profile", "get")
     run = a_run()
