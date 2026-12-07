@@ -4,7 +4,7 @@ import re
 from datetime import UTC, datetime, timedelta
 from typing import Literal
 
-from ...core import assets, inputs, insights, links, pages, times
+from ...core import assets, inputs, insights, ledger, links, pages, times
 from ...core import deletes as core_deletes
 from ...core import media as media_slot
 from ...core.assets import Asset
@@ -320,7 +320,7 @@ def create_post(
         written = _read_back(
             created, node="video", kind=kind, message=message, title=title, scheduled_publish_time=when
         )
-        return _invite(written, invites)
+        return _invite(asset, written, invites)
     kind = "photo" if items else "link" if link else "text"
     return _read_back(created, node="post", kind=kind, message=message, scheduled_publish_time=when)
 
@@ -365,18 +365,27 @@ def _check_extras(kind: str | None, *, place: str | None, collaborators: list[st
     return invites
 
 
-def _invite(written: WrittenPost, invites: list[str]) -> WrittenPost:
-    """Invite each Page to collaborate on the published reel; one Meta refuses leaves the reel up, with a note."""
+def _invite(asset: Asset, written: WrittenPost, invites: list[str]) -> WrittenPost:
+    """Invite each Page to collaborate on the published reel; one Meta refuses leaves the reel up, with a note.
+
+    A limit or block from Meta stops the invites there and is recorded in the ledger.
+    """
     if not invites:
         return written
-    invited, failed = [], []
-    for page in invites:
+    invited, failed, left = [], [], []
+    for n, page in enumerate(invites):
         try:
             graph.post(f"/{written.id}/collaborators", target_id=page)
             invited.append(page)
         except SkitError as e:
             failed.append(f"{page} ({e})")
+            if e.reason in ledger.LIMITS:
+                ledger.limited(asset, "publish", e)
+                left = invites[n + 1 :]
+                break
     note = f"Published, but inviting {'; '.join(failed)} failed." if failed else None
+    if left:
+        note = f"{note} Not invited, as Meta asked to stop: {', '.join(left)}."
     notes = " ".join(filter(None, [written.note, note])) or None
     return written.model_copy(update={"invited": invited or None, "note": notes})
 
