@@ -8,7 +8,7 @@ from ...core import assets, inputs, insights, links, pages, times
 from ...core import deletes as core_deletes
 from ...core import media as media_slot
 from ...core.assets import Asset
-from ...core.errors import InvalidRequest, NetworkError, NotFound, SkitError
+from ...core.errors import READ_BACK_FAILED, InvalidRequest, NetworkError, NotFound, SkitError
 from ...core.insights import Insights
 from ...core.media import Media
 from ...core.models import ActingAsset
@@ -580,7 +580,7 @@ def _read_back(post: str, *, node: Literal["post", "video"], **known: object) ->
         found = to_post(graph.get(f"/{post}", fields=fields), asset, WrittenPost)
         # A new video's permalink may not say yet whether it is a reel.
         return found.model_copy(update={"kind": known["kind"]}) if node == "video" and "kind" in known else found
-    except SkitError:
+    except READ_BACK_FAILED:
         return WrittenPost.model_validate(
             {
                 **_given(**known),

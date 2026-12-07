@@ -3,7 +3,7 @@ from typing import Literal
 
 from ...core import assets, inputs, links, pages
 from ...core import deletes as core_deletes
-from ...core.errors import InvalidRequest, SkitError
+from ...core.errors import READ_BACK_FAILED, InvalidRequest
 from ...core.models import ActingAsset
 from ...core.operation import operation
 from ...meta import messaging
@@ -53,7 +53,15 @@ def list_replies(comment: str, *, limit: int = 25, cursor: str | None = None) ->
     return _listing(pages.read(fetch, listing=listing, limit=limit, cursor=cursor, cap=PAGE_CAP))
 
 
-@operation(platform=PLATFORM, noun="comment", verb="create", safety="write", pacing="reply", scopes=SCOPES)
+@operation(
+    platform=PLATFORM,
+    noun="comment",
+    verb="create",
+    safety="write",
+    pacing="reply",
+    scopes=SCOPES,
+    check="skit ig comment list {post} --limit 3",
+)
 def create_comment(post: str, text: str | None = None, *, text_file: str | None = None) -> WrittenComment:
     """Comment on a post.
 
@@ -68,7 +76,15 @@ def create_comment(post: str, text: str | None = None, *, text_file: str | None 
     return _read_back(created["id"], {"text": message, "media": {"id": on}})
 
 
-@operation(platform=PLATFORM, noun="comment", verb="reply", safety="write", pacing="reply", scopes=SCOPES)
+@operation(
+    platform=PLATFORM,
+    noun="comment",
+    verb="reply",
+    safety="write",
+    pacing="reply",
+    scopes=SCOPES,
+    check="skit ig comment replies {comment} --limit 3",
+)
 def reply_to_comment(comment: str, text: str | None = None, *, text_file: str | None = None) -> WrittenComment:
     """Reply under a comment. Meta takes replies to top-level comments only and refuses hidden ones.
 
@@ -162,10 +178,9 @@ def _set_hidden(comment: str, hidden: bool) -> WrittenComment:
 def _read_back(comment: str, known: dict) -> WrittenComment:
     """The comment as Meta now has it; what the write itself told us when reading it fails, as the write is done."""
     try:
-        data = graph.get(f"/{comment}", fields=FIELDS)
-    except SkitError:
-        data = {**known, "id": comment}
-    return _comment(data, assets.current(), WrittenComment)
+        return _comment(graph.get(f"/{comment}", fields=FIELDS), assets.current(), WrittenComment)
+    except READ_BACK_FAILED:
+        return _comment({**known, "id": comment}, assets.current(), WrittenComment)
 
 
 def comment_id(comment: str) -> str:

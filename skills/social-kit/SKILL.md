@@ -47,7 +47,7 @@ Failures, by exit code, `type` and `details.reason`:
 
 | exit | type: reason | what to do |
 |---|---|---|
-| 1 | `error` | report the message. `tunnel_unavailable`: see Media. `delete_declined`: the user said no; leave it |
+| 1 | `error` | report the message. `tunnel_unavailable`: see Media. `delete_declined`: the user said no; leave it. `answer_unreadable`: the write may have gone out; run `details.check` before rerunning |
 | 2 | `invalid_request` / `usage` | fix what the message names. Several assets and no default: ask the user which, pass `--as`. `heic`: see Media. `range_too_long`, `out_of_retention`: narrow the range. `media_rejected`, `media_unreachable`: Meta's reason is in `details`; check the file or that the URL is public |
 | 3 | `not_found` | it doesn't exist, or this asset can't see it. An `--as` that matched nothing lists the logged-in assets |
 | 4 | `not_authorized`: `login_expired`, or not set up | tell the user to run `skit auth login` in their own terminal (see Setup), then retry |
@@ -61,7 +61,7 @@ Failures, by exit code, `type` and `details.reason`:
 | 6 | `messaging_disabled` | tell the user to turn on messaging in the Page settings |
 | 6 | `duplicate_post` | Meta saw it as a repeat: vary the text |
 | 6 | `role_required`, others | report the message and any `details.note` |
-| 7 | `network` | retry once |
+| 7 | `network` | reads: retry once; writes: run `details.check` first, or retry once if there is none (`meta_unreachable` sent nothing) |
 | 8 | `confirmation_required` | a delete: show the user `details` (what would go), and after a yes run `details.rerun` |
 | 10 | `timeout`: `container_abandoned` | Meta was still processing the media; run `details.check` and rerun only if the post isn't there |
 

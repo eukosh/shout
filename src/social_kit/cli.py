@@ -24,7 +24,7 @@ from importlib.metadata import version
 from typing import Annotated, Literal
 
 import cyclopts
-from cyclopts import CycloptsError
+from cyclopts import CycloptsError, CycloptsPanel
 from rich.console import Console
 from rich.markup import escape
 
@@ -300,7 +300,7 @@ def serve_mcp(*, platform: str | None = None, read_only: bool = False) -> None:
 
 
 def exit_on_signals() -> None:
-    """On SIGTERM or SIGINT, close every open tunnel, then die of the signal.
+    """On SIGTERM, SIGINT or SIGHUP, close every open tunnel, then die of the signal.
 
     MCP operations run in worker threads, where a tunnel can't install its own handlers. Raising SystemExit
     instead would wait on the worker thread, which may poll Meta for minutes.
@@ -311,8 +311,9 @@ def exit_on_signals() -> None:
         signal.signal(number, signal.SIG_DFL)
         os.kill(os.getpid(), number)
 
-    for number in (signal.SIGTERM, signal.SIGINT):
-        signal.signal(number, stop)
+    for name in ("SIGTERM", "SIGINT", "SIGHUP"):
+        if (number := getattr(signal, name, None)) is not None:  # Windows has no SIGHUP
+            signal.signal(number, stop)
 
 
 @app.command(name="upgrade", group=SETUP)
@@ -400,16 +401,22 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 def _run(argv: list[str], human: bool, stderr: _Stderr) -> int:
     def call() -> object:
-        return app(argv, exit_on_error=False, print_error=human, result_action="return_value")
+        # Cyclopts would print the error before redaction; it is printed below instead.
+        return app(argv, exit_on_error=False, print_error=False, result_action="return_value")
 
     try:
         try:
             result = call()
         except errors.NotAuthorized as e:
+            # Running a write that may have gone out again could send it twice.
             if sent := e.details.get("sent"):
-                # Running it again would send those twice.
                 raise errors.NotAuthorized(
                     f"{e} Already sent: {', '.join(sent)}. Once logged in again, send only the rest.", details=e.details
+                ) from e
+            if check := e.details.get("check"):
+                raise errors.NotAuthorized(
+                    f"{e} It may already be out: once logged in again, run `{check}` before rerunning.",
+                    details=e.details,
                 ) from e
             if not _logged_in_again(e, argv):
                 raise
@@ -417,7 +424,8 @@ def _run(argv: list[str], human: bool, stderr: _Stderr) -> int:
     except CycloptsError as e:
         # The command may only exist in a newer release.
         update = updates.pending()
-        if human:  # a person got cyclopts' formatted message already
+        if human:
+            Console(stderr=True).print(CycloptsPanel(redact(str(e))))
             if update:
                 Console(stderr=True, highlight=False).print(
                     f"[dim]skit {update.latest} is out and may have this command. Run `{escape(update.command)}`.[/]",

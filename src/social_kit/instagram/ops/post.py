@@ -7,7 +7,7 @@ from ...core import assets, insights, links, pages, times
 from ...core import deletes as core_deletes
 from ...core import media as media_slot
 from ...core.assets import Asset
-from ...core.errors import InvalidRequest, NotFound, SkitError
+from ...core.errors import READ_BACK_FAILED, InvalidRequest, NotFound, SkitError
 from ...core.insights import Insights
 from ...core.media.tunnel import Tunnel
 from ...core.models import ActingAsset
@@ -271,7 +271,7 @@ def create_post(
         published = publishing.publish(container, check=check)
     try:
         return to_post(graph.get(f"/{published}", fields=FIELDS), asset, WrittenPost)
-    except SkitError:
+    except READ_BACK_FAILED:
         return WrittenPost(
             id=published,
             kind=kind,

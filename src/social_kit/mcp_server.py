@@ -187,11 +187,8 @@ async def _call(
     rephrase: Callable[[errors.SkitError], errors.SkitError] = lambda error: error,
 ) -> dict[str, Any]:
     if local := [name for name in given if info(operation).local(name)]:
-        raise _tool_error(
-            errors.InvalidRequest(
-                f"{label} takes {', '.join(local)} only on the command line; over MCP, pass text inline."
-            )
-        )
+        inline = "; over MCP, pass text inline" if all(name.endswith("_file") for name in local) else ""
+        raise _tool_error(errors.InvalidRequest(f"{label} takes {', '.join(local)} only on the command line{inline}."))
     accepted = [name for name in inspect.signature(operation).parameters if not info(operation).local(name)]
     if stray := [name for name in given if name not in accepted]:
         raise _tool_error(

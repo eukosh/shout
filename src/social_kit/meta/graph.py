@@ -125,6 +125,10 @@ class Graph:
         raise AssertionError("unreachable")
 
 
+NEVER_SENT = (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout)
+"""Transport failures before the request left: no connection, or none free."""
+
+
 def send(method: str, url: str, params: dict[str, Any]) -> dict:
     """One request outside any operation (logins, their checks), sent as given: no token or proof added.
 
@@ -135,6 +139,10 @@ def send(method: str, url: str, params: dict[str, Any]) -> dict:
 def _send(method: str, url: str, request: dict, asset: assets.Asset | None) -> dict:
     try:
         response = _client().request(method, url, **request)
+    except NEVER_SENT as e:
+        raise NetworkError(
+            f"Could not reach Meta ({type(e).__name__}), so nothing was sent. Retry later.", reason="meta_unreachable"
+        ) from e
     except httpx.TransportError as e:
         raise NetworkError(f"Could not reach Meta ({type(e).__name__}). Retry later.", reason="meta_unavailable") from e
     _check_usage(response)

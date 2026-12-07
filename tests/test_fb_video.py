@@ -14,7 +14,7 @@ import pytest
 
 from social_kit.cli import main
 
-from .fakes import PAGE_ID, PAGE_TOKEN, fb_reel, write_login
+from .fakes import PAGE_ID, PAGE_TOKEN, fb_reel, meta_error, write_login
 from .test_fb_publish import JPEG, ahead
 
 GRAPH = "graph.facebook.com/v26.0"
@@ -324,3 +324,47 @@ def test_a_video_still_processing_after_15_minutes_is_abandoned_with_what_to_che
     assert result["error"]["details"]["check"] == f"skit fb post list --limit 3 --as {PAGE_ID}"
     assert "may still go out" in result["error"]["message"]
     assert sum(clock) <= 900
+
+
+@pytest.fixture
+def relogin_offered(monkeypatch) -> list[str]:
+    """A terminal where the person would accept signing in again; the platforms signed in to."""
+    from social_kit import cli
+    from social_kit.meta import login as meta_login
+
+    signed: list[str] = []
+    monkeypatch.setattr(cli, "_interactive", lambda: True)
+    monkeypatch.setattr(cli, "_ask", lambda prompt: "y")
+    monkeypatch.setattr(meta_login, "can_sign_in", lambda name: True)
+    monkeypatch.setattr(meta_login, "sign_in_again", signed.append)
+    return signed
+
+
+def test_a_login_expiring_while_a_published_reel_processes_is_not_published_again(
+    capsys, logged_in, fake_graph, clock, relogin_offered
+):
+    reel_flow(fake_graph)
+    fake_graph.respond("GET", f"{GRAPH}/{VIDEO}", meta_error(190, "Session has expired.", subcode=463))
+
+    code, result = run(capsys, "fb", "post", "create", str(PORTRAIT), "--text", "reel")
+
+    assert code == 4
+    assert [form(c)["upload_phase"] for c in calls(fake_graph, "POST", REELS)] == ["start", "finish"]
+    assert not relogin_offered
+    check = f"skit fb post list --limit 3 --as {PAGE_ID}"
+    error = result["error"]
+    assert (error["details"]["check"], error["details"]["video"]) == (check, VIDEO)
+    assert f"It may already be out: once logged in again, run `{check}` before rerunning." in error["message"]
+    writes = json.loads((logged_in / "state" / "writes.json").read_text())["writes"]
+    assert [entry["kind"] for entry in writes] == ["publish"]
+
+
+def test_a_long_form_video_that_fails_after_publishing_says_where_to_look(capsys, logged_in, fake_graph, clock):
+    fake_graph.on("POST", VIDEOS, {"id": VIDEO})
+    fake_graph.respond("GET", f"{GRAPH}/{VIDEO}", meta_error(2, "Service temporarily unavailable", status=503))
+
+    code, result = run(capsys, "fb", "post", "create", CLIP_URL, "--no-reel", "--schedule", ahead(days=3)[0])
+
+    assert (code, result["error"]["details"]["reason"]) == (7, "meta_unavailable")
+    assert result["error"]["details"]["check"] == f"skit fb post list --scheduled --limit 3 --as {PAGE_ID}"
+    assert result["error"]["details"]["video"] == VIDEO

@@ -122,6 +122,17 @@ def published(fake_graph, **overrides) -> None:
     fake_graph.on("GET", f"{GRAPH}/{POST}", ig_media(POST, **overrides))
 
 
+@pytest.mark.parametrize("read_back", [{"like_count": "lots"}, {"permalink": None, "id": None}], ids=["odd", "no-id"])
+def test_a_post_read_back_in_an_odd_shape_is_still_published(capsys, logged_in, fake_graph, read_back):
+    fake_graph.on("POST", CREATE, {"id": CONTAINER})
+    published(fake_graph, **read_back)
+
+    code, result, _ = run(capsys, "ig", "post", "create", PHOTO_URL)
+
+    assert (code, result["id"]) == (0, POST)
+    assert result["note"].startswith("Published, but reading it back failed")
+
+
 def test_a_url_is_published_as_given_without_a_tunnel(capsys, logged_in, fake_graph):
     fake_graph.on("POST", CREATE, {"id": CONTAINER})
     published(fake_graph, caption="Ranch day")
@@ -208,6 +219,8 @@ def test_a_photo_still_processing_after_2_min_is_abandoned_unpublished(capsys, l
     assert result["error"]["details"]["check"] == f"skit ig post list --limit 3 --as {IG_ID}"
     assert sum(clock) <= 120
     assert not [call for call in fake_graph.calls if call.url.path.endswith("media_publish")]
+    assert result["error"]["details"]["published"] is False
+    assert not (logged_in / "state" / "writes.json").exists()  # nothing went out, so the ledger counts nothing
 
 
 def test_a_container_meta_could_not_process_is_media_rejected(capsys, logged_in, fake_graph):
@@ -681,7 +694,7 @@ def test_a_fetch_meta_cut_off_midway_counts_as_served(capsys, logged_in, fake_gr
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="the fake cloudflared is a POSIX script")
-@pytest.mark.parametrize("stop", [signal.SIGTERM, signal.SIGINT], ids=["sigterm", "sigint"])
+@pytest.mark.parametrize("stop", ["SIGTERM", "SIGINT", "SIGHUP"])
 def test_stopping_the_mcp_server_mid_publish_closes_the_tunnel(cloudflared, monkeypatch, photo, stop):
     executable = tunnel._find()
     worker = Path(__file__).with_name("tunnel_worker.py")
@@ -690,7 +703,7 @@ def test_stopping_the_mcp_server_mid_publish_closes_the_tunnel(cloudflared, monk
     )
     try:
         assert server.stdout.readline().startswith("['https://fake-words.trycloudflare.com/")
-        server.send_signal(stop)
+        server.send_signal(getattr(signal, stop))
         server.wait(10)
     finally:
         server.kill()
@@ -699,16 +712,17 @@ def test_stopping_the_mcp_server_mid_publish_closes_the_tunnel(cloudflared, monk
     assert gone(cloudflared.record["child"])
 
 
-def test_skit_mcp_takes_over_sigterm_and_sigint_before_serving(monkeypatch):
+def test_skit_mcp_takes_over_sigterm_sigint_and_sighup_before_serving(monkeypatch):
     from fastmcp import FastMCP
 
     from social_kit import cli
 
+    names = [name for name in ("SIGTERM", "SIGINT", "SIGHUP") if hasattr(signal, name)]
     handlers = {}
     monkeypatch.setattr(
         FastMCP,
         "run",
-        lambda self, **kwargs: handlers.update({n: signal.getsignal(n) for n in (signal.SIGTERM, signal.SIGINT)}),
+        lambda self, **kwargs: handlers.update({n: signal.getsignal(getattr(signal, n)) for n in names}),
     )
 
     assert main(["mcp"]) == 0

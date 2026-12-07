@@ -256,14 +256,42 @@ def test_parallel_writers_lose_no_entry(logged_in, registry):
     assert len(ledger(logged_in)["writes"]) == 20
 
 
-def test_a_write_that_may_have_gone_out_is_recorded(capsys, logged_in, fake_graph):
-    fake_graph.respond("POST", f"{GRAPH}/{POST}/comments", httpx.ConnectError("reset"))
+def test_a_write_that_may_have_gone_out_is_recorded_with_where_to_look(capsys, logged_in, fake_graph):
+    fake_graph.respond("POST", f"{GRAPH}/{POST}/comments", httpx.ReadTimeout("read timed out"))
 
-    code, _, _ = comment(capsys)
+    code, error, _ = comment(capsys)
 
     assert code == 7
+    assert error["error"]["details"] == {
+        "reason": "meta_unavailable",
+        "check": f"skit ig comment list {POST} --limit 3 --as {IG_ID}",
+    }
+    assert error["error"]["message"].startswith("No clear answer came back, so it may have gone out.")
     [entry] = ledger(logged_in)["writes"]
     assert (entry["asset"], entry["kind"]) == (IG_ID, "reply")
+    assert sum(1 for call in fake_graph.calls if call.method == "POST") == 1
+
+
+def test_a_write_that_never_reached_meta_is_not_recorded(capsys, logged_in, fake_graph):
+    fake_graph.respond("POST", f"{GRAPH}/{POST}/comments", httpx.ConnectError("refused"))
+
+    code, error, _ = comment(capsys)
+
+    assert (code, error["error"]["details"]) == (7, {"reason": "meta_unreachable"})
+    assert not (logged_in / "state" / "writes.json").exists()
+
+
+def test_a_write_without_a_check_of_its_own_gets_its_nouns_listing(logged_in, registry, fake_graph):
+    from social_kit.core.errors import NetworkError
+
+    @operation(platform=PLATFORM, noun="post", verb="poke", safety="write", pacing="reply")
+    def poke(post: str) -> None:
+        raise NetworkError("Could not reach Meta (ReadTimeout). Retry later.", reason="meta_unavailable")
+
+    with pytest.raises(NetworkError) as raised:
+        poke("1")
+
+    assert raised.value.details["check"] == f"skit ig post list --limit 3 --as {IG_ID}"
 
 
 def test_a_write_whose_error_names_a_check_is_recorded(logged_in, registry):
@@ -278,3 +306,29 @@ def test_a_write_whose_error_names_a_check_is_recorded(logged_in, registry):
 
     [entry] = ledger(logged_in)["writes"]
     assert entry["kind"] == "publish"
+
+
+def test_a_write_whose_answer_cant_be_read_may_have_gone_out(capsys, logged_in, fake_graph):
+    fake_graph.on("POST", f"{GRAPH}/{POST}/comments", {"unexpected": True})
+
+    code, error, _ = comment(capsys)
+
+    assert (code, error["error"]["type"]) == (1, "error")
+    assert error["error"]["details"] == {
+        "reason": "answer_unreadable",
+        "check": f"skit ig comment list {POST} --limit 3 --as {IG_ID}",
+    }
+    assert "KeyError" in error["error"]["message"]
+    assert "may have gone out" in error["error"]["message"]
+    [entry] = ledger(logged_in)["writes"]
+    assert entry["kind"] == "reply"
+
+
+def test_a_comment_read_back_in_an_odd_shape_still_returns_the_comment(capsys, logged_in, fake_graph):
+    fake_graph.on("GET", f"{GRAPH}/4", {"id": "4", "like_count": "lots"})
+
+    code, result, _ = comment(capsys)
+
+    assert code == 0
+    assert (result["id"], result["text"]) == ("4", "Thanks for the kind words!")
+    assert len(ledger(logged_in)["writes"]) == 1

@@ -8,7 +8,7 @@ import pytest
 
 from social_kit.cli import main
 
-from .fakes import IG_ID, PAGE_ID, write_login
+from .fakes import IG_ID, PAGE_ID, meta_error, write_login
 
 GRAPH = "graph.facebook.com/v26.0"
 IG_CONVERSATION = "aWdfZAG06MTpJR01lc3NhZA2VUaHJlYWQ6MTc4NDE0MDAwMDAwMDAwMToz"
@@ -620,11 +620,23 @@ def test_moderation_meta_answers_unsuccessful_is_an_error(capsys, logged_in, fak
     assert "block" in result["error"]["message"]
 
 
+def test_a_send_refused_midway_counts_the_message_that_went_out(capsys, logged_in, fake_graph):
+    answers = iter([httpx.Response(200, json={"recipient_id": PERSON, "message_id": "m_1"})])
+    fake_graph.respond(
+        "POST", f"{GRAPH}/me/messages", lambda _: next(answers, None) or meta_error(4, "Application request limit")
+    )
+
+    code, envelope = run(capsys, "fb", "dm", "send", PERSON, "--text", "Look", "https://cdn.example/a.jpg")
+
+    assert (code, envelope["error"]["details"]["sent"]) == (5, ["m_1"])
+    state = json.loads((logged_in / "state" / "writes.json").read_text())
+    assert [entry["kind"] for entry in state["writes"]] == ["dm"]
+    assert [entry["reason"] for entry in state["limits"]] == ["rate_limit"]
+
+
 def test_a_login_expiring_midway_through_a_send_is_not_replayed(capsys, logged_in, fake_graph, monkeypatch):
     from social_kit import cli
     from social_kit.meta import login as meta_login
-
-    from .fakes import meta_error
 
     answers = iter([httpx.Response(200, json={"recipient_id": PERSON, "message_id": "m_1"})])
     fake_graph.respond(

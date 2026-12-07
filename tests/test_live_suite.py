@@ -266,6 +266,20 @@ def test_the_release_workflow_runs_the_gate_before_the_release_exists():
     assert build.index("python -m tests.live.acceptance") < build.index("uv build")
 
 
+def test_the_gate_checks_the_commit_release_please_tags_against_mains_acceptance_file():
+    jobs = _jobs((acceptance.ROOT / ".github" / "workflows" / "release.yml").read_text())
+    gate, build = jobs["gate"], jobs["build"]
+    # Release Please tags the merged release pull request, which can be older than the push.
+    assert '--label "autorelease: pending" --json mergeCommit' in gate
+    merged = re.search(r"ref: \$\{\{ steps\.([\w-]+)\.outputs\.sha \}\}", gate)
+    assert merged and f"id: {merged[1]}" in gate
+    # The evidence is main's, so a fixed acceptance file pushed to main releases the tagged source.
+    for job in (gate, build):
+        assert 'git show origin/main:.github/live-acceptance.json > "$RUNNER_TEMP/acceptance.json"' in job
+        assert 'python -m tests.live.acceptance "$RUNNER_TEMP/acceptance.json"' in job
+        assert "fetch-depth: 0" in job
+
+
 def test_ci_never_runs_the_live_suite():
     ci = (acceptance.ROOT / ".github" / "workflows" / "ci.yml").read_text()
     assert "SKIT_LIVE" not in ci

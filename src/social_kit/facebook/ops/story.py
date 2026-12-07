@@ -4,7 +4,7 @@ from ...core import assets, pages
 from ...core import deletes as core_deletes
 from ...core import media as media_slot
 from ...core.assets import Asset
-from ...core.errors import InvalidRequest, NetworkError, SkitError
+from ...core.errors import READ_BACK_FAILED, InvalidRequest, NetworkError
 from ...core.models import ActingAsset
 from ...core.operation import operation
 from ...meta.pages import edge
@@ -62,7 +62,7 @@ def create_story(media: str, *, ai_generated: bool = False) -> WrittenStory:
     kind = "video" if item.kind == "video" else "photo"
     try:
         found = _find(post)
-    except SkitError:
+    except READ_BACK_FAILED:
         found = None
     if found:
         return WrittenStory.model_validate(found.model_dump())

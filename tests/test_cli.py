@@ -315,6 +315,20 @@ def test_secrets_never_reach_a_usage_error(capsys):
     assert "EAAB123" not in err
 
 
+FAKE_TOKEN = "EAAfakeSECRETfakeSECRETfakeSECRET0123"
+
+
+@pytest.mark.parametrize("argv", [["--token", FAKE_TOKEN], [f"--token={FAKE_TOKEN}"]], ids=["apart", "joined"])
+def test_a_token_given_as_an_argument_never_reaches_a_terminal_usage_error(capsys, monkeypatch, argv):
+    monkeypatch.setattr(sys.stderr, "isatty", lambda: True)
+
+    code, _, err = run(capsys, "auth", "login", *argv)
+
+    assert code == 2
+    assert FAKE_TOKEN not in err
+    assert "***" in err
+
+
 def test_reads_retry_meta_being_unavailable_twice(capsys, config_dir, fake_graph):
     write_login(config_dir)
     fake_graph.respond(

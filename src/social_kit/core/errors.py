@@ -2,6 +2,8 @@
 
 from typing import Any, ClassVar
 
+from pydantic import ValidationError
+
 from .redact import redact
 
 
@@ -61,3 +63,8 @@ class ConfirmationRequired(SkitError):
 class TimedOut(SkitError):
     type = "timeout"
     exit_code = 10
+
+
+READ_BACK_FAILED = (SkitError, ValidationError, KeyError, TypeError)
+"""What reading a write back may fail with: Meta's refusal or an answer in a shape skit doesn't know.
+The write is done either way, so the read-back falls back to what the write told us."""
