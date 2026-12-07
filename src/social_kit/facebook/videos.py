@@ -16,7 +16,7 @@ FAILED = ("error", "upload_failed", "expired")
 def reel(page: str, item: Media, *, check: str, **finish: object) -> str:
     """The reel's video id. It is published by the finish call; skit then waits until Meta processed it."""
     video = _rupload(page, "video_reels", item)
-    graph.post(f"/{page}/video_reels", upload_phase="finish", video_id=video, **_given(finish))
+    posted(graph.post(f"/{page}/video_reels", upload_phase="finish", video_id=video, **_given(finish)), "reel", check)
     _wait(video, check=check, outcome="the reel may still go out")
     return video
 
@@ -25,8 +25,17 @@ def story(page: str, item: Media, *, check: str, **finish: object) -> tuple[str,
     """The video story's post id and video id. Meta processes the video before the finish call publishes it."""
     video = _rupload(page, "video_stories", item)
     _wait(video, check=check, outcome="posted nothing")
-    answer = graph.post(f"/{page}/video_stories", upload_phase="finish", video_id=video, **_given(finish))
+    answer = posted(
+        graph.post(f"/{page}/video_stories", upload_phase="finish", video_id=video, **_given(finish)), "story", check
+    )
     return str(answer.get("post_id") or video), video
+
+
+def posted(answer: dict, what: str, check: str) -> dict:
+    """`answer` of a call that publishes, unless Meta answered a bare false: then nothing went out."""
+    if answer.get("success") is False:
+        raise SkitError(f"Meta answered that it did not post the {what}.", details={"check": check, "published": False})
+    return answer
 
 
 def long_form(page: str, item: Media, *, thumb: Media | None, check: str, **params: object) -> str:

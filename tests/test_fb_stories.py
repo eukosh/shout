@@ -6,7 +6,7 @@ import pytest
 from .fakes import FB_STORY as STORY
 from .fakes import PAGE_ID, PAGE_TOKEN, fb_reel, fb_story, graph_page, write_login
 from .test_fb_publish import JPEG
-from .test_fb_video import GRAPH, PORTRAIT, RUPLOAD, VIDEO, calls, form, run, status
+from .test_fb_video import GRAPH, PORTRAIT, RUPLOAD, VIDEO, calls, form, ledger_writes, run, status
 
 STORIES = f"{GRAPH}/{PAGE_ID}/stories"
 VIDEO_STORIES = f"{GRAPH}/{PAGE_ID}/video_stories"
@@ -79,6 +79,37 @@ def test_a_video_story_is_processed_then_finished_with_the_ai_label(capsys, logg
     assert form(finish) == {"upload_phase": "finish", "video_id": VIDEO, "is_ai_generated": "true"}
     assert (result["id"], result["kind"], result["media_id"]) == ("700000000000001", "video", VIDEO)
     assert "story list" in result["note"]
+
+
+def test_a_photo_story_meta_answers_false_is_an_error_not_a_post(capsys, logged_in, fake_graph, tmp_path):
+    path = tmp_path / "barn.jpg"
+    path.write_bytes(JPEG)
+    fake_graph.on("POST", f"{GRAPH}/{PAGE_ID}/photos", {"id": PHOTO})
+    fake_graph.respond("POST", f"{GRAPH}/{PAGE_ID}/photo_stories", httpx.Response(200, content=b"false"))
+
+    code, result = run(capsys, "fb", "story", "create", str(path))
+
+    assert code == 1
+    assert "did not post the story" in result["error"]["message"]
+    assert result["error"]["details"]["check"] == f"skit fb story list --as {PAGE_ID}"
+    assert ledger_writes(logged_in) == []
+
+
+def test_a_video_story_meta_answers_false_at_the_finish_is_an_error(capsys, logged_in, fake_graph, clock):
+    fake_graph.respond(
+        "POST",
+        VIDEO_STORIES,
+        httpx.Response(200, json={"video_id": VIDEO, "upload_url": f"https://{RUPLOAD}/{VIDEO}"}),
+        httpx.Response(200, content=b"false"),
+    )
+    fake_graph.on("POST", f"{RUPLOAD}/{VIDEO}", {"success": True})
+    fake_graph.on("GET", f"{GRAPH}/{VIDEO}", status())
+
+    code, result = run(capsys, "fb", "story", "create", str(PORTRAIT))
+
+    assert code == 1
+    assert "did not post the story" in result["error"]["message"]
+    assert ledger_writes(logged_in) == []
 
 
 def test_the_ai_label_on_a_photo_story_is_refused_before_any_call(capsys, logged_in, fake_graph):
