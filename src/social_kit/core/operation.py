@@ -67,6 +67,14 @@ def set_check(check: str) -> str:
     return check
 
 
+_writes: ContextVar[int] = ContextVar("social_kit_writes", default=0)
+
+
+def write_attempted() -> None:
+    """Note that a request that may change something (any but a GET) is about to go out in this call."""
+    _writes.set(_writes.get() + 1)
+
+
 def operation[**P, R](
     *,
     platform: Platform,
@@ -110,7 +118,7 @@ def _ledgered[R](
     A paced write whose outcome is unknown says where to look before sending it again.
     """
     pacing = ledger.before(asset, op_info.pacing) if op_info.pacing else None
-    checked = _check.set(None)
+    checked, writes = _check.set(None), _writes.set(0)
 
     def default_check() -> str | None:
         return _check.get() or check_command(op_info, arguments(), asset.id)
@@ -125,7 +133,8 @@ def _ledgered[R](
                 raise reworded from e
         raise
     except Exception as e:
-        if not op_info.pacing:
+        # Before any write request, nothing can have gone out: a local failure stays as it is.
+        if not op_info.pacing or not _writes.get():
             raise
         # A bug or an answer in a shape skit doesn't know, most likely after Meta took the write.
         ledger.wrote(asset, op_info.pacing)
@@ -138,6 +147,7 @@ def _ledgered[R](
         ) from e
     finally:
         _check.reset(checked)
+        _writes.reset(writes)
     if op_info.pacing:
         ledger.wrote(asset, op_info.pacing)
         if isinstance(result, Written):

@@ -4,6 +4,7 @@ Local files go to Meta as bytes: no tunnel is opened (conftest refuses the real 
 """
 
 import json
+import os
 from datetime import UTC, datetime, timedelta
 from email import policy
 from email.parser import BytesParser
@@ -175,6 +176,19 @@ def test_a_publish_call_without_an_answer_says_it_may_have_gone_out(capsys, logg
     )
     writes = json.loads((logged_in / "state" / "writes.json").read_text())["writes"]
     assert [entry["kind"] for entry in writes] == ["publish"]
+
+
+def test_a_local_failure_before_any_write_is_reported_as_is(capsys, logged_in, fake_graph, photo):
+    photo.chmod(0)
+    if os.access(photo, os.R_OK):
+        pytest.skip("running as a user who reads any file")
+
+    code, result = run(capsys, "fb", "post", "create", str(photo))
+
+    assert (code, result["error"]["details"]) == (1, {})
+    assert result["error"]["message"].startswith("PermissionError: ")
+    assert not fake_graph.calls
+    assert not (logged_in / "state" / "writes.json").exists()
 
 
 def ahead(**span: float) -> tuple[str, str]:
