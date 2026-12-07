@@ -104,8 +104,11 @@ def _ledgered[R](op_info: OperationInfo, asset: assets.Asset, call: Callable[[],
 
 
 def _may_have_landed(error: SkitError) -> bool:
-    """A write whose outcome is unknown: no answer came, or the error says what to check."""
-    if error.reason == "tunnel_failed":  # Meta never got the file, so nothing went out
+    """A write that went out in part, or whose outcome is unknown: no answer came, or the error says what to check."""
+    if error.details.get("sent"):
+        return True
+    # tunnel_failed: Meta never got the file.
+    if error.reason == "tunnel_failed" or error.details.get("published") is False:
         return False
     return isinstance(error, NetworkError | TimedOut) or "check" in error.details
 

@@ -208,6 +208,8 @@ def test_a_photo_still_processing_after_2_min_is_abandoned_unpublished(capsys, l
     assert result["error"]["details"]["check"] == f"skit ig post list --limit 3 --as {IG_ID}"
     assert sum(clock) <= 120
     assert not [call for call in fake_graph.calls if call.url.path.endswith("media_publish")]
+    assert result["error"]["details"]["published"] is False
+    assert not (logged_in / "state" / "writes.json").exists()  # nothing went out, so the ledger counts nothing
 
 
 def test_a_container_meta_could_not_process_is_media_rejected(capsys, logged_in, fake_graph):

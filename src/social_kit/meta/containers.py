@@ -63,10 +63,12 @@ def poll(
     container: str,
     check: str,
     outcome: str = "published nothing",
+    after_publish: bool = False,
 ) -> None:
     """Ask `finished` with backoff until it says yes, for as long as Meta may take on the kind.
 
-    `outcome` says what stopping early leaves behind.
+    `outcome` says what stopping early leaves behind; unless the wait comes `after_publish`, the timeout says
+    `published: false`, so the ledger counts no write.
     """
     deadline = _now() + LIMIT_SECONDS[kind]
     delay = FIRST_WAIT_SECONDS
@@ -77,7 +79,7 @@ def poll(
                 f"Meta was still processing the {kind} after {minutes} min, so skit stopped waiting and {outcome}. "
                 f"Look at `{check}` before rerunning.",
                 reason="container_abandoned",
-                details={"container": container, "check": check},
+                details={"container": container, "check": check, **({} if after_publish else {"published": False})},
             )
         _sleep(delay)
         delay = min(delay * BACKOFF, LONGEST_WAIT_SECONDS)
