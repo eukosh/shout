@@ -93,20 +93,33 @@ async def test_local_file_parameters_stay_off_mcp(mcp):
 
 
 @pytest.mark.parametrize(
-    ("tool", "arguments"),
+    ("tool", "arguments", "refusal"),
     [
-        ("fb_comment_write", {"method": "create", "post": "1", "text_file": "LOGIN"}),
-        ("ig_dm_read", {"method": "get", "conversation": "1", "save": "SAVE"}),
-        ("fb_dm_read", {"method": "get", "conversation": "1", "save": "SAVE"}),
+        (
+            "fb_comment_write",
+            {"method": "create", "post": "1", "text_file": "LOGIN"},
+            "create takes text_file only on the command line; over MCP, pass text inline. (invalid_request)",
+        ),
+        (
+            "ig_dm_read",
+            {"method": "get", "conversation": "1", "save": "SAVE"},
+            "get takes save only on the command line. (invalid_request)",
+        ),
+        (
+            "fb_dm_read",
+            {"method": "get", "conversation": "1", "save": "SAVE"},
+            "get takes save only on the command line. (invalid_request)",
+        ),
     ],
 )
-async def test_a_local_file_parameter_sent_anyway_is_refused(mcp, config_dir, fake_graph, tool, arguments):
+async def test_a_local_file_parameter_sent_anyway_is_refused(mcp, config_dir, fake_graph, tool, arguments, refusal):
     write_login(config_dir)
     paths = {"LOGIN": str(config_dir / "logins" / "facebook-1.json"), "SAVE": str(config_dir / "saved")}
     arguments = {name: paths.get(value, value) for name, value in arguments.items()}
 
-    with pytest.raises(ToolError, match="only on the command line"):
+    with pytest.raises(ToolError) as refused:
         await mcp.call_tool(tool, arguments)
+    assert str(refused.value) == refusal
     assert not fake_graph.calls
     assert not (config_dir / "saved").exists()
 
