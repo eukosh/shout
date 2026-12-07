@@ -40,7 +40,15 @@ def get_mention(link: str, *, from_: str) -> MentionedPost:
     return to_post({**data, "permalink": found["permalink"], "comments": comments}, asset, MentionedPost)
 
 
-@operation(platform=PLATFORM, noun="mention", verb="reply", safety="write", pacing="reply", scopes=SCOPES)
+@operation(
+    platform=PLATFORM,
+    noun="mention",
+    verb="reply",
+    safety="write",
+    pacing="reply",
+    scopes=SCOPES,
+    check="skit ig mention get {link} --from {from_}",
+)
 def reply_to_mention(
     link: str,
     text: str | None = None,

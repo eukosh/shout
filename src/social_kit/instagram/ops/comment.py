@@ -53,7 +53,15 @@ def list_replies(comment: str, *, limit: int = 25, cursor: str | None = None) ->
     return _listing(pages.read(fetch, listing=listing, limit=limit, cursor=cursor, cap=PAGE_CAP))
 
 
-@operation(platform=PLATFORM, noun="comment", verb="create", safety="write", pacing="reply", scopes=SCOPES)
+@operation(
+    platform=PLATFORM,
+    noun="comment",
+    verb="create",
+    safety="write",
+    pacing="reply",
+    scopes=SCOPES,
+    check="skit ig comment list {post} --limit 3",
+)
 def create_comment(post: str, text: str | None = None, *, text_file: str | None = None) -> WrittenComment:
     """Comment on a post.
 
@@ -68,7 +76,15 @@ def create_comment(post: str, text: str | None = None, *, text_file: str | None 
     return _read_back(created["id"], {"text": message, "media": {"id": on}})
 
 
-@operation(platform=PLATFORM, noun="comment", verb="reply", safety="write", pacing="reply", scopes=SCOPES)
+@operation(
+    platform=PLATFORM,
+    noun="comment",
+    verb="reply",
+    safety="write",
+    pacing="reply",
+    scopes=SCOPES,
+    check="skit ig comment replies {comment} --limit 3",
+)
 def reply_to_comment(comment: str, text: str | None = None, *, text_file: str | None = None) -> WrittenComment:
     """Reply under a comment. Meta takes replies to top-level comments only and refuses hidden ones.
 

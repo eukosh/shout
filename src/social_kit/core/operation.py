@@ -7,10 +7,11 @@ asset for the call, so operation bodies never see tokens.
 import functools
 import inspect
 import re
+import shlex
 from collections.abc import Callable
 from contextvars import ContextVar
 from dataclasses import dataclass
-from typing import Literal
+from typing import Any, Literal
 
 from . import assets, ledger, notices
 from .errors import NetworkError, SkitError, TimedOut
@@ -34,6 +35,8 @@ class OperationInfo:
     paginated: bool
     cli_only: tuple[str, ...] = ()
     """Parameters that touch local files, kept off MCP; `*_file` ones are always CLI-only."""
+    check: str | None = None
+    """For a paced write, the read that shows whether it went out, with `{argument}` fields; see `check_command`."""
 
     def local(self, parameter: str) -> bool:
         return parameter.endswith("_file") or parameter in self.cli_only
@@ -62,8 +65,9 @@ def operation[**P, R](
     scopes: tuple[str, ...] = (),
     paginated: bool = False,
     cli_only: tuple[str, ...] = (),
+    check: str | None = None,
 ) -> Callable[[Callable[P, R]], Callable[P, R]]:
-    op_info = OperationInfo(platform, noun, verb, safety, pacing, scopes, paginated, cli_only)
+    op_info = OperationInfo(platform, noun, verb, safety, pacing, scopes, paginated, cli_only, check)
 
     def decorate(fn: Callable[P, R]) -> Callable[P, R]:
         @functools.wraps(fn)
@@ -74,7 +78,7 @@ def operation[**P, R](
                 try:
                     if not outermost:  # the outer call keeps the ledger
                         return fn(*args, **kwargs)
-                    return _ledgered(op_info, asset, lambda: fn(*args, **kwargs))
+                    return _ledgered(op_info, asset, lambda: fn(*args, **kwargs), lambda: _bound(fn, args, kwargs))
                 finally:
                     _running.reset(token)
 
@@ -86,8 +90,13 @@ def operation[**P, R](
     return decorate
 
 
-def _ledgered[R](op_info: OperationInfo, asset: assets.Asset, call: Callable[[], R]) -> R:
-    """Run the call under the write ledger: pace check before a paced write, the write or Meta's limit after."""
+def _ledgered[R](
+    op_info: OperationInfo, asset: assets.Asset, call: Callable[[], R], arguments: Callable[[], dict[str, Any]]
+) -> R:
+    """Run the call under the write ledger: pace check before a paced write, the write or Meta's limit after.
+
+    A paced write whose outcome is unknown says where to look before sending it again.
+    """
     pacing = ledger.before(asset, op_info.pacing) if op_info.pacing else None
     try:
         result = call()
@@ -95,6 +104,12 @@ def _ledgered[R](op_info: OperationInfo, asset: assets.Asset, call: Callable[[],
         ledger.limited(asset, op_info.pacing, e)
         if op_info.pacing and _may_have_landed(e):
             ledger.wrote(asset, op_info.pacing)
+            unclear = "check" not in e.details and not e.details.get("sent")
+            if unclear and (check := check_command(op_info, arguments(), asset.id)):
+                raise type(e)(
+                    f"No clear answer came back, so it may have gone out. Look at `{check}` before sending again.",
+                    details={**e.details, "check": check},
+                ) from e
         raise
     if op_info.pacing:
         ledger.wrote(asset, op_info.pacing)
@@ -107,10 +122,40 @@ def _may_have_landed(error: SkitError) -> bool:
     """A write that went out in part, or whose outcome is unknown: no answer came, or the error says what to check."""
     if error.details.get("sent"):
         return True
-    # tunnel_failed: Meta never got the file.
-    if error.reason == "tunnel_failed" or error.details.get("published") is False:
+    # tunnel_failed: Meta never got the file; meta_unreachable: the request never left.
+    if error.reason in ("tunnel_failed", "meta_unreachable") or error.details.get("published") is False:
         return False
     return isinstance(error, NetworkError | TimedOut) or "check" in error.details
+
+
+def check_command(op_info: OperationInfo, arguments: dict[str, Any], asset_id: str) -> str | None:
+    """The command showing whether a write went out: its own check, else its noun's `list` when that needs no target.
+
+    None for a write with neither; running such a write again sets the same state.
+    """
+    template = op_info.check or _listing(op_info)
+    if template is None:
+        return None
+    given = {name: shlex.quote(str(value)) for name, value in arguments.items() if value is not None}
+    return f"{template.format_map(given)} --as {asset_id}"
+
+
+def _listing(op_info: OperationInfo) -> str | None:
+    for fn in OPERATIONS:
+        listing = info(fn)
+        if (listing.platform.name, listing.noun, listing.verb) == (op_info.platform.name, op_info.noun, "list"):
+            positional = (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)
+            parameters = inspect.signature(fn).parameters.values()
+            if any(p.kind in positional and p.default is p.empty for p in parameters):
+                return None
+            return f"skit {op_info.platform.alias} {op_info.noun} list --limit 3"
+    return None
+
+
+def _bound(fn: Callable, args: tuple, kwargs: dict) -> dict[str, Any]:
+    bound = inspect.signature(fn).bind_partial(*args, **kwargs)
+    bound.apply_defaults()
+    return bound.arguments
 
 
 def info(fn: Callable) -> OperationInfo:

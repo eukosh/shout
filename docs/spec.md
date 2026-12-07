@@ -240,7 +240,8 @@ Meta's errors map in `meta/errors.py`. **Subcodes match before codes**: the firs
 | 506 | 6 | `duplicate_post` |
 | container `ERROR`, 9004 / 2207052 | 2 | `media_rejected` / `media_unreachable`, Meta's status text in details (overridden to `tunnel_failed`, see [Media](#media)) |
 | other 100 | 2 | |
-| 1, 2, `is_transient`, 5xx, network failures | 7 | `meta_unavailable` |
+| no connection made (connect error or timeout, no free connection) | 7 | `meta_unreachable`: nothing was sent |
+| 1, 2, `is_transient`, 5xx, other network failures | 7 | `meta_unavailable` |
 | processing outlasts the wait | 10 | `container_abandoned`; `details.check` says look at `post list` before rerunning |
 | anything else | 1 | "Meta API error (code/subcode): message" |
 
@@ -256,7 +257,7 @@ skit never refuses a call over permissions before making it; scope knowledge onl
 
 **`details.final: true`** marks the errors where nothing else helps: `blocked_by_meta`, `rate_limit`, `publish_limit`, `account_checkpoint`, `role_required`, `not_found`, `invalid_request`. The hint says not to retry through another login, `--as` or MCP.
 
-**Retries**: reads retry transient errors (`is_transient`, 5xx, network) up to twice with backoff. Writes never retry, except container creation and status polling. A write that fails without a clear answer puts what to look at in `details.check` (e.g. `skit ig post list --limit 3`).
+**Retries**: reads retry transient errors (`is_transient`, 5xx, network) up to twice with backoff. Writes never retry, except container creation and status polling. A write that fails without a clear answer says it may have gone out and puts what to look at in `details.check` (e.g. `skit ig post list --limit 3`): the operation's own check, else its noun's `list --limit 3`. Writes that only set a state (hide, like, block, a private reply Meta takes once) carry none, as running them again is harmless. `meta_unreachable` sent nothing, so a write may retry it.
 
 **Rate-limit visibility**: skit reads `X-App-Usage` and `X-Business-Use-Case-Usage` on every response that has them (whether `graph.threads.net` sends them is unverified). Above 75 % of any bucket it emits one stderr warning (`{"warning": {...}}`, a yellow line for people). Every warning and limit error carries `details.usage`, the parsed headers. `retry_after` is in seconds, converted from `estimated_time_to_regain_access` (minutes); absent when Meta gives none.
 
@@ -624,7 +625,7 @@ From [Decide the social-kit skill](https://github.com/eukosh/social-kit/issues/1
 1. What `skit` is; install (`uv tool install social-kit`, `uvx --from social-kit skit …`).
 2. **Pointers**: before the first `skit ig|fb|th` command, read the platform's reference. Working through the MCP tools, read `references/mcp.md`. With both a shell that has `skit` and the MCP tools, use the shell.
 3. Inputs: `--as`, `--text-file PATH|-`, forgiving URLs and handles, naive times are local.
-4. **Output contract and error table**, keyed by `type` / `details.reason` with the exit code beside it, and a "what to do" column: 4 `login_expired` → tell the user to run `skit auth login` in their own terminal (every row whose fix is the user's says what to tell them); 5 `rate_limited` → wait `retry_after`, or about an hour without one; `publish_limit` → `post quota`; 6 `blocked_by_meta` → stop for the session, later and slower; 7 → retry once; 8 → show the plan, rerun with `--confirm ID` after a yes; 10 `container_abandoned` or an unknown write outcome (`details.check`) → look before rerunning. **Stop means stop**: on `details.final: true`, don't retry and don't route around it (another login, `--as`, MCP instead of shell, a hand-made Graph call); tell the user what Meta said. Pacing from `details.usage`: above 75 % of a bucket space writes over its window; at 100 % stop until it resets. `already_replied: true` is success; notes are a `note` field; ytk's line about the `{"update": …}` notice.
+4. **Output contract and error table**, keyed by `type` / `details.reason` with the exit code beside it, and a "what to do" column: 4 `login_expired` → tell the user to run `skit auth login` in their own terminal (every row whose fix is the user's says what to tell them); 5 `rate_limited` → wait `retry_after`, or about an hour without one; `publish_limit` → `post quota`; 6 `blocked_by_meta` → stop for the session, later and slower; 7 → reads retry once, writes run `details.check` first; 8 → show the plan, rerun with `--confirm ID` after a yes; 10 `container_abandoned` or an unknown write outcome (`details.check`) → look before rerunning. **Stop means stop**: on `details.final: true`, don't retry and don't route around it (another login, `--as`, MCP instead of shell, a hand-made Graph call); tell the user what Meta said. Pacing from `details.usage`: above 75 % of a bucket space writes over its window; at 100 % stop until it resets. `already_replied: true` is success; notes are a `note` field; ytk's line about the `{"update": …}` notice.
 5. **Setup**: `skit auth status`; if not ready, the user runs `skit auth login` in their own terminal (`--no-browser` over SSH, `--token` for system-user or Threads tokens). In chat the agent may walk the `skit auth guide` steps one at a time. Secrets and tokens go into `skit auth login` in the user's terminal; `skit auth status` is what the agent reads.
 6. **Logins and assets**: default asset, `--as`, `SKIT_<PLATFORM>`; ask before a write when several assets fit and the task doesn't say which.
 7. **Writing**:

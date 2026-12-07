@@ -64,7 +64,15 @@ def list_replies(comment: str, *, limit: int = 25, cursor: str | None = None) ->
     return _listing(pages.read(fetch, listing=listing, limit=limit, cursor=cursor, cap=PAGE_CAP))
 
 
-@operation(platform=PLATFORM, noun="comment", verb="create", safety="write", pacing="reply", scopes=WRITE_SCOPES)
+@operation(
+    platform=PLATFORM,
+    noun="comment",
+    verb="create",
+    safety="write",
+    pacing="reply",
+    scopes=WRITE_SCOPES,
+    check="skit fb comment list {post} --order reverse --limit 3",
+)
 def create_comment(
     post: str, text: str | None = None, *, text_file: str | None = None, image: str | None = None
 ) -> WrittenComment:
@@ -84,7 +92,15 @@ def create_comment(
     return _read_back(created["id"], {"message": message}, post=target)
 
 
-@operation(platform=PLATFORM, noun="comment", verb="reply", safety="write", pacing="reply", scopes=WRITE_SCOPES)
+@operation(
+    platform=PLATFORM,
+    noun="comment",
+    verb="reply",
+    safety="write",
+    pacing="reply",
+    scopes=WRITE_SCOPES,
+    check="skit fb comment replies {comment} --limit 3",
+)
 def reply_to_comment(
     comment: str, text: str | None = None, *, text_file: str | None = None, image: str | None = None
 ) -> WrittenComment:

@@ -93,6 +93,27 @@ def test_an_error_without_a_body_on_a_5xx_is_meta_unavailable(capsys, config_dir
     assert (exited, error["details"]) == (7, {"reason": "meta_unavailable"})
 
 
+@pytest.mark.parametrize("failure", [httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout])
+def test_a_connection_never_made_is_meta_unreachable(capsys, config_dir, fake_graph, failure):
+    write_login(config_dir)
+    fake_graph.respond("GET", PROFILE_URL, failure("no connection"))
+
+    exited, error = run(capsys, "ig", "profile", "get")
+
+    assert (exited, error["details"]) == (7, {"reason": "meta_unreachable"})
+    assert "nothing was sent" in error["message"]
+
+
+@pytest.mark.parametrize("failure", [httpx.ReadTimeout, httpx.WriteTimeout, httpx.RemoteProtocolError])
+def test_a_request_cut_off_after_connecting_is_meta_unavailable(capsys, config_dir, fake_graph, failure):
+    write_login(config_dir)
+    fake_graph.respond("GET", PROFILE_URL, failure("cut off"))
+
+    exited, error = run(capsys, "ig", "profile", "get")
+
+    assert (exited, error["details"]) == (7, {"reason": "meta_unavailable"})
+
+
 def test_not_found_names_the_asset_used(capsys, config_dir, fake_graph):
     write_login(config_dir)
     fake_graph.error("GET", PROFILE_URL, code=100, subcode=33, message="Unsupported get request.")
