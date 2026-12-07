@@ -1,0 +1,606 @@
+{
+  "operations": [
+    {
+      "operation": "facebook comment list",
+      "platform": "facebook",
+      "asset_kind": "Facebook Page",
+      "result": "passed",
+      "error": null,
+      "time": "2026-12-07T20:49:36Z",
+      "os": "macOS-26.7.3",
+      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+    },
+    {
+      "operation": "facebook dm get",
+      "platform": "facebook",
+      "asset_kind": "Facebook Page",
+      "result": "passed",
+      "error": null,
+      "time": "2026-12-07T20:49:39Z",
+      "os": "macOS-26.7.3",
+      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+    },
+    {
+      "operation": "facebook dm list",
+      "platform": "facebook",
+      "asset_kind": "Facebook Page",
+      "result": "passed",
+      "error": null,
+      "time": "2026-12-07T20:49:38Z",
+      "os": "macOS-26.7.3",
+      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+    },
+    {
+      "operation": "facebook page audience",
+      "platform": "facebook",
+      "asset_kind": "Facebook Page",
+      "result": "passed",
+      "error": null,
+      "time": "2026-12-07T20:49:31Z",
+      "os": "macOS-26.7.3",
+      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+    },
+    {
+      "operation": "facebook page blocked",
+      "platform": "facebook",
+      "asset_kind": "Facebook Page",
+      "result": "passed",
+      "error": null,
+      "time": "2026-12-07T20:49:29Z",
+      "os": "macOS-26.7.3",
+      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+    },
+    {
+      "operation": "facebook page get",
+      "platform": "facebook",
+      "asset_kind": "Facebook Page",
+      "result": "passed",
+      "error": null,
+      "time": "2026-12-07T20:49:28Z",
+      "os": "macOS-26.7.3",
+      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+    },
+    {
+      "operation": "facebook page insights",
+      "platform": "facebook",
+      "asset_kind": "Facebook Page",
+      "result": "passed",
+      "error": null,
+      "time": "2026-12-07T20:49:30Z",
+      "os": "macOS-26.7.3",
+      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+    },
+    {
+      "operation": "facebook page settings",
+      "platform": "facebook",
+      "asset_kind": "Facebook Page",
+      "result": "passed",
+      "error": null,
+      "time": "2026-12-07T20:49:28Z",
+      "os": "macOS-26.7.3",
+      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+    },
+    {
+      "operation": "facebook post get",
+      "platform": "facebook",
+      "asset_kind": "Facebook Page",
+      "result": "passed",
+      "error": null,
+      "time": "2026-12-07T20:49:35Z",
+      "os": "macOS-26.7.3",
+      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+    },
+    {
+      "operation": "facebook post insights",
+      "platform": "facebook",
+      "asset_kind": "Facebook Page",
+      "result": "passed",
+      "error": null,
+      "time": "2026-12-07T20:49:35Z",
+      "os": "macOS-26.7.3",
+      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+    },
+    {
+      "operation": "facebook post list",
+      "platform": "facebook",
+      "asset_kind": "Facebook Page",
+      "result": "passed",
+      "error": null,
+      "time": "2026-12-07T20:49:32Z",
+      "os": "macOS-26.7.3",
+      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+    },
+    {
+      "operation": "facebook post tagged",
+      "platform": "facebook",
+      "asset_kind": "Facebook Page",
+      "result": "passed",
+      "error": null,
+      "time": "2026-12-07T20:49:36Z",
+      "os": "macOS-26.7.3",
+      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+    },
+    {
+      "operation": "facebook story list",
+      "platform": "facebook",
+      "asset_kind": "Facebook Page",
+      "result": "passed",
+      "error": null,
+      "time": "2026-12-07T20:49:36Z",
+      "os": "macOS-26.7.3",
+      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+    },
+    {
+      "operation": "instagram audio search",
+      "platform": "instagram",
+      "asset_kind": "Instagram account",
+      "result": "passed",
+      "error": null,
+      "time": "2026-12-07T20:49:11Z",
+      "os": "macOS-26.7.3",
+      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+    },
+    {
+      "operation": "instagram collab list",
+      "platform": "instagram",
+      "asset_kind": "Instagram account",
+      "result": "passed",
+      "error": null,
+      "time": "2026-12-07T20:49:13Z",
+      "os": "macOS-26.7.3",
+      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+    },
+    {
+      "operation": "instagram comment list",
+      "platform": "instagram",
+      "asset_kind": "Instagram account",
+      "result": "passed",
+      "error": null,
+      "time": "2026-12-07T20:49:00Z",
+      "os": "macOS-26.7.3",
+      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+    },
+    {
+      "operation": "instagram comment replies",
+      "platform": "instagram",
+      "asset_kind": "Instagram account",
+      "result": "passed",
+      "error": null,
+      "time": "2026-12-07T20:49:01Z",
+      "os": "macOS-26.7.3",
+      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+    },
+    {
+      "operation": "instagram dm get",
+      "platform": "instagram",
+      "asset_kind": "Instagram account",
+      "result": "passed",
+      "error": null,
+      "time": "2026-12-07T20:49:28Z",
+      "os": "macOS-26.7.3",
+      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+    },
+    {
+      "operation": "instagram dm list",
+      "platform": "instagram",
+      "asset_kind": "Instagram account",
+      "result": "passed",
+      "error": null,
+      "time": "2026-12-07T20:49:24Z",
+      "os": "macOS-26.7.3",
+      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+    },
+    {
+      "operation": "instagram hashtag posts",
+      "platform": "instagram",
+      "asset_kind": "Instagram account",
+      "result": "passed",
+      "error": null,
+      "time": "2026-12-07T20:49:05Z",
+      "os": "macOS-26.7.3",
+      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+    },
+    {
+      "operation": "instagram hashtag search",
+      "platform": "instagram",
+      "asset_kind": "Instagram account",
+      "result": "passed",
+      "error": null,
+      "time": "2026-12-07T20:49:02Z",
+      "os": "macOS-26.7.3",
+      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+    },
+    {
+      "operation": "instagram hashtag searched",
+      "platform": "instagram",
+      "asset_kind": "Instagram account",
+      "result": "passed",
+      "error": null,
+      "time": "2026-12-07T20:49:09Z",
+      "os": "macOS-26.7.3",
+      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+    },
+    {
+      "operation": "instagram post get",
+      "platform": "instagram",
+      "asset_kind": "Instagram account",
+      "result": "passed",
+      "error": null,
+      "time": "2026-12-07T20:48:57Z",
+      "os": "macOS-26.7.3",
+      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+    },
+    {
+      "operation": "instagram post insights",
+      "platform": "instagram",
+      "asset_kind": "Instagram account",
+      "result": "passed",
+      "error": null,
+      "time": "2026-12-07T20:48:59Z",
+      "os": "macOS-26.7.3",
+      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+    },
+    {
+      "operation": "instagram post list",
+      "platform": "instagram",
+      "asset_kind": "Instagram account",
+      "result": "passed",
+      "error": null,
+      "time": "2026-12-07T20:48:48Z",
+      "os": "macOS-26.7.3",
+      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+    },
+    {
+      "operation": "instagram post live",
+      "platform": "instagram",
+      "asset_kind": "Instagram account",
+      "result": "passed",
+      "error": null,
+      "time": "2026-12-07T20:48:57Z",
+      "os": "macOS-26.7.3",
+      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+    },
+    {
+      "operation": "instagram post quota",
+      "platform": "instagram",
+      "asset_kind": "Instagram account",
+      "result": "passed",
+      "error": null,
+      "time": "2026-12-07T20:48:58Z",
+      "os": "macOS-26.7.3",
+      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+    },
+    {
+      "operation": "instagram post tagged",
+      "platform": "instagram",
+      "asset_kind": "Instagram account",
+      "result": "passed",
+      "error": null,
+      "time": "2026-12-07T20:48:56Z",
+      "os": "macOS-26.7.3",
+      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+    },
+    {
+      "operation": "instagram profile audience",
+      "platform": "instagram",
+      "asset_kind": "Instagram account",
+      "result": "passed",
+      "error": null,
+      "time": "2026-12-07T20:49:19Z",
+      "os": "macOS-26.7.3",
+      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+    },
+    {
+      "operation": "instagram profile get",
+      "platform": "instagram",
+      "asset_kind": "Instagram account",
+      "result": "passed",
+      "error": null,
+      "time": "2026-12-07T20:48:47Z",
+      "os": "macOS-26.7.3",
+      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+    },
+    {
+      "operation": "instagram profile insights",
+      "platform": "instagram",
+      "asset_kind": "Instagram account",
+      "result": "passed",
+      "error": null,
+      "time": "2026-12-07T20:49:15Z",
+      "os": "macOS-26.7.3",
+      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+    },
+    {
+      "operation": "instagram story list",
+      "platform": "instagram",
+      "asset_kind": "Instagram account",
+      "result": "passed",
+      "error": null,
+      "time": "2026-12-07T20:49:02Z",
+      "os": "macOS-26.7.3",
+      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+    },
+    {
+      "operation": "threads mention list",
+      "platform": "threads",
+      "asset_kind": "Threads account",
+      "result": "passed",
+      "error": null,
+      "time": "2026-12-07T20:49:48Z",
+      "os": "macOS-26.7.3",
+      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+    },
+    {
+      "operation": "threads post get",
+      "platform": "threads",
+      "asset_kind": "Threads account",
+      "result": "passed",
+      "error": null,
+      "time": "2026-12-07T20:49:44Z",
+      "os": "macOS-26.7.3",
+      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+    },
+    {
+      "operation": "threads post insights",
+      "platform": "threads",
+      "asset_kind": "Threads account",
+      "result": "passed",
+      "error": null,
+      "time": "2026-12-07T20:49:44Z",
+      "os": "macOS-26.7.3",
+      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+    },
+    {
+      "operation": "threads post list",
+      "platform": "threads",
+      "asset_kind": "Threads account",
+      "result": "passed",
+      "error": null,
+      "time": "2026-12-07T20:49:41Z",
+      "os": "macOS-26.7.3",
+      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+    },
+    {
+      "operation": "threads post quota",
+      "platform": "threads",
+      "asset_kind": "Threads account",
+      "result": "passed",
+      "error": null,
+      "time": "2026-12-07T20:49:45Z",
+      "os": "macOS-26.7.3",
+      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+    },
+    {
+      "operation": "threads post search",
+      "platform": "threads",
+      "asset_kind": "Threads account",
+      "result": "passed",
+      "error": null,
+      "time": "2026-12-07T20:49:45Z",
+      "os": "macOS-26.7.3",
+      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+    },
+    {
+      "operation": "threads profile audience",
+      "platform": "threads",
+      "asset_kind": "Threads account",
+      "result": "passed",
+      "error": null,
+      "time": "2026-12-07T20:49:41Z",
+      "os": "macOS-26.7.3",
+      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+    },
+    {
+      "operation": "threads profile follow",
+      "platform": "threads",
+      "asset_kind": "Threads account",
+      "result": "passed",
+      "error": null,
+      "time": "2026-12-07T20:49:40Z",
+      "os": "macOS-26.7.3",
+      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+    },
+    {
+      "operation": "threads profile get",
+      "platform": "threads",
+      "asset_kind": "Threads account",
+      "result": "passed",
+      "error": null,
+      "time": "2026-12-07T20:49:39Z",
+      "os": "macOS-26.7.3",
+      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+    },
+    {
+      "operation": "threads profile insights",
+      "platform": "threads",
+      "asset_kind": "Threads account",
+      "result": "passed",
+      "error": null,
+      "time": "2026-12-07T20:49:40Z",
+      "os": "macOS-26.7.3",
+      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+    },
+    {
+      "operation": "threads reply insights",
+      "platform": "threads",
+      "asset_kind": "Threads account",
+      "result": "passed",
+      "error": null,
+      "time": "2026-12-07T20:49:50Z",
+      "os": "macOS-26.7.3",
+      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+    },
+    {
+      "operation": "threads reply list",
+      "platform": "threads",
+      "asset_kind": "Threads account",
+      "result": "passed",
+      "error": null,
+      "time": "2026-12-07T20:49:49Z",
+      "os": "macOS-26.7.3",
+      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+    }
+  ],
+  "waived": [
+    {
+      "operation": "facebook comment block",
+      "platform": "facebook",
+      "reason": "Blocks a real person from the Page: needs someone else's comment."
+    },
+    {
+      "operation": "facebook comment dm",
+      "platform": "facebook",
+      "reason": "Messages a comment's author privately: needs someone else's comment, and reaches a person."
+    },
+    {
+      "operation": "facebook comment replies",
+      "platform": "facebook",
+      "reason": "the test Facebook Page has no comment"
+    },
+    {
+      "operation": "facebook dm block",
+      "platform": "facebook",
+      "reason": "Writes into a real person's conversation, and the suite messages no one. Check it by hand with a role holder."
+    },
+    {
+      "operation": "facebook dm react",
+      "platform": "facebook",
+      "reason": "Writes into a real person's conversation, and the suite messages no one. Check it by hand with a role holder."
+    },
+    {
+      "operation": "facebook dm seen",
+      "platform": "facebook",
+      "reason": "Writes into a real person's conversation, and the suite messages no one. Check it by hand with a role holder."
+    },
+    {
+      "operation": "facebook dm send",
+      "platform": "facebook",
+      "reason": "Writes into a real person's conversation, and the suite messages no one. Check it by hand with a role holder."
+    },
+    {
+      "operation": "facebook dm spam",
+      "platform": "facebook",
+      "reason": "Writes into a real person's conversation, and the suite messages no one. Check it by hand with a role holder."
+    },
+    {
+      "operation": "facebook dm unblock",
+      "platform": "facebook",
+      "reason": "Writes into a real person's conversation, and the suite messages no one. Check it by hand with a role holder."
+    },
+    {
+      "operation": "facebook dm unreact",
+      "platform": "facebook",
+      "reason": "Writes into a real person's conversation, and the suite messages no one. Check it by hand with a role holder."
+    },
+    {
+      "operation": "facebook lead forms",
+      "platform": "facebook",
+      "reason": "the test login lacks the leads permissions (`skit auth login facebook --leads`)"
+    },
+    {
+      "operation": "facebook lead get",
+      "platform": "facebook",
+      "reason": "the test login lacks the leads permissions (`skit auth login facebook --leads`)"
+    },
+    {
+      "operation": "facebook lead list",
+      "platform": "facebook",
+      "reason": "the test login lacks the leads permissions (`skit auth login facebook --leads`)"
+    },
+    {
+      "operation": "facebook page settings set",
+      "platform": "facebook",
+      "reason": "Changes the Page's public details or settings, which the suite leaves as they are."
+    },
+    {
+      "operation": "facebook page unblock",
+      "platform": "facebook",
+      "reason": "Needs a person blocked from the Page."
+    },
+    {
+      "operation": "facebook page update",
+      "platform": "facebook",
+      "reason": "Changes the Page's public details or settings, which the suite leaves as they are."
+    },
+    {
+      "operation": "instagram collab accept",
+      "platform": "instagram",
+      "reason": "Needs a collaboration invite from another account."
+    },
+    {
+      "operation": "instagram collab decline",
+      "platform": "instagram",
+      "reason": "Needs a collaboration invite from another account."
+    },
+    {
+      "operation": "instagram comment dm",
+      "platform": "instagram",
+      "reason": "Messages a comment's author privately: needs someone else's comment, and reaches a person."
+    },
+    {
+      "operation": "instagram dm block",
+      "platform": "instagram",
+      "reason": "Writes into a real person's conversation, and the suite messages no one. Check it by hand with a role holder."
+    },
+    {
+      "operation": "instagram dm react",
+      "platform": "instagram",
+      "reason": "Writes into a real person's conversation, and the suite messages no one. Check it by hand with a role holder."
+    },
+    {
+      "operation": "instagram dm seen",
+      "platform": "instagram",
+      "reason": "Writes into a real person's conversation, and the suite messages no one. Check it by hand with a role holder."
+    },
+    {
+      "operation": "instagram dm send",
+      "platform": "instagram",
+      "reason": "Writes into a real person's conversation, and the suite messages no one. Check it by hand with a role holder."
+    },
+    {
+      "operation": "instagram dm spam",
+      "platform": "instagram",
+      "reason": "Writes into a real person's conversation, and the suite messages no one. Check it by hand with a role holder."
+    },
+    {
+      "operation": "instagram dm unblock",
+      "platform": "instagram",
+      "reason": "Writes into a real person's conversation, and the suite messages no one. Check it by hand with a role holder."
+    },
+    {
+      "operation": "instagram dm unreact",
+      "platform": "instagram",
+      "reason": "Writes into a real person's conversation, and the suite messages no one. Check it by hand with a role holder."
+    },
+    {
+      "operation": "instagram mention get",
+      "platform": "instagram",
+      "reason": "no mention to read: set SKIT_LIVE_IG_MENTION to 'LINK @author' of a post mentioning you"
+    },
+    {
+      "operation": "instagram mention reply",
+      "platform": "instagram",
+      "reason": "Replies publicly on another account's post that mentions the test account."
+    },
+    {
+      "operation": "instagram story insights",
+      "platform": "instagram",
+      "reason": "the test Instagram account has no story up now"
+    },
+    {
+      "operation": "threads reply approve",
+      "platform": "threads",
+      "reason": "Needs another account's pending reply on a post published with reply approval."
+    },
+    {
+      "operation": "threads reply ignore",
+      "platform": "threads",
+      "reason": "Needs another account's pending reply on a post published with reply approval."
+    },
+    {
+      "operation": "threads reply pending",
+      "platform": "threads",
+      "reason": "the test Threads post wasn't published with reply approval"
+    }
+  ]
+}
