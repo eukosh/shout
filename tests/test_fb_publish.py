@@ -4,6 +4,7 @@ Local files go to Meta as bytes: no tunnel is opened (conftest refuses the real 
 """
 
 import json
+import os
 from datetime import UTC, datetime, timedelta
 from email import policy
 from email.parser import BytesParser
@@ -161,6 +162,33 @@ def test_a_publish_call_is_never_retried_and_says_what_to_check(capsys, logged_i
 
     assert (code, result["error"]["details"]["check"]) == (7, f"skit fb post list --limit 3 --as {PAGE_ID}")
     assert len(fake_graph.calls) == 1
+
+
+def test_a_publish_call_without_an_answer_says_it_may_have_gone_out(capsys, logged_in, fake_graph):
+    fake_graph.respond("POST", FEED, httpx.ReadTimeout("slow"))
+
+    code, result = run(capsys, "fb", "post", "create", "--text", "Hello")
+
+    check = f"skit fb post list --limit 3 --as {PAGE_ID}"
+    assert (code, result["error"]["details"]["check"]) == (7, check)
+    assert result["error"]["message"] == (
+        f"No clear answer came back, so it may have gone out. Look at `{check}` before sending again."
+    )
+    writes = json.loads((logged_in / "state" / "writes.json").read_text())["writes"]
+    assert [entry["kind"] for entry in writes] == ["publish"]
+
+
+def test_a_local_failure_before_any_write_is_reported_as_is(capsys, logged_in, fake_graph, photo):
+    photo.chmod(0)
+    if os.access(photo, os.R_OK):
+        pytest.skip("running as a user who reads any file")
+
+    code, result = run(capsys, "fb", "post", "create", str(photo))
+
+    assert (code, result["error"]["details"]) == (1, {})
+    assert result["error"]["message"].startswith("PermissionError: ")
+    assert not fake_graph.calls
+    assert not (logged_in / "state" / "writes.json").exists()
 
 
 def ahead(**span: float) -> tuple[str, str]:
@@ -392,3 +420,14 @@ def test_a_scheduled_post_that_fails_unclearly_points_at_the_scheduled_list(caps
     code, result = run(capsys, "fb", "post", "create", "--text", "Soon", "--schedule", schedule)
 
     assert (code, result["error"]["details"]["check"]) == (7, f"skit fb post list --scheduled --limit 3 --as {PAGE_ID}")
+
+
+def test_a_scheduled_post_whose_answer_cant_be_read_points_at_the_scheduled_list(capsys, logged_in, fake_graph):
+    fake_graph.on("POST", FEED, {"weird": True})
+    schedule, _ = ahead(days=3)
+
+    code, result = run(capsys, "fb", "post", "create", "--text", "Soon", "--schedule", schedule)
+
+    check = f"skit fb post list --scheduled --limit 3 --as {PAGE_ID}"
+    assert (code, result["error"]["details"]) == (1, {"reason": "answer_unreadable", "check": check})
+    assert f"Look at `{check}`" in result["error"]["message"]

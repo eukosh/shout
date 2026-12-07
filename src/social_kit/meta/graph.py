@@ -17,7 +17,7 @@ import httpx
 
 from ..core import assets, config, notices
 from ..core.errors import NetworkError, NotAuthorized
-from ..core.operation import running
+from ..core.operation import running, write_attempted
 from . import errors, usage
 
 FACEBOOK_HOST = "graph.facebook.com"
@@ -137,6 +137,8 @@ def send(method: str, url: str, params: dict[str, Any]) -> dict:
 
 
 def _send(method: str, url: str, request: dict, asset: assets.Asset | None) -> dict:
+    if method != "GET":
+        write_attempted()
     try:
         response = _client().request(method, url, **request)
     except NEVER_SENT as e:

@@ -2,7 +2,7 @@ from ...core import assets, insights, pages
 from ...core.errors import READ_BACK_FAILED, Forbidden, InvalidRequest, NetworkError, NotFound
 from ...core.insights import Insights
 from ...core.models import ActingAsset
-from ...core.operation import operation
+from ...core.operation import operation, set_check
 from ...meta.errors import FINAL_HINT
 from ...meta.pages import edge
 from .. import PLATFORM, deletes, graph, reach
@@ -70,7 +70,9 @@ def pending_replies(
     return pages.Listing(items=[to_post(item, asset, Reply) for item in read.items], next_cursor=read.next_cursor)
 
 
-@operation(platform=PLATFORM, noun="reply", verb="approve", safety="write", pacing="reply", scopes=WRITE_SCOPES)
+@operation(
+    platform=PLATFORM, noun="reply", verb="approve", safety="write", pacing="reply", scopes=WRITE_SCOPES, check=False
+)
 def approve_reply(reply: str) -> WrittenReply:
     """Approve a reply awaiting approval, pending or ignored, which publishes it under your post.
 
@@ -80,7 +82,9 @@ def approve_reply(reply: str) -> WrittenReply:
     return _manage_pending(reply, True)
 
 
-@operation(platform=PLATFORM, noun="reply", verb="ignore", safety="write", pacing="reply", scopes=WRITE_SCOPES)
+@operation(
+    platform=PLATFORM, noun="reply", verb="ignore", safety="write", pacing="reply", scopes=WRITE_SCOPES, check=False
+)
 def ignore_reply(reply: str) -> WrittenReply:
     """Ignore a reply awaiting approval: it stays hidden, listed by `reply pending --ignored`, and can still be
     approved.
@@ -203,7 +207,9 @@ def create_reply(
     to = post_id(target, EITHER)
     quoted = post_id(quote, EITHER) if quote is not None else None
     try:
-        done = publish(ready, check=f"{CHECK} --as {assets.current().id}", reply_to_id=to, quote_post_id=quoted)
+        done = publish(
+            ready, check=set_check(f"{CHECK} --as {assets.current().id}"), reply_to_id=to, quote_post_id=quoted
+        )
     except (NotFound, Forbidden) as e:
         raise reach.beyond(e) from e
     return _read_back(
@@ -213,7 +219,9 @@ def create_reply(
     )
 
 
-@operation(platform=PLATFORM, noun="reply", verb="hide", safety="write", pacing="reply", scopes=WRITE_SCOPES)
+@operation(
+    platform=PLATFORM, noun="reply", verb="hide", safety="write", pacing="reply", scopes=WRITE_SCOPES, check=False
+)
 def hide_reply(reply: str) -> WrittenReply:
     """Hide a top-level reply under your post, and the replies under it, from everyone but its author.
     Meta can't hide a nested reply on its own.
@@ -224,7 +232,9 @@ def hide_reply(reply: str) -> WrittenReply:
     return _set_hidden(reply, True)
 
 
-@operation(platform=PLATFORM, noun="reply", verb="unhide", safety="write", pacing="reply", scopes=WRITE_SCOPES)
+@operation(
+    platform=PLATFORM, noun="reply", verb="unhide", safety="write", pacing="reply", scopes=WRITE_SCOPES, check=False
+)
 def unhide_reply(reply: str) -> WrittenReply:
     """Show a hidden reply again.
 

@@ -10,7 +10,7 @@ from ...core.assets import Asset
 from ...core.errors import READ_BACK_FAILED, Forbidden, InvalidRequest, NetworkError, NotFound, SkitError
 from ...core.insights import Insights
 from ...core.models import ActingAsset
-from ...core.operation import operation
+from ...core.operation import operation, set_check
 from ...meta import insights as meta_insights
 from ...meta.pages import edge, stamped
 from .. import PLATFORM, deletes, graph, reach
@@ -305,7 +305,7 @@ def create_post(
     )
     quoted = post_id(quote, ("threads", "replies")) if quote is not None else None
     # Ghost posts are listed apart.
-    check = f"skit th post list{' --ghost' if ghost else ''} --limit 3 --as {asset.id}"
+    check = set_check(f"skit th post list{' --ghost' if ghost else ''} --limit 3 --as {asset.id}")
     try:
         done = publish(ready, check=check, quote_post_id=quoted)
     except (NotFound, Forbidden) as e:
@@ -340,12 +340,13 @@ def repost(post: str) -> WrittenPost:
     """
     asset = assets.current()
     target = post_id(post, EITHER)
+    check = set_check(f"{CHECK} --as {asset.id}")
     try:
         made = graph.post(f"/{target}/repost")["id"]
     except (NotFound, Forbidden) as e:
         raise reach.beyond(e) from e
     except NetworkError as e:
-        raise NetworkError(str(e), reason=e.reason, details={**e.details, "check": f"{CHECK} --as {asset.id}"}) from e
+        raise NetworkError(str(e), reason=e.reason, details={**e.details, "check": check}) from e
     try:
         return to_post(graph.get(f"/{made}", fields=FIELDS), asset, WrittenPost)
     except READ_BACK_FAILED:
@@ -366,6 +367,7 @@ def repost(post: str) -> WrittenPost:
     safety="write",
     pacing="publish",
     scopes=(*SCOPES, "threads_delete"),
+    check=False,
 )
 def unrepost(post: str) -> Unreposted:
     """Take back your repost of a post, found among your posts newest first. Counts against the 100 deletes

@@ -420,6 +420,35 @@ def test_a_publish_that_fails_unclearly_says_what_to_check(capsys, logged_in, fa
     assert len([call for call in fake_graph.calls if call.url.path.endswith("/threads_publish")]) == 1
 
 
+def test_a_container_status_read_without_an_answer_published_nothing(capsys, logged_in, fake_graph, clock):
+    fake_graph.on("POST", CREATE, {"id": CONTAINER})
+    fake_graph.respond("GET", f"{TH}/{CONTAINER}", httpx.ReadTimeout("slow"))
+
+    code, envelope = run(capsys, "th", "post", "create", "--text", "Hi")
+
+    error = envelope["error"]
+    assert (code, error["details"]["reason"], error["details"]["published"]) == (7, "meta_unavailable", False)
+    assert "may have gone out" not in error["message"]
+    assert not [call for call in fake_graph.calls if call.url.path.endswith("/threads_publish")]
+    assert not (logged_in / "state" / "writes.json").exists()
+
+
+def test_a_publish_call_without_an_answer_says_it_may_have_gone_out(capsys, logged_in, fake_graph):
+    fake_graph.on("POST", CREATE, {"id": CONTAINER})
+    fake_graph.on("GET", f"{TH}/{CONTAINER}", {"status": "FINISHED"})
+    fake_graph.respond("POST", PUBLISH, httpx.ReadTimeout("slow"))
+
+    code, envelope = run(capsys, "th", "post", "create", "--text", "Hi")
+
+    check = f"skit th post list --limit 3 --as {TH_ID}"
+    assert (code, envelope["error"]["details"]["check"]) == (7, check)
+    assert envelope["error"]["message"] == (
+        f"No clear answer came back, so it may have gone out. Look at `{check}` before sending again."
+    )
+    writes = json.loads((logged_in / "state" / "writes.json").read_text())["writes"]
+    assert [entry["kind"] for entry in writes] == ["publish"]
+
+
 def test_a_post_published_but_not_read_back_says_so(capsys, logged_in, fake_graph):
     fake_graph.on("POST", CREATE, {"id": CONTAINER})
     fake_graph.on("GET", f"{TH}/{CONTAINER}", {"status": "FINISHED"})
@@ -587,3 +616,15 @@ def test_a_ghost_post_that_fails_unclearly_points_at_the_ghost_list(capsys, logg
 
     assert code == 7
     assert envelope["error"]["details"]["check"] == f"skit th post list --ghost --limit 3 --as {TH_ID}"
+
+
+def test_a_ghost_post_whose_answer_cant_be_read_points_at_the_ghost_list(capsys, logged_in, fake_graph):
+    fake_graph.on("POST", CREATE, {"id": CONTAINER})
+    fake_graph.on("GET", f"{TH}/{CONTAINER}", {"status": "FINISHED"})
+    fake_graph.on("POST", PUBLISH, {"weird": True})
+
+    code, envelope = run(capsys, "th", "post", "create", "--text", "Hi", "--ghost")
+
+    check = f"skit th post list --ghost --limit 3 --as {TH_ID}"
+    assert (code, envelope["error"]["details"]) == (1, {"reason": "answer_unreadable", "check": check})
+    assert f"Look at `{check}`" in envelope["error"]["message"]

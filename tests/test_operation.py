@@ -42,32 +42,31 @@ def test_writes_are_never_retried(config_dir, registry, fake_graph):
     assert len(fake_graph.calls) == 1
 
 
+STATE_SETTING = {"like", "unlike", "hide", "unhide", "block", "unblock", "react", "unreact", "seen", "spam"}
+STATE_SETTING |= {"approve", "ignore", "unrepost"}
+"""Verbs of writes that only set a state: running them again sets the same one, and no listing shows it, so a
+listing as their check would only mislead."""
+
 REPEAT_SAFE = {
     "fb comment update",
-    "fb comment hide",
-    "fb comment unhide",
-    "fb comment like",
-    "fb comment unlike",
-    "fb comment block",
     "fb comment dm",
-    "ig comment hide",
-    "ig comment unhide",
     "ig comment dm",
     "fb page update",
     "fb page settings set",
-    "fb page unblock",
 }
-"""Paced writes with no read to look at. Running them again sets the same state, and Meta takes a second private
-reply to a comment as already sent, so they need no check."""
+"""Other paced writes with no read to look at. Running them again sets the same state, and Meta takes a second
+private reply to a comment as already sent, so they need no check."""
 
 
 def test_every_paced_write_names_a_runnable_read_to_look_at_before_rerunning():
-    without = set()
+    without, state_setting = set(), set()
     for operation_ in surface.OPERATIONS:
         op_info = info(operation_)
         if not op_info.pacing:
             continue
         name = f"{op_info.platform.alias} {op_info.noun} {op_info.verb}"
+        if op_info.verb in STATE_SETTING:
+            state_setting.add(name)
         arguments = {p.name: "1" for p in inspect.signature(operation_).parameters.values() if p.default is p.empty}
         check = check_command(op_info, arguments, "999")
         if check is None:
@@ -77,4 +76,5 @@ def test_every_paced_write_names_a_runnable_read_to_look_at_before_rerunning():
         assert info(command).safety == "read", name
         assert check.endswith(" --as 999"), name
 
-    assert without == REPEAT_SAFE
+    assert {"fb post like", "ig dm seen", "th reply hide", "th post unrepost"} <= state_setting
+    assert without == REPEAT_SAFE | state_setting

@@ -28,15 +28,18 @@ jobs:
       pull-requests: write
     outputs:
       pending: ${{ steps.pending.outputs.pending }}
+      sha: ${{ steps.pending.outputs.sha }}
     steps:
       - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7  # v5.0.0
         with:
           skip-github-release: true
-      # A merged release pull request not yet tagged: this push is a release.
+      # A merged release pull request not yet tagged: this push is a release. Release Please tags that pull
+      # request's merge commit, which may be older than this push; found here, so the gate needs no API access.
       - id: pending
         run: |
-          count=$(gh pr list --repo "$GITHUB_REPOSITORY" --state merged --label "autorelease: pending" --json number --jq length)
-          echo "pending=$([ "$count" -gt 0 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          sha=$(gh pr list --repo "$GITHUB_REPOSITORY" --state merged --label "autorelease: pending" --json mergeCommit --jq '.[0].mergeCommit.oid // empty')
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "pending=$([ -n "$sha" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
         env:
           GH_TOKEN: ${{ github.token }}
 
@@ -46,17 +49,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      # Release Please tags the release pull request's merge commit, which may be older than this push.
-      - id: merged
-        run: |
-          sha=$(gh pr list --repo "$GITHUB_REPOSITORY" --state merged --label "autorelease: pending" --json mergeCommit --jq '.[0].mergeCommit.oid // empty')
-          test -n "$sha"
-          echo "sha=$sha" >> "$GITHUB_OUTPUT"
-        env:
-          GH_TOKEN: ${{ github.token }}
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
-          ref: ${{ steps.merged.outputs.sha }}
+          ref: ${{ needs.release-pr.outputs.sha }}
           fetch-depth: 0  # for origin/main
           persist-credentials: false
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2  # v10.3.3

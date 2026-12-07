@@ -471,6 +471,26 @@ def test_a_send_failing_halfway_says_what_went_out(capsys, logged_in, fake_graph
     assert result["error"]["details"]["sent"] == ["m_1"]
 
 
+def test_a_send_cut_off_midway_says_to_send_only_the_rest(capsys, logged_in, fake_graph):
+    fake_graph.respond(
+        "POST",
+        f"{GRAPH}/me/messages",
+        httpx.Response(200, json={"recipient_id": PERSON, "message_id": "m_1"}),
+        httpx.ConnectError("down"),
+    )
+
+    code, result = run(capsys, "fb", "dm", "send", PERSON, "--text", "Look", "https://cdn.example/a.jpg")
+
+    error = result["error"]
+    assert (code, error["details"]["reason"], error["details"]["sent"]) == (7, "meta_unreachable", ["m_1"])
+    assert "check" not in error["details"]
+    assert "nothing was sent" not in error["message"]
+    assert "Already sent: m_1" in error["message"]
+    assert "send only the rest" in error["message"]
+    state = json.loads((logged_in / "state" / "writes.json").read_text())
+    assert [entry["kind"] for entry in state["writes"]] == ["dm"]
+
+
 def test_send_help_states_the_limits(capsys):
     main(["ig", "dm", "send", "--help"])
     out = " ".join(capsys.readouterr().out.split())

@@ -12,7 +12,7 @@ from ...core.errors import READ_BACK_FAILED, InvalidRequest, NetworkError, NotFo
 from ...core.insights import Insights
 from ...core.media import Media
 from ...core.models import ActingAsset
-from ...core.operation import operation
+from ...core.operation import operation, set_check
 from ...meta import insights as meta_insights
 from ...meta.pages import edge, following
 from .. import PLATFORM, deletes, graph, likes, videos
@@ -284,7 +284,7 @@ def create_post(
     when = _schedule(schedule, kind=kind or "post")
     timing = {} if when is None else {"published": "false", "scheduled_publish_time": when}
     alts = [*(alt_text or []), *[None] * len(items)]
-    check = f"skit fb post list{' --scheduled' if when else ''} --limit 3 --as {asset.id}"
+    check = set_check(f"skit fb post list{' --scheduled' if when else ''} --limit 3 --as {asset.id}")
     try:
         if video and kind == "reel":
             created = videos.reel(
@@ -499,7 +499,7 @@ def list_tagged(*, limit: int = 25, cursor: str | None = None) -> pages.Listing[
     return pages.Listing(items=items, next_cursor=read.next_cursor)
 
 
-@operation(platform=PLATFORM, noun="post", verb="like", safety="write", pacing="reply", scopes=LIKE_SCOPES)
+@operation(platform=PLATFORM, noun="post", verb="like", safety="write", pacing="reply", scopes=LIKE_SCOPES, check=False)
 def like_post(post: str) -> Like:
     """Like a post or reel as your Page. Liking one the Page already likes changes nothing.
 
@@ -509,7 +509,9 @@ def like_post(post: str) -> Like:
     return likes.like(node(post)[0], "post", True)
 
 
-@operation(platform=PLATFORM, noun="post", verb="unlike", safety="write", pacing="reply", scopes=LIKE_SCOPES)
+@operation(
+    platform=PLATFORM, noun="post", verb="unlike", safety="write", pacing="reply", scopes=LIKE_SCOPES, check=False
+)
 def unlike_post(post: str) -> Like:
     """Take back your Page's like on a post or reel.
 

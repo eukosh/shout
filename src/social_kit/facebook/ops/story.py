@@ -6,7 +6,7 @@ from ...core import media as media_slot
 from ...core.assets import Asset
 from ...core.errors import READ_BACK_FAILED, InvalidRequest, NetworkError
 from ...core.models import ActingAsset
-from ...core.operation import operation
+from ...core.operation import operation, set_check
 from ...meta.pages import edge
 from .. import PLATFORM, deletes, graph, videos
 from ..models import Deleted, Story, WrittenStory
@@ -49,7 +49,7 @@ def create_story(media: str, *, ai_generated: bool = False) -> WrittenStory:
     item = media_slot.item(media)
     if ai_generated and item.kind == "image":
         raise InvalidRequest("Meta takes the AI label on video stories only, not on photo stories.")
-    check = f"{CHECK} --as {asset.id}"
+    check = set_check(f"{CHECK} --as {asset.id}")
     try:
         if item.kind == "video":
             post, media_id = videos.story(asset.id, item, check=check, is_ai_generated="true" if ai_generated else None)

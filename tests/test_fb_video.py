@@ -391,3 +391,19 @@ def test_a_long_form_video_that_fails_after_publishing_says_where_to_look(capsys
     assert (code, result["error"]["details"]["reason"]) == (7, "meta_unavailable")
     assert result["error"]["details"]["check"] == f"skit fb post list --scheduled --limit 3 --as {PAGE_ID}"
     assert result["error"]["details"]["video"] == VIDEO
+
+
+def test_a_reel_out_before_meta_became_unreachable_says_it_may_have_gone_out(capsys, logged_in, fake_graph, clock):
+    reel_flow(fake_graph)
+    fake_graph.respond("GET", f"{GRAPH}/{VIDEO}", *[httpx.ConnectError("down")] * 3)
+
+    code, result = run(capsys, "fb", "post", "create", str(PORTRAIT), "--text", "reel")
+
+    assert [form(c)["upload_phase"] for c in calls(fake_graph, "POST", REELS)] == ["start", "finish"]
+    check = f"skit fb post list --limit 3 --as {PAGE_ID}"
+    error = result["error"]
+    assert (code, error["details"]["reason"], error["details"]["check"]) == (7, "meta_unreachable", check)
+    assert error["message"] == (
+        f"No clear answer came back, so it may have gone out. Look at `{check}` before sending again."
+    )
+    assert [entry["kind"] for entry in ledger_writes(logged_in)] == ["publish"]

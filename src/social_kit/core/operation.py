@@ -35,8 +35,9 @@ class OperationInfo:
     paginated: bool
     cli_only: tuple[str, ...] = ()
     """Parameters that touch local files, kept off MCP; `*_file` ones are always CLI-only."""
-    check: str | None = None
-    """For a paced write, the read that shows whether it went out, with `{argument}` fields; see `check_command`."""
+    check: str | Literal[False] | None = None
+    """For a paced write, the read that shows whether it went out, with `{argument}` fields; see `check_command`.
+    False for a write that only sets a state no listing shows (like, seen, hide…): none at all."""
 
     def local(self, parameter: str) -> bool:
         return parameter.endswith("_file") or parameter in self.cli_only
@@ -55,6 +56,26 @@ def running() -> OperationInfo | None:
     return _running.get()
 
 
+_check: ContextVar[str | None] = ContextVar("social_kit_check", default=None)
+
+
+def set_check(check: str) -> str:
+    """Make `check` what this call's paced write points at when its outcome is unknown; returns it.
+
+    For a check that depends on the arguments in a way a `check=` template can't say (`--scheduled`, `--ghost`).
+    """
+    _check.set(check)
+    return check
+
+
+_writes: ContextVar[int] = ContextVar("social_kit_writes", default=0)
+
+
+def write_attempted() -> None:
+    """Note that a request that may change something (any but a GET) is about to go out in this call."""
+    _writes.set(_writes.get() + 1)
+
+
 def operation[**P, R](
     *,
     platform: Platform,
@@ -65,7 +86,7 @@ def operation[**P, R](
     scopes: tuple[str, ...] = (),
     paginated: bool = False,
     cli_only: tuple[str, ...] = (),
-    check: str | None = None,
+    check: str | Literal[False] | None = None,
 ) -> Callable[[Callable[P, R]], Callable[P, R]]:
     op_info = OperationInfo(platform, noun, verb, safety, pacing, scopes, paginated, cli_only, check)
 
@@ -98,31 +119,36 @@ def _ledgered[R](
     A paced write whose outcome is unknown says where to look before sending it again.
     """
     pacing = ledger.before(asset, op_info.pacing) if op_info.pacing else None
+    checked, writes = _check.set(None), _writes.set(0)
+
+    def default_check() -> str | None:
+        return _check.get() or check_command(op_info, arguments(), asset.id)
+
     try:
         result = call()
     except SkitError as e:
         ledger.limited(asset, op_info.pacing, e)
         if op_info.pacing and _may_have_landed(e):
             ledger.wrote(asset, op_info.pacing)
-            unclear = "check" not in e.details and not e.details.get("sent")
-            if unclear and (check := check_command(op_info, arguments(), asset.id)):
-                raise type(e)(
-                    f"No clear answer came back, so it may have gone out. Look at `{check}` before sending again.",
-                    details={**e.details, "check": check},
-                ) from e
+            if reworded := _unclear(e, default_check):
+                raise reworded from e
         raise
     except Exception as e:
-        if not op_info.pacing:
+        # Before any write request, nothing can have gone out: a local failure stays as it is.
+        if not op_info.pacing or not _writes.get():
             raise
         # A bug or an answer in a shape skit doesn't know, most likely after Meta took the write.
         ledger.wrote(asset, op_info.pacing)
-        check = check_command(op_info, arguments(), asset.id)
+        check = default_check()
         look = f"Look at `{check}` before sending again." if check else "Look before sending it again."
         raise SkitError(
             f"Meta's answer couldn't be read ({type(e).__name__}: {e}), so the write may have gone out. {look}",
             reason="answer_unreadable",
             details={"check": check} if check else None,
         ) from e
+    finally:
+        _check.reset(checked)
+        _writes.reset(writes)
     if op_info.pacing:
         ledger.wrote(asset, op_info.pacing)
         if isinstance(result, Written):
@@ -130,21 +156,62 @@ def _ledgered[R](
     return result
 
 
+TRANSPORT = ("meta_unavailable", "meta_unreachable")
+"""Reasons of a request that got no answer from Meta."""
+
+
+def _unclear(error: SkitError, default_check: Callable[[], str | None]) -> SkitError | None:
+    """`error` reworded for a write that may have gone out, so its message doesn't say to retry; None keeps it."""
+    transport = isinstance(error, NetworkError | TimedOut) and error.reason in TRANSPORT
+    if sent := error.details.get("sent"):
+        if not transport:
+            return None
+        ids = ", ".join(map(str, sent))
+        if error.reason == "meta_unreachable":
+            message = (
+                f"Meta couldn't be reached for the rest, so it wasn't sent. Already sent: {ids}; send only the rest."
+            )
+        else:
+            message = (
+                f"No clear answer came back for the next part, so it may have gone out too. Already sent: {ids}; "
+                "look at the conversation before sending the rest."
+            )
+        return type(error)(message, details=error.details)
+    if not transport and "check" in error.details:
+        return None
+    if check := error.details.get("check") or default_check():
+        return type(error)(
+            f"No clear answer came back, so it may have gone out. Look at `{check}` before sending again.",
+            details={**error.details, "check": check},
+        )
+    return None
+
+
 def _may_have_landed(error: SkitError) -> bool:
-    """A write that went out in part, or whose outcome is unknown: no answer came, or the error says what to check."""
+    """A write that went out in part, or whose outcome is unknown: no answer came, or the error says what to check.
+
+    What the write as a whole did (`sent`, `published`, a `check` attached once a public step went out) outranks
+    what the failing request did: `meta_unreachable` only says that one request never left.
+    """
     if error.details.get("sent"):
         return True
-    # tunnel_failed: Meta never got the file; meta_unreachable: the request never left.
-    if error.reason in ("tunnel_failed", "meta_unreachable") or error.details.get("published") is False:
+    # tunnel_failed: Meta never got the file.
+    if error.details.get("published") is False or error.reason == "tunnel_failed":
         return False
-    return isinstance(error, NetworkError | TimedOut) or "check" in error.details
+    if "check" in error.details:
+        return True
+    if error.reason == "meta_unreachable":
+        return False
+    return isinstance(error, NetworkError | TimedOut)
 
 
 def check_command(op_info: OperationInfo, arguments: dict[str, Any], asset_id: str) -> str | None:
     """The command showing whether a write went out: its own check, else its noun's `list` when that needs no target.
 
-    None for a write with neither; running such a write again sets the same state.
+    None for a write with neither, or whose `check` is False; running such a write again sets the same state.
     """
+    if op_info.check is False:
+        return None
     template = op_info.check or _listing(op_info)
     if template is None:
         return None

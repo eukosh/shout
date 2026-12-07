@@ -240,7 +240,7 @@ Meta's errors map in `meta/errors.py`. **Subcodes match before codes**: the firs
 | 506 | 6 | `duplicate_post` |
 | container `ERROR`, 9004 / 2207052 | 2 | `media_rejected` / `media_unreachable`, Meta's status text in details (overridden to `tunnel_failed`, see [Media](#media)) |
 | other 100 | 2 | |
-| no connection made (connect error or timeout, no free connection) | 7 | `meta_unreachable`: nothing was sent |
+| no connection made (connect error or timeout, no free connection) | 7 | `meta_unreachable`: that request was never sent |
 | 1, 2, `is_transient`, 5xx, other network failures | 7 | `meta_unavailable` |
 | processing outlasts the wait | 10 | `container_abandoned`; `details.check` says look at `post list` before rerunning |
 | anything else | 1 | "Meta API error (code/subcode): message" |
@@ -257,7 +257,7 @@ skit never refuses a call over permissions before making it; scope knowledge onl
 
 **`details.final: true`** marks the errors where nothing else helps: `blocked_by_meta`, `rate_limit`, `publish_limit`, `account_checkpoint`, `role_required`, `not_found`, `invalid_request`. The hint says not to retry through another login, `--as` or MCP.
 
-**Retries**: reads retry transient errors (`is_transient`, 5xx, network) up to twice with backoff. Writes never retry, except container creation and status polling. A write that fails without a clear answer, or whose answer skit can't read (exit 1, `answer_unreadable`), says it may have gone out and puts what to look at in `details.check` (e.g. `skit ig post list --limit 3`): the operation's own check, else its noun's `list --limit 3`. Writes that only set a state (hide, like, block, a private reply Meta takes once) carry none, as running them again is harmless. `meta_unreachable` sent nothing, so a write may retry it.
+**Retries**: reads retry transient errors (`is_transient`, 5xx, network) up to twice with backoff. Writes never retry, except container creation and status polling. A write that fails without a clear answer, or whose answer skit can't read (exit 1, `answer_unreadable`), says it may have gone out and puts what to look at in `details.check` (e.g. `skit ig post list --limit 3`): the operation's own check, else its noun's `list --limit 3`. Writes that only set a state (hide, like, block, a private reply Meta takes once) carry none, as running them again is harmless. A write is retried only when its error has neither `details.check` nor `details.sent`: `meta_unreachable` says only that the failing request never left, and an earlier step (a reel's finish call, a first message) may already be out.
 
 **Rate-limit visibility**: skit reads `X-App-Usage` and `X-Business-Use-Case-Usage` on every response that has them (whether `graph.threads.net` sends them is unverified). Above 75 % of any bucket it emits one stderr warning (`{"warning": {...}}`, a yellow line for people). Every warning and limit error carries `details.usage`, the parsed headers. `retry_after` is in seconds, converted from `estimated_time_to_regain_access` (minutes); absent when Meta gives none.
 
