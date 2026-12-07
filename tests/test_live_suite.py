@@ -269,10 +269,14 @@ def test_the_release_workflow_runs_the_gate_before_the_release_exists():
 def test_the_gate_checks_the_commit_release_please_tags_against_mains_acceptance_file():
     jobs = _jobs((acceptance.ROOT / ".github" / "workflows" / "release.yml").read_text())
     gate, build = jobs["gate"], jobs["build"]
-    # Release Please tags the merged release pull request, which can be older than the push.
-    assert '--label "autorelease: pending" --json mergeCommit' in gate
-    merged = re.search(r"ref: \$\{\{ steps\.([\w-]+)\.outputs\.sha \}\}", gate)
-    assert merged and f"id: {merged[1]}" in gate
+    # Release Please tags the merged release pull request, which can be older than the push. The job that may read
+    # pull requests finds it; the gate keeps a contents-only token and makes no GitHub API call.
+    needed = re.search(r"needs: ([\w-]+)", gate)[1]
+    assert '--label "autorelease: pending" --json mergeCommit' in jobs[needed]
+    assert "pull-requests:" in jobs[needed]
+    assert "sha: ${{ steps.pending.outputs.sha }}" in jobs[needed]
+    assert f"ref: ${{{{ needs.{needed}.outputs.sha }}}}" in gate
+    assert "gh " not in gate and "GH_TOKEN" not in gate and "permissions:" not in gate
     # The evidence is main's, so a fixed acceptance file pushed to main releases the tagged source.
     for job in (gate, build):
         assert 'git show origin/main:.github/live-acceptance.json > "$RUNNER_TEMP/acceptance.json"' in job
