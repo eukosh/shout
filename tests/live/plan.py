@@ -187,7 +187,11 @@ READS: list[Step] = [
     Step(fb_story.list_stories),
     Step(fb_dm.list_conversations, keep={"conversation": first()}),
     Step(fb_dm.get_conversation, found(FB, "conversation")),
-    Step(fb_lead.list_forms, keep={"lead form": first()}),
+    Step(
+        fb_lead.list_forms,
+        keep={"lead form": first()},
+        waive_on={"leads_retrieval": "the test login lacks the leads permissions (`skit auth login facebook --leads`)"},
+    ),
     Step(fb_lead.list_leads, found(FB, "lead form", "form"), keep={"lead": first()}),
     Step(fb_lead.get_lead, found(FB, "lead")),
     # Threads
@@ -217,7 +221,11 @@ READS: list[Step] = [
     Step(th_reply.list_replies, keep={"reply": first()}, label="yours"),
     Step(th_reply.list_replies, found(TH, "post", "target"), label="under a post"),
     Step(th_reply.list_replies, found(TH, "post", "target", all=True), label="whole conversation"),
-    Step(th_reply.pending_replies, found(TH, "post")),
+    Step(
+        th_reply.pending_replies,
+        found(TH, "post"),
+        waive_on={"Reply approvals must be enabled": "the test Threads post wasn't published with reply approval"},
+    ),
     Step(th_reply.reply_insights, found(TH, "reply"), check=metrics),
 ]
 

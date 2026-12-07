@@ -12,6 +12,7 @@ from typing import Any, NamedTuple
 import pytest
 
 from social_kit.core import ledger
+from social_kit.core.errors import SkitError
 from social_kit.core.operation import info
 from social_kit.core.platforms import PLATFORMS
 
@@ -72,6 +73,8 @@ class Context:
     broken: set[tuple[str, str]] = field(default_factory=set)
     looked: set[tuple[str, str]] = field(default_factory=set)
     """What a step of this session looked for and the account answered, found or not."""
+    unreachable: dict[tuple[str, str], str] = field(default_factory=dict)
+    """What a waived step would have found, and why it can't: later steps are waived for the same reason."""
     made: dict[tuple[str, str], str] = field(default_factory=dict)
     leftovers: list[Leftover] = field(default_factory=list)
     stamp: str = field(default_factory=lambda: datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC"))
@@ -93,6 +96,8 @@ class Context:
         key = (platform, what)
         if key in self.found:
             return self.found[key]
+        if key in self.unreachable:
+            raise Missing(self.unreachable[key])
         if key in self.broken:
             raise NotReady(f"the step that finds a {what} didn't pass")
         if key not in self.looked:
@@ -132,6 +137,8 @@ class Step:
     """The delete that cleans up what it made, run at the end unless a step deleted it already."""
     listed_by: Callable | None = None
     """The listing that shows what it made, read until it does before later steps act on it."""
+    waive_on: Mapping[str, str] = field(default_factory=dict)
+    """Meta refusals that mean the test setup can't cover the operation: text in the refusal, and the waiver."""
 
     @property
     def name(self) -> str:
@@ -164,6 +171,7 @@ def run_step(step: Step, ctx: Context, run: Run, *, pacer: "Pacer | None" = None
         kwargs = step.args(ctx)
     except Missing as e:
         run.waive(step.name, str(e))
+        ctx.unreachable.update({(step.platform, what): str(e) for what in step.keep})
         return Outcome("waived", str(e))
     except NotReady as e:
         _broken(step, ctx)
@@ -172,6 +180,14 @@ def run_step(step: Step, ctx: Context, run: Run, *, pacer: "Pacer | None" = None
     try:
         with pace:
             result = step.op(**kwargs, asset=asset)
+    except SkitError as e:
+        if reason := next((why for text, why in step.waive_on.items() if text in str(e)), None):
+            run.waive(step.name, reason)
+            ctx.unreachable.update({(step.platform, what): reason for what in step.keep})
+            return Outcome("waived", reason)
+        run.failed(step.name, e)
+        _broken(step, ctx)
+        return Outcome("failed", f"{step.id}: {type(e).__name__}: {e}")
     except Exception as e:  # noqa: BLE001  -- a model that can't read Meta's answer is a live finding too
         run.failed(step.name, e)
         _broken(step, ctx)
