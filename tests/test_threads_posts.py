@@ -420,6 +420,22 @@ def test_a_publish_that_fails_unclearly_says_what_to_check(capsys, logged_in, fa
     assert len([call for call in fake_graph.calls if call.url.path.endswith("/threads_publish")]) == 1
 
 
+def test_a_publish_call_without_an_answer_says_it_may_have_gone_out(capsys, logged_in, fake_graph):
+    fake_graph.on("POST", CREATE, {"id": CONTAINER})
+    fake_graph.on("GET", f"{TH}/{CONTAINER}", {"status": "FINISHED"})
+    fake_graph.respond("POST", PUBLISH, httpx.ReadTimeout("slow"))
+
+    code, envelope = run(capsys, "th", "post", "create", "--text", "Hi")
+
+    check = f"skit th post list --limit 3 --as {TH_ID}"
+    assert (code, envelope["error"]["details"]["check"]) == (7, check)
+    assert envelope["error"]["message"] == (
+        f"No clear answer came back, so it may have gone out. Look at `{check}` before sending again."
+    )
+    writes = json.loads((logged_in / "state" / "writes.json").read_text())["writes"]
+    assert [entry["kind"] for entry in writes] == ["publish"]
+
+
 def test_a_post_published_but_not_read_back_says_so(capsys, logged_in, fake_graph):
     fake_graph.on("POST", CREATE, {"id": CONTAINER})
     fake_graph.on("GET", f"{TH}/{CONTAINER}", {"status": "FINISHED"})

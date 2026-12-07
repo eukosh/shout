@@ -163,6 +163,20 @@ def test_a_publish_call_is_never_retried_and_says_what_to_check(capsys, logged_i
     assert len(fake_graph.calls) == 1
 
 
+def test_a_publish_call_without_an_answer_says_it_may_have_gone_out(capsys, logged_in, fake_graph):
+    fake_graph.respond("POST", FEED, httpx.ReadTimeout("slow"))
+
+    code, result = run(capsys, "fb", "post", "create", "--text", "Hello")
+
+    check = f"skit fb post list --limit 3 --as {PAGE_ID}"
+    assert (code, result["error"]["details"]["check"]) == (7, check)
+    assert result["error"]["message"] == (
+        f"No clear answer came back, so it may have gone out. Look at `{check}` before sending again."
+    )
+    writes = json.loads((logged_in / "state" / "writes.json").read_text())["writes"]
+    assert [entry["kind"] for entry in writes] == ["publish"]
+
+
 def ahead(**span: float) -> tuple[str, str]:
     """A time this far ahead: as --schedule takes it (ISO, UTC) and as Meta takes it (unix seconds)."""
     at = datetime.now(UTC).replace(microsecond=0) + timedelta(**span)

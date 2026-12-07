@@ -104,12 +104,8 @@ def _ledgered[R](
         ledger.limited(asset, op_info.pacing, e)
         if op_info.pacing and _may_have_landed(e):
             ledger.wrote(asset, op_info.pacing)
-            unclear = "check" not in e.details and not e.details.get("sent")
-            if unclear and (check := check_command(op_info, arguments(), asset.id)):
-                raise type(e)(
-                    f"No clear answer came back, so it may have gone out. Look at `{check}` before sending again.",
-                    details={**e.details, "check": check},
-                ) from e
+            if reworded := _unclear(e, lambda: check_command(op_info, arguments(), asset.id)):
+                raise reworded from e
         raise
     except Exception as e:
         if not op_info.pacing:
@@ -130,14 +126,53 @@ def _ledgered[R](
     return result
 
 
+TRANSPORT = ("meta_unavailable", "meta_unreachable")
+"""Reasons of a request that got no answer from Meta."""
+
+
+def _unclear(error: SkitError, default_check: Callable[[], str | None]) -> SkitError | None:
+    """`error` reworded for a write that may have gone out, so its message doesn't say to retry; None keeps it."""
+    transport = isinstance(error, NetworkError | TimedOut) and error.reason in TRANSPORT
+    if sent := error.details.get("sent"):
+        if not transport:
+            return None
+        ids = ", ".join(map(str, sent))
+        if error.reason == "meta_unreachable":
+            message = (
+                f"Meta couldn't be reached for the rest, so it wasn't sent. Already sent: {ids}; send only the rest."
+            )
+        else:
+            message = (
+                f"No clear answer came back for the next part, so it may have gone out too. Already sent: {ids}; "
+                "look at the conversation before sending the rest."
+            )
+        return type(error)(message, details=error.details)
+    if not transport and "check" in error.details:
+        return None
+    if check := error.details.get("check") or default_check():
+        return type(error)(
+            f"No clear answer came back, so it may have gone out. Look at `{check}` before sending again.",
+            details={**error.details, "check": check},
+        )
+    return None
+
+
 def _may_have_landed(error: SkitError) -> bool:
-    """A write that went out in part, or whose outcome is unknown: no answer came, or the error says what to check."""
+    """A write that went out in part, or whose outcome is unknown: no answer came, or the error says what to check.
+
+    What the write as a whole did (`sent`, `published`, a `check` attached once a public step went out) outranks
+    what the failing request did: `meta_unreachable` only says that one request never left.
+    """
     if error.details.get("sent"):
         return True
-    # tunnel_failed: Meta never got the file; meta_unreachable: the request never left.
-    if error.reason in ("tunnel_failed", "meta_unreachable") or error.details.get("published") is False:
+    # tunnel_failed: Meta never got the file.
+    if error.details.get("published") is False or error.reason == "tunnel_failed":
         return False
-    return isinstance(error, NetworkError | TimedOut) or "check" in error.details
+    if "check" in error.details:
+        return True
+    if error.reason == "meta_unreachable":
+        return False
+    return isinstance(error, NetworkError | TimedOut)
 
 
 def check_command(op_info: OperationInfo, arguments: dict[str, Any], asset_id: str) -> str | None:

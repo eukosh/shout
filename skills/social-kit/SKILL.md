@@ -61,7 +61,7 @@ Failures, by exit code, `type` and `details.reason`:
 | 6 | `messaging_disabled` | tell the user to turn on messaging in the Page settings |
 | 6 | `duplicate_post` | Meta saw it as a repeat: vary the text |
 | 6 | `role_required`, others | report the message and any `details.note` |
-| 7 | `network` | reads: retry once; writes: run `details.check` first, or retry once if there is none (`meta_unreachable` sent nothing) |
+| 7 | `network` | reads: retry once. Writes: retry once only when the error has neither `details.check` nor `details.sent`; with `details.check`, run it first; with `details.sent`, send only what isn't in it |
 | 8 | `confirmation_required` | a delete: show the user `details` (what would go), and after a yes run `details.rerun` |
 | 10 | `timeout`: `container_abandoned` | Meta was still processing the media; run `details.check` and rerun only if the post isn't there |
 

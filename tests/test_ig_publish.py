@@ -189,6 +189,22 @@ def test_the_publish_call_is_never_retried_and_says_what_to_check(capsys, logged
     assert [call.url.path for call in fake_graph.calls].count(f"/v26.0/{IG_ID}/media_publish") == 1
 
 
+def test_a_publish_call_without_an_answer_says_it_may_have_gone_out(capsys, logged_in, fake_graph):
+    fake_graph.on("POST", CREATE, {"id": CONTAINER})
+    fake_graph.on("GET", f"{GRAPH}/{CONTAINER}", {"status_code": "FINISHED"})
+    fake_graph.respond("POST", PUBLISH, httpx.ReadTimeout("slow"))
+
+    code, result, _ = run(capsys, "ig", "post", "create", PHOTO_URL)
+
+    check = f"skit ig post list --limit 3 --as {IG_ID}"
+    assert (code, result["error"]["details"]["check"]) == (7, check)
+    assert result["error"]["message"] == (
+        f"No clear answer came back, so it may have gone out. Look at `{check}` before sending again."
+    )
+    writes = json.loads((logged_in / "state" / "writes.json").read_text())["writes"]
+    assert [entry["kind"] for entry in writes] == ["publish"]
+
+
 def test_polling_backs_off_from_2_s_to_15_s(capsys, logged_in, fake_graph, clock):
     fake_graph.on("POST", CREATE, {"id": CONTAINER})
     waiting = httpx.Response(200, json={"status_code": "IN_PROGRESS"})
