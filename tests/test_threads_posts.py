@@ -603,3 +603,15 @@ def test_a_ghost_post_that_fails_unclearly_points_at_the_ghost_list(capsys, logg
 
     assert code == 7
     assert envelope["error"]["details"]["check"] == f"skit th post list --ghost --limit 3 --as {TH_ID}"
+
+
+def test_a_ghost_post_whose_answer_cant_be_read_points_at_the_ghost_list(capsys, logged_in, fake_graph):
+    fake_graph.on("POST", CREATE, {"id": CONTAINER})
+    fake_graph.on("GET", f"{TH}/{CONTAINER}", {"status": "FINISHED"})
+    fake_graph.on("POST", PUBLISH, {"weird": True})
+
+    code, envelope = run(capsys, "th", "post", "create", "--text", "Hi", "--ghost")
+
+    check = f"skit th post list --ghost --limit 3 --as {TH_ID}"
+    assert (code, envelope["error"]["details"]) == (1, {"reason": "answer_unreadable", "check": check})
+    assert f"Look at `{check}`" in envelope["error"]["message"]

@@ -2,7 +2,7 @@ from ...core import assets, insights, pages
 from ...core.errors import READ_BACK_FAILED, Forbidden, InvalidRequest, NetworkError, NotFound
 from ...core.insights import Insights
 from ...core.models import ActingAsset
-from ...core.operation import operation
+from ...core.operation import operation, set_check
 from ...meta.errors import FINAL_HINT
 from ...meta.pages import edge
 from .. import PLATFORM, deletes, graph, reach
@@ -203,7 +203,9 @@ def create_reply(
     to = post_id(target, EITHER)
     quoted = post_id(quote, EITHER) if quote is not None else None
     try:
-        done = publish(ready, check=f"{CHECK} --as {assets.current().id}", reply_to_id=to, quote_post_id=quoted)
+        done = publish(
+            ready, check=set_check(f"{CHECK} --as {assets.current().id}"), reply_to_id=to, quote_post_id=quoted
+        )
     except (NotFound, Forbidden) as e:
         raise reach.beyond(e) from e
     return _read_back(

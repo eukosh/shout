@@ -12,7 +12,7 @@ from ...core.errors import READ_BACK_FAILED, InvalidRequest, NetworkError, NotFo
 from ...core.insights import Insights
 from ...core.media import Media
 from ...core.models import ActingAsset
-from ...core.operation import operation
+from ...core.operation import operation, set_check
 from ...meta import insights as meta_insights
 from ...meta.pages import edge, following
 from .. import PLATFORM, deletes, graph, likes, videos
@@ -284,7 +284,7 @@ def create_post(
     when = _schedule(schedule, kind=kind or "post")
     timing = {} if when is None else {"published": "false", "scheduled_publish_time": when}
     alts = [*(alt_text or []), *[None] * len(items)]
-    check = f"skit fb post list{' --scheduled' if when else ''} --limit 3 --as {asset.id}"
+    check = set_check(f"skit fb post list{' --scheduled' if when else ''} --limit 3 --as {asset.id}")
     try:
         if video and kind == "reel":
             created = videos.reel(

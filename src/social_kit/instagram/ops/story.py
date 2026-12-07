@@ -5,7 +5,7 @@ from ...core.errors import READ_BACK_FAILED, InvalidRequest, SkitError
 from ...core.insights import Insights
 from ...core.media.tunnel import Tunnel
 from ...core.models import ActingAsset
-from ...core.operation import operation
+from ...core.operation import operation, set_check
 from ...meta import containers
 from ...meta import insights as meta_insights
 from ...meta.pages import edge
@@ -54,13 +54,13 @@ def create_story(media: str) -> WrittenStory:
     asset = assets.current()
     items = media_slot.items([media])
     kind = items[0].kind
+    check = set_check(f"{CHECK} --as {asset.id}")
     with Tunnel() as tunnel:
         urls = tunnel.urls(items)
         source = {"image_url": urls[0]} if kind == "image" else {"video_url": urls[0]}
         container = containers.create(
             graph, f"/{asset.id}/media", tunnel=tunnel, urls=urls, media_type="STORIES", **source
         )
-        check = f"{CHECK} --as {asset.id}"
         containers.wait(graph, container, kind=kind, tunnel=tunnel, urls=urls, check=check)
         published = publishing.publish(container, check=check)
     try:

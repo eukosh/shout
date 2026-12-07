@@ -55,6 +55,18 @@ def running() -> OperationInfo | None:
     return _running.get()
 
 
+_check: ContextVar[str | None] = ContextVar("social_kit_check", default=None)
+
+
+def set_check(check: str) -> str:
+    """Make `check` what this call's paced write points at when its outcome is unknown; returns it.
+
+    For a check that depends on the arguments in a way a `check=` template can't say (`--scheduled`, `--ghost`).
+    """
+    _check.set(check)
+    return check
+
+
 def operation[**P, R](
     *,
     platform: Platform,
@@ -98,13 +110,18 @@ def _ledgered[R](
     A paced write whose outcome is unknown says where to look before sending it again.
     """
     pacing = ledger.before(asset, op_info.pacing) if op_info.pacing else None
+    checked = _check.set(None)
+
+    def default_check() -> str | None:
+        return _check.get() or check_command(op_info, arguments(), asset.id)
+
     try:
         result = call()
     except SkitError as e:
         ledger.limited(asset, op_info.pacing, e)
         if op_info.pacing and _may_have_landed(e):
             ledger.wrote(asset, op_info.pacing)
-            if reworded := _unclear(e, lambda: check_command(op_info, arguments(), asset.id)):
+            if reworded := _unclear(e, default_check):
                 raise reworded from e
         raise
     except Exception as e:
@@ -112,13 +129,15 @@ def _ledgered[R](
             raise
         # A bug or an answer in a shape skit doesn't know, most likely after Meta took the write.
         ledger.wrote(asset, op_info.pacing)
-        check = check_command(op_info, arguments(), asset.id)
+        check = default_check()
         look = f"Look at `{check}` before sending again." if check else "Look before sending it again."
         raise SkitError(
             f"Meta's answer couldn't be read ({type(e).__name__}: {e}), so the write may have gone out. {look}",
             reason="answer_unreadable",
             details={"check": check} if check else None,
         ) from e
+    finally:
+        _check.reset(checked)
     if op_info.pacing:
         ledger.wrote(asset, op_info.pacing)
         if isinstance(result, Written):

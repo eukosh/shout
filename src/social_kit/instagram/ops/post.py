@@ -11,7 +11,7 @@ from ...core.errors import READ_BACK_FAILED, InvalidRequest, NotFound, SkitError
 from ...core.insights import Insights
 from ...core.media.tunnel import Tunnel
 from ...core.models import ActingAsset
-from ...core.operation import operation
+from ...core.operation import operation, set_check
 from ...meta import containers
 from ...meta import insights as meta_insights
 from ...meta.pages import edge, stamped
@@ -238,7 +238,7 @@ def create_post(
         urls = tunnel.urls(found)
         labels = {"caption": caption, "is_ai_generated": "true" if ai_generated else None, **added}
         create = functools.partial(containers.create, graph, f"/{asset.id}/media", tunnel=tunnel)
-        check = f"{CHECK} --as {asset.id}"
+        check = set_check(f"{CHECK} --as {asset.id}")
         wait = functools.partial(containers.wait, graph, tunnel=tunnel, check=check)
         if kind == "photo":
             container = create(

@@ -294,6 +294,25 @@ def test_a_write_without_a_check_of_its_own_gets_its_nouns_listing(logged_in, re
     assert raised.value.details["check"] == f"skit ig post list --limit 3 --as {IG_ID}"
 
 
+def test_the_check_a_write_builds_as_it_runs_wins_for_that_call_only(logged_in, registry):
+    from social_kit.core.errors import NetworkError
+    from social_kit.core.operation import set_check
+
+    @operation(platform=PLATFORM, noun="post", verb="poke", safety="write", pacing="reply")
+    def poke(post: str, *, scheduled: bool = False) -> None:
+        if scheduled:
+            set_check("skit ig post list --scheduled")
+        raise NetworkError("Could not reach Meta (ReadTimeout). Retry later.", reason="meta_unavailable")
+
+    with pytest.raises(NetworkError) as raised:
+        poke("1", scheduled=True)
+    assert raised.value.details["check"] == "skit ig post list --scheduled"
+
+    with pytest.raises(NetworkError) as raised:
+        poke("1")
+    assert raised.value.details["check"] == f"skit ig post list --limit 3 --as {IG_ID}"
+
+
 def test_a_write_whose_error_names_a_check_is_recorded(logged_in, registry):
     from social_kit.core.errors import SkitError
 

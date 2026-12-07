@@ -406,3 +406,14 @@ def test_a_scheduled_post_that_fails_unclearly_points_at_the_scheduled_list(caps
     code, result = run(capsys, "fb", "post", "create", "--text", "Soon", "--schedule", schedule)
 
     assert (code, result["error"]["details"]["check"]) == (7, f"skit fb post list --scheduled --limit 3 --as {PAGE_ID}")
+
+
+def test_a_scheduled_post_whose_answer_cant_be_read_points_at_the_scheduled_list(capsys, logged_in, fake_graph):
+    fake_graph.on("POST", FEED, {"weird": True})
+    schedule, _ = ahead(days=3)
+
+    code, result = run(capsys, "fb", "post", "create", "--text", "Soon", "--schedule", schedule)
+
+    check = f"skit fb post list --scheduled --limit 3 --as {PAGE_ID}"
+    assert (code, result["error"]["details"]) == (1, {"reason": "answer_unreadable", "check": check})
+    assert f"Look at `{check}`" in result["error"]["message"]
