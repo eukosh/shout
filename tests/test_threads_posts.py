@@ -118,6 +118,17 @@ def test_post_list_prints_your_posts_newest_first_with_kind_and_url(capsys, logg
     assert (params["limit"], "since" in params, "text" in params["fields"].split(",")) == ("5", True, True)
 
 
+@pytest.mark.parametrize("changed", [["--since", "400d"], ["--until", "1d"]], ids=lambda changed: changed[0])
+def test_a_list_cursor_is_refused_under_another_time_span(capsys, logged_in, fake_graph, changed):
+    fake_graph.on("GET", LIST, graph_page([th_post("1", "AAA")], after="A", edge=f"{TH_ID}/threads"))
+    _, first = run(capsys, "th", "post", "list", "--limit", "1")
+
+    code, result = run(capsys, "th", "post", "list", *changed, "--cursor", first["next_cursor"])
+
+    assert (code, result["error"]["details"]["reason"]) == (2, "invalid_cursor")
+    assert len(fake_graph.calls) == 1
+
+
 def test_post_get_by_id_reads_that_post(capsys, logged_in, fake_graph):
     fake_graph.on("GET", f"{TH}/{POST}", th_post(POST, media_type="IMAGE", alt_text="A horse"))
 

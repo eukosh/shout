@@ -53,6 +53,11 @@ def logged_in(config_dir):
     return config_dir
 
 
+def ledger_writes(config_dir) -> list:
+    ledger = config_dir / "state" / "writes.json"
+    return json.loads(ledger.read_text())["writes"] if ledger.exists() else []
+
+
 def status(video_status: str = "ready", **phases) -> dict:
     return {"id": VIDEO, "status": {"video_status": video_status, **phases}}
 
@@ -112,6 +117,24 @@ def multipart(request: httpx.Request) -> dict[str, tuple[str | None, bytes]]:
         part.get_param("name", header="content-disposition"): (part.get_filename(), part.get_payload(decode=True))
         for part in message.iter_parts()
     }
+
+
+def test_a_reel_meta_answers_false_at_the_finish_is_an_error_without_waiting(capsys, logged_in, fake_graph, clock):
+    fake_graph.respond(
+        "POST",
+        REELS,
+        httpx.Response(200, json={"video_id": VIDEO, "upload_url": f"https://{RUPLOAD}/{VIDEO}"}),
+        httpx.Response(200, content=b"false"),
+    )
+    fake_graph.on("POST", f"{RUPLOAD}/{VIDEO}", {"success": True})
+
+    code, result = run(capsys, "fb", "post", "create", CLIP_URL, "--reel")
+
+    assert code == 1
+    assert "did not post the reel" in result["error"]["message"]
+    assert result["error"]["details"]["check"] == f"skit fb post list --limit 3 --as {PAGE_ID}"
+    assert not calls(fake_graph, "GET", f"{GRAPH}/{VIDEO}")
+    assert ledger_writes(logged_in) == []
 
 
 def test_a_wide_local_video_is_long_form_sent_in_the_chunks_meta_asks_for(capsys, logged_in, fake_graph, clock):

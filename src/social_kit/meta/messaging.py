@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from ..core import assets, downloads, pages
+from ..core import assets, downloads, pages, times
 from ..core.deletes import preview
 from ..core.errors import InvalidRequest, NotFound, SkitError
 from ..core.media import Media
@@ -61,10 +61,11 @@ class Inbox:
 
 
 def conversations(
-    inbox: Inbox, *, limit: int, cursor: str | None, waiting: bool, since: datetime | None, unread: bool = False
+    inbox: Inbox, *, limit: int, cursor: str | None, waiting: bool, since: str | None, unread: bool = False
 ) -> pages.Listing[dict]:
     """Newest activity first. `waiting`: their message is the last; `unread`: Meta counts it unread."""
     asset = assets.current()
+    start = times.parse(since) if since else None
 
     def reader(fields: str) -> pages.Fetch:
         return edge(inbox.graph, "/me/conversations", platform=inbox.platform, fields=fields)
@@ -76,7 +77,7 @@ def conversations(
         items = []
         for raw in page.items:
             found = conversation(raw, asset)
-            if since and found["updated_time"] and found["updated_time"] < since:
+            if start and found["updated_time"] and found["updated_time"] < start:
                 return pages.Page(items, None)  # newest first: everything after is older still
             if waiting and not found["waiting"]:
                 continue
@@ -85,7 +86,9 @@ def conversations(
             items.append(found)
         return pages.Page(items, page.resume)
 
-    return pages.read(filtered, listing=f"{inbox.platform} dm list", limit=limit, cursor=cursor, cap=LIST_CAP)
+    # since as given: a span like 3d resolves to another time on each call.
+    listing = f"{inbox.platform} dm list {waiting} {unread} {since}"
+    return pages.read(filtered, listing=listing, limit=limit, cursor=cursor, cap=LIST_CAP)
 
 
 def _unread_fallback(reader: Callable[[str], pages.Fetch], inbox: Inbox) -> pages.Fetch:

@@ -55,7 +55,7 @@ def create_story(media: str, *, ai_generated: bool = False) -> WrittenStory:
             post, media_id = videos.story(asset.id, item, check=check, is_ai_generated="true" if ai_generated else None)
         else:
             media_id = str(_photo(asset.id, item)["id"])
-            answer = graph.post(f"/{asset.id}/photo_stories", photo_id=media_id)
+            answer = videos.posted(graph.post(f"/{asset.id}/photo_stories", photo_id=media_id), "story", check)
             post = str(answer.get("post_id") or media_id)
     except NetworkError as e:
         raise NetworkError(str(e), reason=e.reason, details={**e.details, "check": check}) from e

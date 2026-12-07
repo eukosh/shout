@@ -8,7 +8,7 @@ import pytest
 
 from social_kit.cli import main
 
-from .fakes import FB_COMMENT, FB_POST, PAGE_ID, fb_comment, fb_post, graph_page, write_login
+from .fakes import FB_COMMENT, FB_POST, PAGE_ID, fb_comment, fb_post, graph_page, meta_error, write_login
 from .test_fb_video import VIDEO, reel_flow
 
 GRAPH = "graph.facebook.com/v26.0"
@@ -441,6 +441,36 @@ def test_a_collaborator_invite_meta_refuses_leaves_the_reel_up_with_a_note(capsy
     assert result["id"] == VIDEO
     assert "invited" not in result
     assert FRIEND in result["note"]
+
+
+def test_a_block_from_meta_stops_the_invites_and_is_recorded(capsys, logged_in, fake_graph, clock):
+    reel_flow(fake_graph)
+    friends = [FRIEND, "120000000000002", "120000000000003"]
+    fake_graph.respond(
+        "POST",
+        f"{GRAPH}/{VIDEO}/collaborators",
+        httpx.Response(200, json={"success": True}),
+        meta_error(368, "You're temporarily blocked."),
+    )
+
+    code, result = run(
+        capsys,
+        "fb",
+        "post",
+        "create",
+        "https://cdn.example/clip.mp4",
+        "--reel",
+        *[arg for friend in friends for arg in ("--collaborator", friend)],
+    )
+
+    assert code == 0
+    assert result["id"] == VIDEO
+    assert result["invited"] == [FRIEND]
+    assert len([call for call in fake_graph.calls if call.url.path.endswith("/collaborators")]) == 2
+    assert "120000000000002" in result["note"] and "temporarily blocked" in result["note"]
+    assert "120000000000003" in result["note"]
+    [limit] = json.loads((logged_in / "state" / "writes.json").read_text())["limits"]
+    assert (limit["asset"], limit["reason"]) == (PAGE_ID, "blocked_by_meta")
 
 
 @pytest.mark.parametrize(

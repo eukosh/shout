@@ -4,7 +4,7 @@ import re
 from datetime import UTC, datetime, timedelta
 from typing import Literal
 
-from ...core import assets, inputs, insights, links, pages, times
+from ...core import assets, inputs, insights, ledger, links, pages, times
 from ...core import deletes as core_deletes
 from ...core import media as media_slot
 from ...core.assets import Asset
@@ -96,7 +96,7 @@ def list_posts(
         if start and end and start >= end:
             raise InvalidRequest("since must be before until.")
         fetch = pages.back_to(_published(asset.id, start, end, expansions), start, _created)
-        listing = "facebook post list"
+        listing = f"facebook post list {since} {until}"
     names = [name for _, group in expansions.values() for name in group]
     with meta_insights.refusals(names, fb_insights.POST, "fb post list") if names else contextlib.nullcontext():
         read = pages.read(fetch, listing=listing, limit=limit, cursor=cursor, cap=PAGE_CAP)
@@ -133,51 +133,65 @@ def _item_insights(item: dict, expansions: Expansions) -> dict | None:
 def _published(page_id: str, since: datetime | None, until: datetime | None, expansions: Expansions) -> pages.Fetch:
     """Posts and reels merged newest first.
 
-    Meta pages each edge on its own, so the merge pages by time instead: a page resumes `until` the time of
-    the oldest item it returned, skipping the ids already returned at that time. An edge is done once it has
-    nothing further and every item it gave was returned.
+    Meta pages each edge on its own, so the merge gives the newest item either edge holds, and reads an edge's
+    next page before passing over it. Each edge resumes `until` the time of the last item it gave, skipping the
+    ids it gave at that time. An edge is done once it has nothing further and every item it gave was returned.
     """
     fields_of = {source: fields for source, (_, fields) in SOURCES.items()}
     for source, (key, names) in expansions.items():
         fields_of[source] += f",{meta_insights.expanded(names, key)}"
 
     def fetch(resume: pages.Resume | None, count: int) -> pages.Page[dict]:
-        resume = resume or {}
-        before = resume.get("until", until and int(until.timestamp()))
-        skip, done = set(resume.get("skip", [])), set(resume.get("done", []))
-        found: list[tuple[str, dict]] = []
-        more: dict[str, bool] = {}
-        for source, (path, _) in SOURCES.items():
-            if source in done:
-                continue
-            asked = {"fields": fields_of[source], "limit": min(count + len(skip), PAGE_CAP)}
-            data = graph.get(
-                f"/{page_id}/{path}",
-                **asked,
-                **({"since": int(since.timestamp())} if since else {}),
-                **({"until": before} if before is not None else {}),
-            )
+        start = {"until": until and int(until.timestamp()), "skip": []}
+        at: dict[str, dict] = resume.get("at", {}) if resume else dict.fromkeys(SOURCES, start)
+        held: dict[str, list[dict]] = {source: [] for source in at}
+        seen = {source: set(position["skip"]) for source, position in at.items()}
+        # Where Meta says each edge goes on: absent until the edge is read, None once nothing follows.
+        links: dict[str, pages.Resume | None] = {}
+
+        def read(source: str) -> None:
+            path, position = SOURCES[source][0], at[source]
+            asked = {"fields": fields_of[source], "limit": min(count + len(position["skip"]), PAGE_CAP)}
+            bounds = {"since": since and int(since.timestamp()), "until": position["until"]}
+            query = links.get(source) or {key: value for key, value in bounds.items() if value is not None}
             # Meta may answer an empty page that still links on.
-            for _ in range(EMPTY_HOPS):
-                if data.get("data") or not (link := following(data)):
+            for _ in range(1 + EMPTY_HOPS):
+                data = graph.get(f"/{page_id}/{path}", **asked, **query)
+                new = [item for item in data.get("data") or [] if item["id"] not in seen[source]]
+                links[source] = following(data)
+                if new or not (query := links[source]):
                     break
-                data = graph.get(f"/{page_id}/{path}", **asked, **link)
-            more[source] = bool((data.get("paging") or {}).get("next"))
-            found += [(source, item) for item in data.get("data") or [] if item["id"] not in skip]
-        found.sort(key=lambda pair: (_created(pair[1]), pair[1]["id"]), reverse=True)
-        taken, left = found[:count], found[count:]
-        done |= {source for source, has_more in more.items() if not has_more and all(s != source for s, _ in left)}
-        if done >= set(SOURCES) or not taken:
-            return pages.Page([item for _, item in taken], None)
-        oldest = int(_created(taken[-1][1]).timestamp())
-        at_oldest = [item["id"] for _, item in taken if int(_created(item).timestamp()) == oldest]
-        carried = list(skip) if before == oldest else []
-        return pages.Page(
-            [item for _, item in taken],
-            {"until": oldest, "skip": sorted({*carried, *at_oldest}), "done": sorted(done)},
-        )
+            if not new:
+                links[source] = None
+            seen[source] |= {item["id"] for item in new}
+            held[source] = sorted([*held[source], *new], key=_order, reverse=True)
+
+        given: list[tuple[str, dict]] = []
+        while len(given) < count:
+            for source in at:
+                if not held[source] and links.get(source, {}) is not None:
+                    read(source)
+            if not (ready := [source for source, items in held.items() if items]):
+                break
+            source = max(ready, key=lambda edge: _order(held[edge][0]))
+            given.append((source, held[source].pop(0)))
+        after = {}
+        for source, position in at.items():
+            if not held[source] and source in links and links[source] is None:
+                continue
+            if mine := [item for edge, item in given if edge == source]:
+                oldest = int(_created(mine[-1]).timestamp())
+                carried = position["skip"] if position["until"] == oldest else []
+                at_oldest = [item["id"] for item in mine if int(_created(item).timestamp()) == oldest]
+                position = {"until": oldest, "skip": sorted({*carried, *at_oldest})}
+            after[source] = position
+        return pages.Page([item for _, item in given], {"at": after} if after else None)
 
     return fetch
+
+
+def _order(item: dict) -> tuple[datetime, str]:
+    return _created(item), item["id"]
 
 
 def _created(item: dict) -> datetime:
@@ -320,7 +334,7 @@ def create_post(
         written = _read_back(
             created, node="video", kind=kind, message=message, title=title, scheduled_publish_time=when
         )
-        return _invite(written, invites)
+        return _invite(asset, written, invites)
     kind = "photo" if items else "link" if link else "text"
     return _read_back(created, node="post", kind=kind, message=message, scheduled_publish_time=when)
 
@@ -365,18 +379,27 @@ def _check_extras(kind: str | None, *, place: str | None, collaborators: list[st
     return invites
 
 
-def _invite(written: WrittenPost, invites: list[str]) -> WrittenPost:
-    """Invite each Page to collaborate on the published reel; one Meta refuses leaves the reel up, with a note."""
+def _invite(asset: Asset, written: WrittenPost, invites: list[str]) -> WrittenPost:
+    """Invite each Page to collaborate on the published reel; one Meta refuses leaves the reel up, with a note.
+
+    A limit or block from Meta stops the invites there and is recorded in the ledger.
+    """
     if not invites:
         return written
-    invited, failed = [], []
-    for page in invites:
+    invited, failed, left = [], [], []
+    for n, page in enumerate(invites):
         try:
             graph.post(f"/{written.id}/collaborators", target_id=page)
             invited.append(page)
         except SkitError as e:
             failed.append(f"{page} ({e})")
+            if e.reason in ledger.LIMITS:
+                ledger.limited(asset, "publish", e)
+                left = invites[n + 1 :]
+                break
     note = f"Published, but inviting {'; '.join(failed)} failed." if failed else None
+    if left:
+        note = f"{note} Not invited, as Meta asked to stop: {', '.join(left)}."
     notes = " ".join(filter(None, [written.note, note])) or None
     return written.model_copy(update={"invited": invited or None, "note": notes})
 

@@ -1,7 +1,9 @@
 """`skit fb page|post|comment ...`: the Page, its posts and reels, and comments on them."""
 
 import json
+from datetime import datetime
 
+import httpx
 import pytest
 
 from social_kit.cli import main
@@ -92,7 +94,7 @@ def test_post_list_merges_posts_and_reels_newest_first(capsys, logged_in, fake_g
     assert "next_cursor" not in result
 
 
-def test_post_list_pages_on_from_the_oldest_item_returned(capsys, logged_in, fake_graph):
+def test_post_list_pages_each_edge_on_from_its_last_item_returned(capsys, logged_in, fake_graph):
     newest, middle = (
         fb_post(f"{PAGE_ID}_3", "2026-11-30T10:00:00+0000"),
         fb_post(f"{PAGE_ID}_2", "2026-11-28T10:00:00+0000"),
@@ -110,9 +112,65 @@ def test_post_list_pages_on_from_the_oldest_item_returned(capsys, logged_in, fak
     assert code == 0
     assert [item["id"] for item in second["items"]] == [f"{PAGE_ID}_2"]
     assert "next_cursor" not in second
-    # The reel was the oldest returned: the next page reads up to its time, and the reels edge is done.
-    assert fake_graph.params["until"] == "1795946400"
+    # Each edge reads on from the last item it gave, and the reels edge is done.
+    assert fake_graph.params["until"] == "1796032800"
     assert [call.url.path for call in fake_graph.calls[2:]] == [f"/v26.0/{PAGE_ID}/published_posts"]
+
+
+def timed_edge(items: list[dict], *, short_first: bool = False):
+    """An edge that honours `until` (inclusive) and `limit`; with `short_first`, its first answer is one item."""
+    calls = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        until = request.url.params.get("until")
+        rows = [item for item in items if until is None or epoch(item) <= int(until)]
+        limit = int(request.url.params.get("limit", 25))
+        page, more = (rows[:1], True) if short_first and len(calls) == 1 else (rows[:limit], len(rows) > limit)
+        body: dict = {"data": page}
+        if more:
+            body["paging"] = {"next": f"https://{GRAPH}/x?until={epoch(page[-1])}&limit={limit}"}
+        return httpx.Response(200, json=body)
+
+    return answer
+
+
+def epoch(item: dict) -> int:
+    return int(datetime.strptime(item["created_time"], "%Y-%m-%dT%H:%M:%S%z").timestamp())
+
+
+def day(n: int) -> str:
+    return f"2026-11-0{n}T10:00:00+0000"
+
+
+def test_post_list_merges_by_date_across_a_short_page(capsys, logged_in, fake_graph):
+    posts = [fb_post(f"{PAGE_ID}_{n}", day(n)) for n in (5, 4, 1)]
+    reels = [fb_reel(f"300{n}", day(n)) for n in (3, 2)]
+    fake_graph.respond("GET", POSTS, timed_edge(posts, short_first=True))
+    fake_graph.respond("GET", REELS, timed_edge(reels))
+
+    seen, cursor = [], None
+    for _ in range(5):
+        code, result = run(capsys, "fb", "post", "list", "--limit", "2", *(["--cursor", cursor] if cursor else []))
+        assert code == 0, result
+        seen += [item["created_time"][:10] for item in result["items"]]
+        if not (cursor := result.get("next_cursor")):
+            break
+
+    assert seen == [f"2026-11-0{n}" for n in (5, 4, 3, 2, 1)]
+
+
+@pytest.mark.parametrize("changed", [["--since", "400d"], ["--until", "1d"]], ids=lambda changed: changed[0])
+def test_post_list_cursor_is_refused_under_another_time_span(capsys, logged_in, fake_graph, changed):
+    fake_graph.on("GET", POSTS, graph_page([fb_post(), fb_post(f"{PAGE_ID}_2")], after="A"))
+    fake_graph.on("GET", REELS, graph_page([]))
+    _, first = run(capsys, "fb", "post", "list", "--limit", "1")
+    calls = len(fake_graph.calls)
+
+    code, result = run(capsys, "fb", "post", "list", *changed, "--cursor", first["next_cursor"])
+
+    assert (code, result["error"]["details"]["reason"]) == (2, "invalid_cursor")
+    assert len(fake_graph.calls) == calls
 
 
 def test_post_list_scheduled_reads_scheduled_posts(capsys, logged_in, fake_graph):

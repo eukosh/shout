@@ -30,6 +30,8 @@ BUDGET = 3
 """Publishes per platform in one run."""
 SPACING = ledger.SPACING
 """The skill's pacing defaults; a delete is spaced as a reply."""
+SHOW_WAIT, SHOW_EVERY = 60.0, 5.0
+"""How long, and how often, a listing is read for what a write made before it's given up on."""
 
 
 def enabled(environ: Mapping[str, str]) -> bool:
@@ -56,6 +58,8 @@ class Leftover(NamedTuple):
     delete: Callable
     platform: str
     id: str
+    unseen: str | None = None
+    """Set when what the write made never showed in its listing: its delete could only answer already gone."""
 
 
 @dataclass
@@ -66,6 +70,8 @@ class Context:
     settings: dict[str, str]
     found: dict[tuple[str, str], str] = field(default_factory=dict)
     broken: set[tuple[str, str]] = field(default_factory=set)
+    looked: set[tuple[str, str]] = field(default_factory=set)
+    """What a step of this session looked for and the account answered, found or not."""
     made: dict[tuple[str, str], str] = field(default_factory=dict)
     leftovers: list[Leftover] = field(default_factory=list)
     stamp: str = field(default_factory=lambda: datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC"))
@@ -89,6 +95,8 @@ class Context:
             return self.found[key]
         if key in self.broken:
             raise NotReady(f"the step that finds a {what} didn't pass")
+        if key not in self.looked:
+            raise NotReady(f"the step that finds a {what} didn't run in this session")
         raise Missing(f"the test {PLATFORMS[platform].asset_kind} has no {what}")
 
     def take(self, platform: str, what: str) -> str:
@@ -122,6 +130,8 @@ class Step:
     """A write's name for what it made (result.id), for later steps."""
     undo: Callable | None = None
     """The delete that cleans up what it made, run at the end unless a step deleted it already."""
+    listed_by: Callable | None = None
+    """The listing that shows what it made, read until it does before later steps act on it."""
 
     @property
     def name(self) -> str:
@@ -168,19 +178,43 @@ def run_step(step: Step, ctx: Context, run: Run, *, pacer: "Pacer | None" = None
         return Outcome("failed", f"{step.id}: {type(e).__name__}: {e}")
     if step.kind == "delete":
         ctx.leftovers = [left for left in ctx.leftovers if left.id not in kwargs.values()]
+    unseen = _unseen(step, result, asset, pacer) if step.listed_by else None
     if step.makes:
-        ctx.made[(step.platform, step.makes)] = result.id
+        if not unseen:
+            ctx.made[(step.platform, step.makes)] = result.id
         if step.undo:
-            ctx.leftovers.append(Leftover(step.undo, step.platform, result.id))
+            ctx.leftovers.append(Leftover(step.undo, step.platform, result.id, unseen))
     if step.check and (problem := step.check(result)):
         run.failed(step.name, Unexpected(problem))
         _broken(step, ctx)
         return Outcome("failed", f"{step.id}: {problem}")
     run.passed(step.name)
     for what, pick in step.keep.items():
+        ctx.looked.add((step.platform, what))
         if (value := pick(result)) is not None:
             ctx.found[(step.platform, what)] = value
     return Outcome("passed")
+
+
+def _unseen(step: Step, result: Any, asset: str, pacer: "Pacer | None") -> str | None:
+    """None once what the write made shows in its listing; else what to delete by hand."""
+    assert step.listed_by is not None
+    clock, sleep = (pacer.clock, pacer.sleep) if pacer else (time.monotonic, time.sleep)
+    ids = {result.id, getattr(result, "media_id", None)} - {None}
+    deadline = clock() + SHOW_WAIT
+    while True:
+        with contextlib.suppress(Exception):
+            listing = step.listed_by(asset=asset)
+            if any({item.id, getattr(item, "media_id", None)} & ids for item in listing.items):
+                return None
+        if clock() >= deadline:
+            break
+        sleep(SHOW_EVERY)
+    listing_name = operation_name(step.listed_by)
+    return (
+        f"{step.id}: {', '.join(sorted(ids))} never showed in `{listing_name}` within {SHOW_WAIT:.0f} s,"
+        " so it wasn't deleted. Delete it by hand."
+    )
 
 
 def _broken(step: Step, ctx: Context) -> None:
@@ -192,6 +226,10 @@ def clean_up(ctx: Context, run: Run, *, pacer: "Pacer | None" = None) -> list[Ou
     outcomes = []
     while ctx.leftovers:
         left = ctx.leftovers[-1]
+        if left.unseen:
+            outcomes.append(Outcome("failed", left.unseen))
+            ctx.leftovers.pop()
+            continue
         target = next(iter(inspect.signature(left.delete).parameters))
         step = Step(left.delete, lambda ctx, target=target, id=left.id: {target: id, "confirm": id})
         outcomes.append(run_step(step, ctx, run, pacer=pacer))

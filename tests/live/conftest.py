@@ -59,4 +59,6 @@ def writes(request, ctx, run, pacer):
     if not agreed:
         pytest.skip("the writes need a yes at a terminal; nothing was written")
     yield
-    harness.clean_up(ctx, run, pacer=pacer)
+    outcomes = harness.clean_up(ctx, run, pacer=pacer)
+    if failed := [outcome.message for outcome in outcomes if outcome.status == "failed"]:
+        pytest.fail("Cleanup left these behind:\n" + "\n".join(failed), pytrace=False)

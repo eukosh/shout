@@ -1,7 +1,7 @@
 import re
 from collections.abc import Callable
 
-from ...core import assets, inputs, pages, times
+from ...core import assets, inputs, pages
 from ...core import media as media_slot
 from ...core.models import ActingAsset
 from ...core.operation import operation
@@ -55,7 +55,7 @@ def list_conversations(
         cursor=cursor,
         waiting=waiting,
         unread=unread,
-        since=times.parse(since) if since else None,
+        since=since,
     )
     return pages.Listing(items=[_conversation(item) for item in found.items], next_cursor=found.next_cursor)
 
