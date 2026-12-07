@@ -1,7 +1,7 @@
 from ...core import assets, insights, pages
 from ...core import media as media_slot
 from ...core.assets import Asset
-from ...core.errors import InvalidRequest, SkitError
+from ...core.errors import READ_BACK_FAILED, InvalidRequest, SkitError
 from ...core.insights import Insights
 from ...core.media.tunnel import Tunnel
 from ...core.models import ActingAsset
@@ -65,7 +65,7 @@ def create_story(media: str) -> WrittenStory:
         published = publishing.publish(container, check=check)
     try:
         return _story(graph.get(f"/{published}", fields=FIELDS), asset, WrittenStory)
-    except SkitError:
+    except READ_BACK_FAILED:
         return WrittenStory(
             id=published,
             kind="photo" if kind == "image" else "video",

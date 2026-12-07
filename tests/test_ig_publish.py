@@ -122,6 +122,17 @@ def published(fake_graph, **overrides) -> None:
     fake_graph.on("GET", f"{GRAPH}/{POST}", ig_media(POST, **overrides))
 
 
+@pytest.mark.parametrize("read_back", [{"like_count": "lots"}, {"permalink": None, "id": None}], ids=["odd", "no-id"])
+def test_a_post_read_back_in_an_odd_shape_is_still_published(capsys, logged_in, fake_graph, read_back):
+    fake_graph.on("POST", CREATE, {"id": CONTAINER})
+    published(fake_graph, **read_back)
+
+    code, result, _ = run(capsys, "ig", "post", "create", PHOTO_URL)
+
+    assert (code, result["id"]) == (0, POST)
+    assert result["note"].startswith("Published, but reading it back failed")
+
+
 def test_a_url_is_published_as_given_without_a_tunnel(capsys, logged_in, fake_graph):
     fake_graph.on("POST", CREATE, {"id": CONTAINER})
     published(fake_graph, caption="Ranch day")

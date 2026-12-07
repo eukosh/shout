@@ -306,3 +306,29 @@ def test_a_write_whose_error_names_a_check_is_recorded(logged_in, registry):
 
     [entry] = ledger(logged_in)["writes"]
     assert entry["kind"] == "publish"
+
+
+def test_a_write_whose_answer_cant_be_read_may_have_gone_out(capsys, logged_in, fake_graph):
+    fake_graph.on("POST", f"{GRAPH}/{POST}/comments", {"unexpected": True})
+
+    code, error, _ = comment(capsys)
+
+    assert (code, error["error"]["type"]) == (1, "error")
+    assert error["error"]["details"] == {
+        "reason": "answer_unreadable",
+        "check": f"skit ig comment list {POST} --limit 3 --as {IG_ID}",
+    }
+    assert "KeyError" in error["error"]["message"]
+    assert "may have gone out" in error["error"]["message"]
+    [entry] = ledger(logged_in)["writes"]
+    assert entry["kind"] == "reply"
+
+
+def test_a_comment_read_back_in_an_odd_shape_still_returns_the_comment(capsys, logged_in, fake_graph):
+    fake_graph.on("GET", f"{GRAPH}/4", {"id": "4", "like_count": "lots"})
+
+    code, result, _ = comment(capsys)
+
+    assert code == 0
+    assert (result["id"], result["text"]) == ("4", "Thanks for the kind words!")
+    assert len(ledger(logged_in)["writes"]) == 1

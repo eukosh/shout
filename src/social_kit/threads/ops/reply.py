@@ -1,5 +1,5 @@
 from ...core import assets, insights, pages
-from ...core.errors import Forbidden, InvalidRequest, NetworkError, NotFound, SkitError
+from ...core.errors import READ_BACK_FAILED, Forbidden, InvalidRequest, NetworkError, NotFound
 from ...core.insights import Insights
 from ...core.models import ActingAsset
 from ...core.operation import operation
@@ -259,7 +259,7 @@ def _read_back(reply: str, known: dict, *, note: str) -> WrittenReply:
     asset = assets.current()
     try:
         return to_post(graph.get(f"/{reply}", fields=FIELDS), asset, WrittenReply)
-    except SkitError:
+    except READ_BACK_FAILED:
         return WrittenReply.model_validate(
             {
                 **known,

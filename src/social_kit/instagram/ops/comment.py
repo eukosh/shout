@@ -3,7 +3,7 @@ from typing import Literal
 
 from ...core import assets, inputs, links, pages
 from ...core import deletes as core_deletes
-from ...core.errors import InvalidRequest, SkitError
+from ...core.errors import READ_BACK_FAILED, InvalidRequest
 from ...core.models import ActingAsset
 from ...core.operation import operation
 from ...meta import messaging
@@ -178,10 +178,9 @@ def _set_hidden(comment: str, hidden: bool) -> WrittenComment:
 def _read_back(comment: str, known: dict) -> WrittenComment:
     """The comment as Meta now has it; what the write itself told us when reading it fails, as the write is done."""
     try:
-        data = graph.get(f"/{comment}", fields=FIELDS)
-    except SkitError:
-        data = {**known, "id": comment}
-    return _comment(data, assets.current(), WrittenComment)
+        return _comment(graph.get(f"/{comment}", fields=FIELDS), assets.current(), WrittenComment)
+    except READ_BACK_FAILED:
+        return _comment({**known, "id": comment}, assets.current(), WrittenComment)
 
 
 def comment_id(comment: str) -> str:

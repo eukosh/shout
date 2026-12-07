@@ -7,7 +7,7 @@ from typing import Literal
 from ...core import assets, insights, links, pages, times
 from ...core import deletes as core_deletes
 from ...core.assets import Asset
-from ...core.errors import Forbidden, InvalidRequest, NetworkError, NotFound, SkitError
+from ...core.errors import READ_BACK_FAILED, Forbidden, InvalidRequest, NetworkError, NotFound, SkitError
 from ...core.insights import Insights
 from ...core.models import ActingAsset
 from ...core.operation import operation
@@ -318,7 +318,7 @@ def create_post(
         raise (reach.beyond(e) if quoted else e) from e
     try:
         return to_post(graph.get(f"/{done.id}", fields=FIELDS), asset, WrittenPost)
-    except SkitError:
+    except READ_BACK_FAILED:
         return WrittenPost(
             id=done.id,
             kind=done.kind,
@@ -354,7 +354,7 @@ def repost(post: str) -> WrittenPost:
         raise NetworkError(str(e), reason=e.reason, details={**e.details, "check": f"{CHECK} --as {asset.id}"}) from e
     try:
         return to_post(graph.get(f"/{made}", fields=FIELDS), asset, WrittenPost)
-    except SkitError:
+    except READ_BACK_FAILED:
         return WrittenPost(
             id=made,
             kind="repost",

@@ -8,7 +8,7 @@ from typing import Any
 from ...core import assets, audience, insights, pages
 from ...core import media as media_slot
 from ...core.audience import Audience, By
-from ...core.errors import Forbidden, InvalidRequest, SkitError
+from ...core.errors import READ_BACK_FAILED, Forbidden, InvalidRequest
 from ...core.insights import Insights, Point, unix
 from ...core.models import ActingAsset
 from ...core.operation import operation
@@ -89,22 +89,24 @@ def update_page(
             graph.post(f"/{asset.id}", **fields)
         if "picture" in uploaded:
             graph.post(f"/{asset.id}/picture", photo=uploaded["picture"])
+
+    def written(data: dict) -> WrittenPage:
+        return WrittenPage.model_validate(
+            {
+                **data,
+                "picture": ((data.get("picture") or {}).get("data") or {}).get("url"),
+                "cover": (data.get("cover") or {}).get("source"),
+                "url": data.get("link") or f"https://www.facebook.com/{asset.id}",
+                "asset": ActingAsset.of(asset),
+            }
+        )
+
     try:
-        data = graph.get(f"/{asset.id}", fields=UPDATE_FIELDS)
-    except SkitError:
-        data = {
-            "id": asset.id,
-            "note": "Updated, but reading the Page back failed. `skit fb page get` shows it.",
-        }
-    return WrittenPage.model_validate(
-        {
-            **data,
-            "picture": ((data.get("picture") or {}).get("data") or {}).get("url"),
-            "cover": (data.get("cover") or {}).get("source"),
-            "url": data.get("link") or f"https://www.facebook.com/{asset.id}",
-            "asset": ActingAsset.of(asset),
-        }
-    )
+        return written(graph.get(f"/{asset.id}", fields=UPDATE_FIELDS))
+    except READ_BACK_FAILED:
+        return written(
+            {"id": asset.id, "note": "Updated, but reading the Page back failed. `skit fb page get` shows it."}
+        )
 
 
 def _hours(text: str | None) -> str | None:
@@ -169,7 +171,7 @@ def set_setting(name: str, value: str) -> SettingChanged:
         found = {
             item.get("setting"): item.get("value") for item in graph.get(f"/{asset.id}/settings").get("data") or []
         }
-    except SkitError:
+    except READ_BACK_FAILED:
         found = {}
     note = None if setting in found else "Changed, but reading it back failed. `skit fb page settings` shows it."
     return SettingChanged(setting=setting, value=found.get(setting, parsed), note=note, asset=ActingAsset.of(asset))

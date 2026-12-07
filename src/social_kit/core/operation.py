@@ -111,6 +111,18 @@ def _ledgered[R](
                     details={**e.details, "check": check},
                 ) from e
         raise
+    except Exception as e:
+        if not op_info.pacing:
+            raise
+        # A bug or an answer in a shape skit doesn't know, most likely after Meta took the write.
+        ledger.wrote(asset, op_info.pacing)
+        check = check_command(op_info, arguments(), asset.id)
+        look = f"Look at `{check}` before sending again." if check else "Look before sending it again."
+        raise SkitError(
+            f"Meta's answer couldn't be read ({type(e).__name__}: {e}), so the write may have gone out. {look}",
+            reason="answer_unreadable",
+            details={"check": check} if check else None,
+        ) from e
     if op_info.pacing:
         ledger.wrote(asset, op_info.pacing)
         if isinstance(result, Written):

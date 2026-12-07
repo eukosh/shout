@@ -565,3 +565,14 @@ async def test_a_call_without_warnings_carries_none(mcp, config_dir, fake_graph)
     result = await mcp.call_tool("ig_profile_read", {"method": "get"})
 
     assert "warnings" not in result.structured_content
+
+
+async def test_a_write_whose_answer_cant_be_read_says_so_unmasked(mcp, config_dir, fake_graph):
+    write_login(config_dir)
+    fake_graph.on("POST", "graph.facebook.com/v26.0/1/comments", {"unexpected": True})
+
+    with pytest.raises(ToolError) as refused:
+        await mcp.call_tool("ig_comment_write", {"method": "create", "post": "1", "text": "Hi"})
+
+    assert "(error, answer_unreadable)" in str(refused.value)
+    assert "may have gone out" in str(refused.value)
