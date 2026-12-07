@@ -67,19 +67,29 @@ def poll(
 ) -> None:
     """Ask `finished` with backoff until it says yes, for as long as Meta may take on the kind.
 
-    `outcome` says what stopping early leaves behind; unless the wait comes `after_publish`, the timeout says
+    `outcome` says what stopping early leaves behind; unless the wait comes `after_publish`, any failure says
     `published: false`, so the ledger counts no write.
     """
+    unpublished = {} if after_publish else {"published": False}
+
+    def asked() -> bool:
+        try:
+            return finished()
+        except SkitError as e:
+            if after_publish:
+                raise
+            raise type(e)(str(e), details={**e.details, **unpublished}) from e
+
     deadline = _now() + LIMIT_SECONDS[kind]
     delay = FIRST_WAIT_SECONDS
-    while not finished():
+    while not asked():
         if _now() + delay > deadline:
             minutes = f"{LIMIT_SECONDS[kind] / 60:g}"
             raise TimedOut(
                 f"Meta was still processing the {kind} after {minutes} min, so skit stopped waiting and {outcome}. "
                 f"Look at `{check}` before rerunning.",
                 reason="container_abandoned",
-                details={"container": container, "check": check, **({} if after_publish else {"published": False})},
+                details={"container": container, "check": check, **unpublished},
             )
         _sleep(delay)
         delay = min(delay * BACKOFF, LONGEST_WAIT_SECONDS)

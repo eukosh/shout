@@ -205,6 +205,19 @@ def test_a_publish_call_without_an_answer_says_it_may_have_gone_out(capsys, logg
     assert [entry["kind"] for entry in writes] == ["publish"]
 
 
+def test_a_container_status_read_without_an_answer_published_nothing(capsys, logged_in, fake_graph, clock):
+    fake_graph.on("POST", CREATE, {"id": CONTAINER})
+    fake_graph.respond("GET", f"{GRAPH}/{CONTAINER}", httpx.ReadTimeout("slow"))
+
+    code, result, _ = run(capsys, "ig", "post", "create", PHOTO_URL)
+
+    error = result["error"]
+    assert (code, error["details"]["reason"], error["details"]["published"]) == (7, "meta_unavailable", False)
+    assert "may have gone out" not in error["message"]
+    assert not [call for call in fake_graph.calls if call.url.path.endswith("media_publish")]
+    assert not (logged_in / "state" / "writes.json").exists()
+
+
 def test_polling_backs_off_from_2_s_to_15_s(capsys, logged_in, fake_graph, clock):
     fake_graph.on("POST", CREATE, {"id": CONTAINER})
     waiting = httpx.Response(200, json={"status_code": "IN_PROGRESS"})
