@@ -11,7 +11,7 @@ from social_kit.core.platforms import PLATFORMS
 from social_kit.surface import OPERATIONS
 
 from .live import acceptance, harness, plan
-from .live.acceptance import Run
+from .live.acceptance import Run, operation_name
 from .live.harness import Context, Step
 from .live.plan import READS, WAIVED, WRITES
 
@@ -434,6 +434,51 @@ def test_what_a_write_makes_is_deleted_at_the_end_unless_a_step_deleted_it():
     assert ctx.leftovers == []
 
 
+def story_pair(*listings: list[str]):
+    """A story create that makes S1 (video V1), its delete, and a story list answering `listings` in turn."""
+    create = fake_op(
+        "facebook", "story", "create", "write", "publish", body=lambda **kw: SimpleNamespace(id="S1", media_id="V1")
+    )
+    shown = [SimpleNamespace(items=[SimpleNamespace(id=i, media_id=None) for i in ids]) for ids in listings]
+    listing = fake_op("facebook", "story", "list", body=lambda **kw: shown[min(len(listing.calls), len(shown)) - 1])
+
+    def delete(story, *, confirm=None, asset=None):
+        delete.calls.append(story)
+
+    delete.calls = []
+    delete.__operation__ = OperationInfo(PLATFORMS["facebook"], "story", "delete", "delete", None, (), False)
+    return Step(create, makes="story", undo=delete, listed_by=listing), listing, delete
+
+
+def test_a_write_waits_for_what_it_made_to_show_in_its_listing_before_it_is_acted_on():
+    step, listing, delete = story_pair([], [], ["S1"])
+    clock = Clock()
+    ctx, run = Context(assets={"facebook": "Page"}, settings={}), a_run()
+
+    outcome = harness.run_step(step, ctx, run, pacer=harness.Pacer(clock=clock, sleep=clock.sleep))
+
+    assert outcome.status == "passed"
+    assert len(listing.calls) == 3
+    assert ctx.take("facebook", "story") == "S1"
+    harness.clean_up(ctx, run)
+    assert delete.calls == ["S1"]
+
+
+def test_what_never_shows_in_its_listing_is_not_deleted_and_fails_cleanup_with_its_ids():
+    step, _, delete = story_pair([])
+    clock = Clock()
+    ctx, run = Context(assets={"facebook": "Page"}, settings={}), a_run()
+
+    harness.run_step(step, ctx, run, pacer=harness.Pacer(clock=clock, sleep=clock.sleep))
+    [outcome] = harness.clean_up(ctx, run)
+
+    assert 55 <= sum(clock.slept) <= 65
+    assert delete.calls == []
+    assert outcome.status == "failed"
+    assert "S1" in outcome.message and "V1" in outcome.message
+    assert "facebook story delete" not in run.results
+
+
 def test_a_write_step_after_a_failed_create_is_skipped():
     comment = fake_op("instagram", "comment", "create", "write", "reply")
     outcome = harness.run_step(Step(comment, lambda c: {"post": c.take("instagram", "p")}), a_context(), a_run())
@@ -621,3 +666,4 @@ def test_the_facebook_story_the_writes_make_is_a_video_one_they_can_delete():
     ctx = Context(assets={}, settings={"SKIT_LIVE_VIDEO": "clip.mp4"})
 
     assert step.args(ctx) == {"media": "clip.mp4"}
+    assert step.listed_by is not None and operation_name(step.listed_by) == "facebook story list"

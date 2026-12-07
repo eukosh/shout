@@ -326,6 +326,8 @@ WRITES: dict[str, list[list[Step]]] = {
                 lambda c: {"media": c.setting(VIDEO)},
                 makes="story",
                 undo=fb_story.delete_story,
+                # A new story can take a while to reach story list, and delete_story finds it there.
+                listed_by=fb_story.list_stories,
             ),
             deleting(fb_story.delete_story, FB, "story"),
         ],
