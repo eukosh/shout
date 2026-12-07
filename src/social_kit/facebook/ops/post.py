@@ -39,8 +39,8 @@ REEL_SECONDS = (3.0, 90.0)
 SITE = "https://www.facebook.com"
 KINDS = {"added_photos": "photo", "added_video": "video", "shared_story": "link"}
 """Meta's status_type to skit's kind; anything else is a text post."""
-REACTIONS = {"like": "LIKE", "love": "LOVE", "wow": "WOW", "haha": "HAHA", "sad": "SORRY", "angry": "ANGRY"}
-"""skit's name for each reaction type, and Meta's (Meta documents Sad as SORRY)."""
+REACTIONS = {"like": "LIKE", "love": "LOVE", "wow": "WOW", "haha": "HAHA", "sad": "SAD", "angry": "ANGRY"}
+"""skit's name for each reaction type, and Meta's."""
 REACTION_FIELDS = ",".join(
     f"reactions.type({kind}).limit(0).summary(total_count).as(reactions_{name})" for name, kind in REACTIONS.items()
 )

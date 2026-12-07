@@ -198,7 +198,7 @@ def test_post_get_by_post_id_carries_reaction_counts_by_type(capsys, logged_in, 
     assert code == 0
     assert result["kind"] == "text"
     assert result["reactions"] == {"like": 4, "love": 2, "sad": 0}
-    assert "reactions.type(SORRY).limit(0).summary(total_count).as(reactions_sad)" in fake_graph.params["fields"]
+    assert "reactions.type(SAD).limit(0).summary(total_count).as(reactions_sad)" in fake_graph.params["fields"]
     assert len(fake_graph.calls) == 1
 
 
