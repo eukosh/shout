@@ -77,8 +77,13 @@ request open that bumps the version in `pyproject.toml`, `uv.lock`,
 merged, the Release workflow checks the live acceptance first (below); only if that passes
 does Release Please tag the release and create the GitHub release. The workflow then runs
 the tests, publishes to PyPI, publishes `server.json` to the MCP Registry, and attaches
-the built files to the GitHub release. A failed gate leaves no tag or release: push an
-updated `.github/live-acceptance.json` to `main`, and that run releases.
+the built files to the GitHub release.
+
+The tag goes on the release pull request's merge commit, so the gate checks that commit's
+source, against the `.github/live-acceptance.json` on `main`. A failed gate leaves no tag
+or release: push an updated acceptance file to `main` (from a live run on that commit's
+source), and that run releases. A source change pushed after the release pull request
+merged is not in that release: it needs a new release.
 
 The release pull request shows no checks, because pull requests opened by GitHub Actions
 don't trigger workflows. That's expected: the release job runs the tests again before it

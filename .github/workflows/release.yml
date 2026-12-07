@@ -46,13 +46,26 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      # Release Please tags the release pull request's merge commit, which may be older than this push.
+      - id: merged
+        run: |
+          sha=$(gh pr list --repo "$GITHUB_REPOSITORY" --state merged --label "autorelease: pending" --json mergeCommit --jq '.[0].mergeCommit.oid // empty')
+          test -n "$sha"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
+          ref: ${{ steps.merged.outputs.sha }}
+          fetch-depth: 0  # for origin/main
           persist-credentials: false
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2  # v10.3.3
-      # Every operation passed the live suite on this exact source tree, or is waived with a reason.
+      # Every operation passed the live suite on this exact source tree, or is waived with a reason. The evidence
+      # is main's, so an acceptance file fixed on main after the release pull request merged still counts.
       - name: Check the live acceptance
-        run: uv run --locked python -m tests.live.acceptance
+        run: |
+          git show origin/main:.github/live-acceptance.json > "$RUNNER_TEMP/acceptance.json"
+          uv run --locked python -m tests.live.acceptance "$RUNNER_TEMP/acceptance.json"
 
   release-please:
     needs: gate
@@ -86,15 +99,18 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           ref: ${{ steps.tag.outputs.tag }}
+          fetch-depth: 0  # for origin/main
           persist-credentials: false
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2  # v10.3.3
       - name: Check the tag matches the package version
         run: test "${TAG#v}" = "$(uv version --short)"
         env:
           TAG: ${{ steps.tag.outputs.tag }}
-      # Every operation passed the live suite on this exact source tree, or is waived with a reason.
+      # As in the gate: the tagged source against main's evidence.
       - name: Check the live acceptance
-        run: uv run --locked python -m tests.live.acceptance
+        run: |
+          git show origin/main:.github/live-acceptance.json > "$RUNNER_TEMP/acceptance.json"
+          uv run --locked python -m tests.live.acceptance "$RUNNER_TEMP/acceptance.json"
       # Offline: every Graph request goes to FakeGraph.
       - run: uv run --locked pytest
       - run: uv build
