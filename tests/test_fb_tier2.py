@@ -75,6 +75,15 @@ def test_a_like_meta_declines_is_an_error(capsys, logged_in, fake_graph):
     assert (code, result["error"]["type"]) == (1, "error")
 
 
+def test_a_like_without_an_answer_points_at_no_listing(capsys, logged_in, fake_graph):
+    fake_graph.respond("POST", f"{GRAPH}/{FB_POST}/likes", httpx.ReadTimeout("slow"))
+
+    code, result = run(capsys, "fb", "post", "like", FB_POST)
+
+    assert (code, result["error"]["details"]) == (7, {"reason": "meta_unavailable"})
+    assert "Look at" not in result["error"]["message"]
+
+
 def test_comment_update_edits_the_pages_own_comment(capsys, logged_in, fake_graph):
     fake_graph.on("POST", f"{GRAPH}/{FB_COMMENT}", {"success": True})
     fake_graph.on("GET", f"{GRAPH}/{FB_COMMENT}", fb_comment(message="Edited"))

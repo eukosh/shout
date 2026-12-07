@@ -499,7 +499,7 @@ def list_tagged(*, limit: int = 25, cursor: str | None = None) -> pages.Listing[
     return pages.Listing(items=items, next_cursor=read.next_cursor)
 
 
-@operation(platform=PLATFORM, noun="post", verb="like", safety="write", pacing="reply", scopes=LIKE_SCOPES)
+@operation(platform=PLATFORM, noun="post", verb="like", safety="write", pacing="reply", scopes=LIKE_SCOPES, check=False)
 def like_post(post: str) -> Like:
     """Like a post or reel as your Page. Liking one the Page already likes changes nothing.
 
@@ -509,7 +509,9 @@ def like_post(post: str) -> Like:
     return likes.like(node(post)[0], "post", True)
 
 
-@operation(platform=PLATFORM, noun="post", verb="unlike", safety="write", pacing="reply", scopes=LIKE_SCOPES)
+@operation(
+    platform=PLATFORM, noun="post", verb="unlike", safety="write", pacing="reply", scopes=LIKE_SCOPES, check=False
+)
 def unlike_post(post: str) -> Like:
     """Take back your Page's like on a post or reel.
 

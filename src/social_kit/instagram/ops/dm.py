@@ -103,7 +103,7 @@ def send_message(
     return SentMessage.model_validate({**sent, "asset": ActingAsset.of(assets.current())})
 
 
-@operation(platform=PLATFORM, noun="dm", verb="react", safety="write", pacing="dm", scopes=SCOPES)
+@operation(platform=PLATFORM, noun="dm", verb="react", safety="write", pacing="dm", scopes=SCOPES, check=False)
 def react(message: str, *, reaction: str = "love") -> DmAction:
     """React to a message in one of your conversations, theirs or yours.
 
@@ -114,7 +114,7 @@ def react(message: str, *, reaction: str = "love") -> DmAction:
     return _done(messaging.react(INBOX, message, reaction))
 
 
-@operation(platform=PLATFORM, noun="dm", verb="unreact", safety="write", pacing="dm", scopes=SCOPES)
+@operation(platform=PLATFORM, noun="dm", verb="unreact", safety="write", pacing="dm", scopes=SCOPES, check=False)
 def unreact(message: str) -> DmAction:
     """Take back your reaction to a message.
 
@@ -124,7 +124,7 @@ def unreact(message: str) -> DmAction:
     return _done(messaging.react(INBOX, message, None))
 
 
-@operation(platform=PLATFORM, noun="dm", verb="seen", safety="write", pacing="dm", scopes=SCOPES)
+@operation(platform=PLATFORM, noun="dm", verb="seen", safety="write", pacing="dm", scopes=SCOPES, check=False)
 def seen(target: str) -> DmAction:
     """Mark a conversation seen, so they see you read it. Reading it with skit never does.
 
@@ -134,7 +134,9 @@ def seen(target: str) -> DmAction:
     return _done(messaging.mark_seen(INBOX, target))
 
 
-@operation(platform=PLATFORM, noun="dm", verb="block", safety="write", pacing="dm", scopes=MODERATION_SCOPES)
+@operation(
+    platform=PLATFORM, noun="dm", verb="block", safety="write", pacing="dm", scopes=MODERATION_SCOPES, check=False
+)
 def block(target: str) -> DmAction:
     """Block someone you have a conversation with: messages stop both ways and your profile, posts and stories
     are hidden from them. Meta can't block someone linked to your account through Accounts Center.
@@ -145,7 +147,9 @@ def block(target: str) -> DmAction:
     return _done(messaging.moderate(INBOX, target, "block"))
 
 
-@operation(platform=PLATFORM, noun="dm", verb="unblock", safety="write", pacing="dm", scopes=MODERATION_SCOPES)
+@operation(
+    platform=PLATFORM, noun="dm", verb="unblock", safety="write", pacing="dm", scopes=MODERATION_SCOPES, check=False
+)
 def unblock(target: str) -> DmAction:
     """Unblock someone: messages flow again and they can see your content.
 
@@ -155,7 +159,9 @@ def unblock(target: str) -> DmAction:
     return _done(messaging.moderate(INBOX, target, "unblock"))
 
 
-@operation(platform=PLATFORM, noun="dm", verb="spam", safety="write", pacing="dm", scopes=MODERATION_SCOPES)
+@operation(
+    platform=PLATFORM, noun="dm", verb="spam", safety="write", pacing="dm", scopes=MODERATION_SCOPES, check=False
+)
 def spam(target: str) -> DmAction:
     """Move a conversation to the spam folder of your inbox in Meta Business Suite.
 

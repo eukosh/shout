@@ -367,6 +367,7 @@ def repost(post: str) -> WrittenPost:
     safety="write",
     pacing="publish",
     scopes=(*SCOPES, "threads_delete"),
+    check=False,
 )
 def unrepost(post: str) -> Unreposted:
     """Take back your repost of a post, found among your posts newest first. Counts against the 100 deletes

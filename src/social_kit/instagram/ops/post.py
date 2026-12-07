@@ -326,7 +326,7 @@ def update_post(post: str, *, comments: Literal["on", "off"]) -> WrittenPost:
 LIKE_SCOPES = ("instagram_basic", "instagram_manage_engagement")
 
 
-@operation(platform=PLATFORM, noun="post", verb="like", safety="write", pacing="reply", scopes=LIKE_SCOPES)
+@operation(platform=PLATFORM, noun="post", verb="like", safety="write", pacing="reply", scopes=LIKE_SCOPES, check=False)
 def like_post(post: str) -> Like:
     """Like a post: a photo, reel or carousel, not a story. Liking one you already like changes nothing.
 
@@ -338,7 +338,9 @@ def like_post(post: str) -> Like:
     return _like(post, True)
 
 
-@operation(platform=PLATFORM, noun="post", verb="unlike", safety="write", pacing="reply", scopes=LIKE_SCOPES)
+@operation(
+    platform=PLATFORM, noun="post", verb="unlike", safety="write", pacing="reply", scopes=LIKE_SCOPES, check=False
+)
 def unlike_post(post: str) -> Like:
     """Take back your like on a post. Unliking one you don't like changes nothing.
 

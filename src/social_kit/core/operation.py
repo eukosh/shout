@@ -35,8 +35,9 @@ class OperationInfo:
     paginated: bool
     cli_only: tuple[str, ...] = ()
     """Parameters that touch local files, kept off MCP; `*_file` ones are always CLI-only."""
-    check: str | None = None
-    """For a paced write, the read that shows whether it went out, with `{argument}` fields; see `check_command`."""
+    check: str | Literal[False] | None = None
+    """For a paced write, the read that shows whether it went out, with `{argument}` fields; see `check_command`.
+    False for a write that only sets a state no listing shows (like, seen, hide…): none at all."""
 
     def local(self, parameter: str) -> bool:
         return parameter.endswith("_file") or parameter in self.cli_only
@@ -85,7 +86,7 @@ def operation[**P, R](
     scopes: tuple[str, ...] = (),
     paginated: bool = False,
     cli_only: tuple[str, ...] = (),
-    check: str | None = None,
+    check: str | Literal[False] | None = None,
 ) -> Callable[[Callable[P, R]], Callable[P, R]]:
     op_info = OperationInfo(platform, noun, verb, safety, pacing, scopes, paginated, cli_only, check)
 
@@ -207,8 +208,10 @@ def _may_have_landed(error: SkitError) -> bool:
 def check_command(op_info: OperationInfo, arguments: dict[str, Any], asset_id: str) -> str | None:
     """The command showing whether a write went out: its own check, else its noun's `list` when that needs no target.
 
-    None for a write with neither; running such a write again sets the same state.
+    None for a write with neither, or whose `check` is False; running such a write again sets the same state.
     """
+    if op_info.check is False:
+        return None
     template = op_info.check or _listing(op_info)
     if template is None:
         return None
