@@ -681,7 +681,7 @@ def test_a_fetch_meta_cut_off_midway_counts_as_served(capsys, logged_in, fake_gr
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="the fake cloudflared is a POSIX script")
-@pytest.mark.parametrize("stop", [signal.SIGTERM, signal.SIGINT], ids=["sigterm", "sigint"])
+@pytest.mark.parametrize("stop", ["SIGTERM", "SIGINT", "SIGHUP"])
 def test_stopping_the_mcp_server_mid_publish_closes_the_tunnel(cloudflared, monkeypatch, photo, stop):
     executable = tunnel._find()
     worker = Path(__file__).with_name("tunnel_worker.py")
@@ -690,7 +690,7 @@ def test_stopping_the_mcp_server_mid_publish_closes_the_tunnel(cloudflared, monk
     )
     try:
         assert server.stdout.readline().startswith("['https://fake-words.trycloudflare.com/")
-        server.send_signal(stop)
+        server.send_signal(getattr(signal, stop))
         server.wait(10)
     finally:
         server.kill()
@@ -699,16 +699,17 @@ def test_stopping_the_mcp_server_mid_publish_closes_the_tunnel(cloudflared, monk
     assert gone(cloudflared.record["child"])
 
 
-def test_skit_mcp_takes_over_sigterm_and_sigint_before_serving(monkeypatch):
+def test_skit_mcp_takes_over_sigterm_sigint_and_sighup_before_serving(monkeypatch):
     from fastmcp import FastMCP
 
     from social_kit import cli
 
+    names = [name for name in ("SIGTERM", "SIGINT", "SIGHUP") if hasattr(signal, name)]
     handlers = {}
     monkeypatch.setattr(
         FastMCP,
         "run",
-        lambda self, **kwargs: handlers.update({n: signal.getsignal(n) for n in (signal.SIGTERM, signal.SIGINT)}),
+        lambda self, **kwargs: handlers.update({n: signal.getsignal(getattr(signal, n)) for n in names}),
     )
 
     assert main(["mcp"]) == 0

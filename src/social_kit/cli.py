@@ -300,7 +300,7 @@ def serve_mcp(*, platform: str | None = None, read_only: bool = False) -> None:
 
 
 def exit_on_signals() -> None:
-    """On SIGTERM or SIGINT, close every open tunnel, then die of the signal.
+    """On SIGTERM, SIGINT or SIGHUP, close every open tunnel, then die of the signal.
 
     MCP operations run in worker threads, where a tunnel can't install its own handlers. Raising SystemExit
     instead would wait on the worker thread, which may poll Meta for minutes.
@@ -311,8 +311,9 @@ def exit_on_signals() -> None:
         signal.signal(number, signal.SIG_DFL)
         os.kill(os.getpid(), number)
 
-    for number in (signal.SIGTERM, signal.SIGINT):
-        signal.signal(number, stop)
+    for name in ("SIGTERM", "SIGINT", "SIGHUP"):
+        if (number := getattr(signal, name, None)) is not None:  # Windows has no SIGHUP
+            signal.signal(number, stop)
 
 
 @app.command(name="upgrade", group=SETUP)
