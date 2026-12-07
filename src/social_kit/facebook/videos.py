@@ -17,7 +17,7 @@ def reel(page: str, item: Media, *, check: str, **finish: object) -> str:
     """The reel's video id. It is published by the finish call; skit then waits until Meta processed it."""
     video = _rupload(page, "video_reels", item)
     graph.post(f"/{page}/video_reels", upload_phase="finish", video_id=video, **_given(finish))
-    _wait(video, check=check, outcome="the reel may still go out", after_publish=True)
+    _wait_published(video, check=check, outcome="the reel may still go out")
     return video
 
 
@@ -39,7 +39,7 @@ def long_form(page: str, item: Media, *, thumb: Media | None, check: str, **para
         assert item.path is not None
         session, video = _chunks(page, item.path)
         _send(f"/{page}/videos", files, upload_phase="finish", upload_session_id=session, **params)
-    _wait(video, check=check, outcome="the video may still go out", after_publish=True)
+    _wait_published(video, check=check, outcome="the video may still go out")
     return video
 
 
@@ -76,6 +76,14 @@ def _rupload(page: str, edge: str, item: Media) -> str:
         notices.progress("video_uploading", f"uploading the video ({size / 1_000_000:.1f} MB)", bytes=size)
     graph.rupload(video, file=item.path, url=item.url)
     return video
+
+
+def _wait_published(video: str, *, check: str, outcome: str) -> None:
+    """Wait on a video whose publishing call went out: any failure says where to look before rerunning."""
+    try:
+        _wait(video, check=check, outcome=outcome, after_publish=True)
+    except SkitError as e:
+        raise type(e)(str(e), details={**e.details, "check": check, "video": video}) from e
 
 
 def _wait(video: str, *, check: str, outcome: str, after_publish: bool = False) -> None:
