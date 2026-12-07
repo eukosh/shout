@@ -24,7 +24,7 @@ from importlib.metadata import version
 from typing import Annotated, Literal
 
 import cyclopts
-from cyclopts import CycloptsError
+from cyclopts import CycloptsError, CycloptsPanel
 from rich.console import Console
 from rich.markup import escape
 
@@ -401,7 +401,8 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 def _run(argv: list[str], human: bool, stderr: _Stderr) -> int:
     def call() -> object:
-        return app(argv, exit_on_error=False, print_error=human, result_action="return_value")
+        # Cyclopts would print the error before redaction; it is printed below instead.
+        return app(argv, exit_on_error=False, print_error=False, result_action="return_value")
 
     try:
         try:
@@ -418,7 +419,8 @@ def _run(argv: list[str], human: bool, stderr: _Stderr) -> int:
     except CycloptsError as e:
         # The command may only exist in a newer release.
         update = updates.pending()
-        if human:  # a person got cyclopts' formatted message already
+        if human:
+            Console(stderr=True).print(CycloptsPanel(redact(str(e))))
             if update:
                 Console(stderr=True, highlight=False).print(
                     f"[dim]skit {update.latest} is out and may have this command. Run `{escape(update.command)}`.[/]",
