@@ -155,7 +155,7 @@ def test_version(capsys):
     code, out, _ = run(capsys, "--version")
 
     assert code == 0
-    assert out.strip() == version("social-kit")
+    assert out.strip() == version("skit")
 
 
 def test_a_terminal_gets_indented_coloured_json(capsys, config_dir, fake_graph, monkeypatch):

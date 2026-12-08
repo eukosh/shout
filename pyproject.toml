@@ -1,5 +1,5 @@
 [project]
-name = "social-kit"
+name = "skit"
 version = "0.1.0"
 description = "CLI and MCP server for Instagram, Facebook Pages and Threads, built on Meta's official APIs."
 # PyPI shows the README, and the MCP Registry reads its mcp-name comment from there.
@@ -39,8 +39,9 @@ Changelog = "https://github.com/eukosh/social-kit/blob/main/CHANGELOG.md"
 
 [project.scripts]
 skit = "social_kit.cli:main"
-# Lets `uvx social-kit mcp` work, the command MCP Registry clients build from the package name.
-social-kit = "social_kit.cli:main"
+
+[tool.uv.build-backend]
+module-name = "social_kit"
 
 [build-system]
 requires = ["uv_build>=0.9.5,<0.14"]

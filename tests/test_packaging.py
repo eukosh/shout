@@ -53,7 +53,7 @@ def test_versions_agree_across_release_files():
 
 def test_server_json_marks_only_the_app_secrets_secret():
     (package,) = load("server.json")["packages"]
-    assert package["identifier"] == "social-kit"
+    assert package["identifier"] == "skit"
     assert package["runtimeHint"] == "uvx"
     assert package["transport"] == {"type": "stdio"}
     assert package["packageArguments"] == [{"type": "positional", "value": "mcp"}]
@@ -82,7 +82,7 @@ def test_privacy_keeps_the_pinned_deletion_heading():
 
 
 # Docs policy: tokens and secrets reach skit through a prompt or stdin, never an argument or a URL;
-# the only package anyone is told to pip install is social-kit.
+# the only package anyone is told to pip install is skit.
 
 CODE = re.compile(r"```.*?```|`[^`\n]+`", re.DOTALL)
 SECRET_FLAG = re.compile(r"--[\w-]*(?:token|secret|password|api-key)[ =](?![\s<|\\-])", re.IGNORECASE)
@@ -101,7 +101,7 @@ def policy_violations(text: str) -> list[str]:
         for m in PIP_INSTALL.finditer(code):
             for arg in (a.strip("\"'") for a in m.group(1).split()):
                 name = re.split(r"[\[=<>~!]", arg, maxsplit=1)[0].lower().replace("_", "-")
-                if not arg.startswith("-") and name != "social-kit" and arg != ".":
+                if not arg.startswith("-") and name != "skit" and arg != ".":
                     found.append(f"pip install of {arg!r}")
     found += [f"secret in a URL: {m.group()!r}" for m in SECRET_PARAM.finditer(text)]
     found += [f"literal Meta token: {m.group()[:8]}…" for m in META_TOKEN.finditer(text)]
@@ -116,8 +116,8 @@ def policy_violations(text: str) -> list[str]:
         "```sh\nskit auth login --app-secret=abc123\n```",
         "See https://graph.facebook.com/v25.0/me?access_token=abc",
         "Open https://graph.threads.net/oauth/access_token?client_secret=xyz&code=1",
-        "```sh\npip install skit\n```",
-        "```sh\npip install -U social-kit requests\n```",
+        "```sh\npip install social-kit\n```",
+        "```sh\npip install -U skit requests\n```",
         "`pipx run pip install social_kit_extras`",
         "a pasted EAABwzLixnjYBO0ZAZCZBXYZ1234 token",
     ],
@@ -134,8 +134,8 @@ def test_docs_policy_catches(text):
         "```sh\npbpaste | skit auth login --token\n```",
         "```sh\nskit auth login --token < token.txt\n```",
         "(`--no-browser` over SSH, `--token` for system-user or Threads tokens)",
-        "```sh\npip install social-kit\npip install --upgrade 'social-kit==0.2.0'\n```",
-        "on any `pip install` of a name other than `social-kit`",
+        "```sh\npip install skit\npip install --upgrade 'skit==0.2.0'\n```",
+        "on any `pip install` of a name other than `skit`",
         "```sh\nuv pip install -e .\n```",
         "https://developers.facebook.com/docs/graph-api/reference/user/accounts?locale=en_US",
     ],

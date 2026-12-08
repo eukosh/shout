@@ -3,8 +3,8 @@
 <!-- mcp-name: io.github.eukosh/social-kit -->
 
 [![CI](https://github.com/eukosh/social-kit/actions/workflows/ci.yml/badge.svg)](https://github.com/eukosh/social-kit/actions/workflows/ci.yml)
-[![PyPI](https://img.shields.io/pypi/v/social-kit?cacheSeconds=3600)](https://pypi.org/project/social-kit/)
-[![Python](https://img.shields.io/pypi/pyversions/social-kit?cacheSeconds=3600)](https://pypi.org/project/social-kit/)
+[![PyPI](https://img.shields.io/pypi/v/skit?cacheSeconds=3600)](https://pypi.org/project/skit/)
+[![Python](https://img.shields.io/pypi/pyversions/skit?cacheSeconds=3600)](https://pypi.org/project/skit/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/eukosh/social-kit/blob/main/LICENSE)
 
 CLI (`skit`) and MCP server for Instagram, Facebook Pages and Threads, built on Meta's official APIs. Let Claude Code, Codex, Cursor or Claude Desktop publish, reply, moderate, answer messages and read insights on your accounts, or run the same commands in your own terminal.
@@ -14,11 +14,11 @@ social-kit is an independent open-source project. It is not affiliated with, end
 ## Quick start
 
 ```sh
-uv tool install social-kit
+uv tool install skit
 skit auth login      # one-time Meta app setup, then sign in
 ```
 
-Or run it without installing: `uvx --from social-kit skit auth login`.
+Or run it without installing: `uvx skit auth login`.
 
 You need [uv](https://docs.astral.sh/uv/getting-started/installation/), an Instagram professional account linked to a Facebook Page, a Page, a Threads account, or any mix of them, and your own Meta developer app. `skit auth login` walks you through creating the app: it opens each dashboard page, says what to click, and signs you in. The app stays in development mode, so there is no business verification and no App Review. To post local files to Instagram and Threads, also install [`cloudflared`](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/).
 
@@ -44,14 +44,14 @@ codex plugin add social-kit@social-kit
 npx skills add eukosh/social-kit -g                                # Cursor and others
 ```
 
-The plugin carries the skill only. Install `skit` itself with `uv tool install social-kit`.
+The plugin carries the skill only. Install `skit` itself with `uv tool install skit`.
 
 ### MCP: Claude Desktop and other MCP clients
 
 `skit mcp` serves the same operations as tools. In Claude Code:
 
 ```sh
-claude mcp add skit -- uvx social-kit mcp
+claude mcp add skit -- uvx skit mcp
 ```
 
 In clients configured with JSON:
@@ -59,7 +59,7 @@ In clients configured with JSON:
 ```json
 {
   "mcpServers": {
-    "skit": { "command": "uvx", "args": ["social-kit", "mcp"] }
+    "skit": { "command": "uvx", "args": ["skit", "mcp"] }
   }
 }
 ```

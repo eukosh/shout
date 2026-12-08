@@ -22,11 +22,11 @@ from pydantic import BaseModel, Field
 
 from .errors import NetworkError, SkitError
 
-PACKAGE = "social-kit"
+PACKAGE = "skit"
 PYPI_URL = f"https://pypi.org/pypi/{PACKAGE}/json"
 CHANGELOG_URL = "https://github.com/eukosh/social-kit/blob/main/CHANGELOG.md"
 CHECK_EVERY = timedelta(days=1)
-STATE_FILE = user_cache_path(PACKAGE) / "update-check.json"
+STATE_FILE = user_cache_path("social-kit") / "update-check.json"
 _TIMEOUT_SECONDS = 5
 _RETRY_AFTER = timedelta(hours=1)
 _REINSTALL = {"uv_tool": f"uv tool install {PACKAGE}@latest", "pipx": f"pipx install --force {PACKAGE}"}

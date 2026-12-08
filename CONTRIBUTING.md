@@ -40,7 +40,7 @@ the working rules. In short:
   `UPDATE_SNAPSHOTS=1 uv run pytest tests/test_surface.py` and include the diff in your
   pull request.
 - Docs never show a token or secret passed as an argument or in a URL, and never
-  `pip install` anything but `social-kit`. `tests/test_packaging.py` checks.
+  `pip install` anything but `skit`. `tests/test_packaging.py` checks.
 
 ## Pull request titles
 
@@ -147,7 +147,7 @@ version files already say `0.1.0`.
 
 1. Settings → Environments: create an environment named `pypi`.
 2. On PyPI, add a [pending trusted publisher](https://docs.pypi.org/trusted-publishers/creating-a-project-through-oidc/)
-   for the project `social-kit`: owner `eukosh`, repository `social-kit`, workflow
+   for the project `skit`: owner `eukosh`, repository `social-kit`, workflow
    `release.yml`, environment `pypi`.
 3. Tag the release commit on `main` and create its GitHub release:
 

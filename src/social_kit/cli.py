@@ -41,7 +41,7 @@ from .meta import login as meta_login
 app = cyclopts.App(
     name="skit",
     help="Instagram, Facebook Pages and Threads through Meta's official APIs. Prints JSON; see `skit <command> --help`.",
-    version=version("social-kit"),
+    version=version("skit"),
     # No --no-X / --empty-X flags unless an operation asks for them.
     default_parameter=cyclopts.Parameter(negative_bool=(), negative_iterable=()),
 )

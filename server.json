@@ -13,7 +13,7 @@
     {
       "registryType": "pypi",
       "registryBaseUrl": "https://pypi.org",
-      "identifier": "social-kit",
+      "identifier": "skit",
       "version": "0.1.0",
       "runtimeHint": "uvx",
       "transport": {

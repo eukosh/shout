@@ -233,7 +233,7 @@ def build_server(
     instructions = _instructions(platforms)
     if update is not None:
         instructions = instructions_with(update, instructions)
-    server = FastMCP("social-kit", version=version("social-kit"), instructions=instructions, mask_error_details=True)
+    server = FastMCP("social-kit", version=version("skit"), instructions=instructions, mask_error_details=True)
     groups: dict[str, list[Callable]] = defaultdict(list)
     for operation in surface.OPERATIONS:
         op_info = info(operation)

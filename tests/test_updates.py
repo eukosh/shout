@@ -22,7 +22,7 @@ from .fakes import IG_ID, ig_user, write_login
 @pytest.fixture
 def tool_env(tmp_path):
     """An environment directory the way `uv tool install` lays it out."""
-    prefix = tmp_path / "tools" / "social-kit"
+    prefix = tmp_path / "tools" / "skit"
     prefix.mkdir(parents=True)
     (prefix / "uv-receipt.toml").write_text("[tool]\n")
     return prefix
@@ -87,8 +87,8 @@ def remember(latest: str, checked: timedelta = timedelta(0)) -> None:
 @pytest.mark.parametrize(
     ("marker", "argv"),
     [
-        ("uv-receipt.toml", ["uv", "tool", "upgrade", "social-kit"]),
-        ("pipx_metadata.json", ["pipx", "upgrade", "social-kit"]),
+        ("uv-receipt.toml", ["uv", "tool", "upgrade", "skit"]),
+        ("pipx_metadata.json", ["pipx", "upgrade", "skit"]),
     ],
 )
 def test_tool_installs_upgrade_through_skit(released, monkeypatch, tmp_path, marker, argv):
@@ -107,13 +107,13 @@ def test_uvx_refreshes_its_cached_environment_with_latest(released, monkeypatch,
 
     install = updates.install()
 
-    assert install.argv == ["uvx", "social-kit@latest", "--version"]
-    assert install.command == "uvx social-kit@latest --version"
+    assert install.argv == ["uvx", "skit@latest", "--version"]
+    assert install.command == "uvx skit@latest --version"
 
 
 @pytest.mark.parametrize(
     ("has_pip", "command"),
-    [(True, "-m pip install --upgrade social-kit"), (False, "uv pip install --upgrade social-kit --python ")],
+    [(True, "-m pip install --upgrade skit"), (False, "uv pip install --upgrade skit --python ")],
 )
 def test_pip_installs_get_a_command_to_run_themselves(released, monkeypatch, tmp_path, has_pip, command):
     monkeypatch.setattr(sys, "prefix", str(tmp_path))
@@ -128,10 +128,10 @@ def test_pip_installs_get_a_command_to_run_themselves(released, monkeypatch, tmp
 @pytest.mark.parametrize(
     ("executable", "command"),
     [
-        (r"C:\Python\python.exe", r"C:\Python\python.exe -m pip install --upgrade social-kit"),
+        (r"C:\Python\python.exe", r"C:\Python\python.exe -m pip install --upgrade skit"),
         (
             r"C:\Program Files\Python\python.exe",
-            r'& "C:\Program Files\Python\python.exe" -m pip install --upgrade social-kit',
+            r'& "C:\Program Files\Python\python.exe" -m pip install --upgrade skit',
         ),
     ],
 )
@@ -150,7 +150,7 @@ def test_windows_tool_installs_upgrade_after_skit_exits(released, monkeypatch, t
 
     install = updates.install()
 
-    assert (install.argv, install.command) == (None, "uv tool upgrade social-kit")
+    assert (install.argv, install.command) == (None, "uv tool upgrade skit")
 
 
 def test_this_checkout_is_an_editable_install():
@@ -293,8 +293,8 @@ def test_no_writable_cache_means_no_check(check_on, monkeypatch, spawned, tmp_pa
 def test_asking_pypi_records_the_answer(check_on, pypi):
     assert updates.latest_release() == "0.7.0"
     assert updates.pending().latest == "0.7.0"
-    assert str(pypi.requests[0].url) == "https://pypi.org/pypi/social-kit/json"
-    assert pypi.requests[0].headers["User-Agent"] == "social-kit/0.6.0"
+    assert str(pypi.requests[0].url) == "https://pypi.org/pypi/skit/json"
+    assert pypi.requests[0].headers["User-Agent"] == "skit/0.6.0"
 
 
 def test_unreachable_pypi_is_a_network_error(check_on, pypi):
@@ -338,8 +338,8 @@ def test_upgrade_when_already_latest_changes_nothing(check_on, monkeypatch, pypi
 @pytest.mark.parametrize(
     ("marker", "argv"),
     [
-        ("uv-receipt.toml", ["uv", "tool", "upgrade", "social-kit"]),
-        ("pipx_metadata.json", ["pipx", "upgrade", "social-kit"]),
+        ("uv-receipt.toml", ["uv", "tool", "upgrade", "skit"]),
+        ("pipx_metadata.json", ["pipx", "upgrade", "skit"]),
     ],
 )
 def test_upgrade_runs_the_installer_and_reports_the_new_version(check_on, monkeypatch, tmp_path, marker, argv):
@@ -368,17 +368,17 @@ def test_uvx_upgrade_refreshes_the_cache_and_reads_the_new_version(check_on, mon
 
     result = updates.upgrade()
 
-    assert calls == [["uvx", "social-kit@latest", "--version"]]
+    assert calls == [["uvx", "skit@latest", "--version"]]
     assert (result.current, result.upgraded) == ("0.7.0", True)
 
 
 def test_upgrade_that_did_not_move_says_how_to_unpin(check_on, monkeypatch):
     fake_run(monkeypatch, after="0.6.0")
 
-    with pytest.raises(SkitError, match=r"kept social-kit at 0\.6\.0 \(0\.7\.0 is out\)") as raised:
+    with pytest.raises(SkitError, match=r"kept skit at 0\.6\.0 \(0\.7\.0 is out\)") as raised:
         updates.upgrade()
 
-    assert raised.value.details == {"command": "uv tool install social-kit@latest"}
+    assert raised.value.details == {"command": "uv tool install skit@latest"}
 
 
 def test_failed_upgrade_says_what_ran(check_on, monkeypatch):
@@ -387,7 +387,7 @@ def test_failed_upgrade_says_what_ran(check_on, monkeypatch):
     with pytest.raises(SkitError, match="uv: boom") as raised:
         updates.upgrade()
 
-    assert raised.value.details == {"command": "uv tool upgrade social-kit"}
+    assert raised.value.details == {"command": "uv tool upgrade skit"}
 
 
 def test_pip_installs_get_the_command_instead(check_on, monkeypatch, tool_env):
@@ -398,7 +398,7 @@ def test_pip_installs_get_the_command_instead(check_on, monkeypatch, tool_env):
     with pytest.raises(SkitError, match="can't upgrade itself here") as raised:
         updates.upgrade()
 
-    assert "pip install --upgrade social-kit" in raised.value.details["command"]
+    assert "pip install --upgrade skit" in raised.value.details["command"]
     assert calls == []
 
 
@@ -409,7 +409,7 @@ def test_windows_tool_installs_get_the_command_instead(check_on, monkeypatch):
     with pytest.raises(SkitError, match="can't upgrade itself here") as raised:
         updates.upgrade()
 
-    assert raised.value.details == {"command": "uv tool upgrade social-kit"}
+    assert raised.value.details == {"command": "uv tool upgrade skit"}
     assert calls == []
 
 
@@ -564,7 +564,7 @@ def test_a_failed_upgrade_is_the_error_envelope_with_the_command(check_on, capsy
     assert main(["upgrade"]) == 1
 
     error = json.loads(capsys.readouterr().err)["error"]
-    assert "pip install --upgrade social-kit" in error["details"]["command"]
+    assert "pip install --upgrade skit" in error["details"]["command"]
 
 
 @pytest.fixture

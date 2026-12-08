@@ -41,12 +41,13 @@ From [Decide the name](https://github.com/eukosh/social-kit/issues/9).
 
 | Thing | Name |
 |---|---|
-| Project, repo, PyPI package, plugin, skill | `social-kit` |
+| Project, repo, plugin, skill | `social-kit` |
+| PyPI package | `skit` (`social-kit` is taken: PyPI counts it the same as the 2017 project `SocialKit`) |
 | MCP registry entry | `io.github.eukosh/social-kit` |
-| Command | `skit` (console scripts `skit` and `social-kit`) |
+| Command | `skit` |
 | Platform namespaces | `instagram`, `facebook`, `threads`; aliases `ig`, `fb`, `th`, equivalent everywhere |
 | MCP tool prefixes | `ig_`, `fb_`, `threads_` |
-| Suggested MCP client key | `skit` (`claude mcp add skit -- uvx social-kit mcp`) |
+| Suggested MCP client key | `skit` (`claude mcp add skit -- uvx skit mcp`) |
 
 Commands read platform, noun, verb: `skit ig post create`. Tagline: "CLI and MCP server for Instagram, Facebook Pages and Threads, built on Meta's official APIs". The README states the project is independent and not affiliated with Meta. No Meta, Instagram or Threads logos anywhere. `meta-kit` was dropped because Meta's brand terms forbid a Meta mark in a product name.
 
@@ -618,11 +619,11 @@ From [Decide the social-kit skill](https://github.com/eukosh/social-kit/issues/1
 
 > Instagram, Facebook Pages and Threads, Meta's platforms, through the `skit` CLI or its MCP tools. Use for any work there: reading data (posts, comments, insights, messages, other accounts, an instagram.com, facebook.com or threads.com link) or operating the user's accounts (publishing, replying, moderating, messaging, profile).
 
-`compatibility: Needs the skit CLI (uv tool install social-kit) and the user's own Meta developer app.`
+`compatibility: Needs the skit CLI (uv tool install skit) and the user's own Meta developer app.`
 
 ### SKILL.md, in order (no per-platform commands)
 
-1. What `skit` is; install (`uv tool install social-kit`, `uvx --from social-kit skit …`).
+1. What `skit` is; install (`uv tool install skit`, `uvx skit …`).
 2. **Pointers**: before the first `skit ig|fb|th` command, read the platform's reference. Working through the MCP tools, read `references/mcp.md`. With both a shell that has `skit` and the MCP tools, use the shell.
 3. Inputs: `--as`, `--text-file PATH|-`, forgiving URLs and handles, naive times are local.
 4. **Output contract and error table**, keyed by `type` / `details.reason` with the exit code beside it, and a "what to do" column: 4 `login_expired` → tell the user to run `skit auth login` in their own terminal (every row whose fix is the user's says what to tell them); 5 `rate_limited` → wait `retry_after`, or about an hour without one; `publish_limit` → `post quota`; 6 `blocked_by_meta` → stop for the session, later and slower; 7 → reads retry once, writes run `details.check` first; 8 → show the plan, rerun with `--confirm ID` after a yes; 10 `container_abandoned` or an unknown write outcome (`details.check`) → look before rerunning. **Stop means stop**: on `details.final: true`, don't retry and don't route around it (another login, `--as`, MCP instead of shell, a hand-made Graph call); tell the user what Meta said. Pacing from `details.usage`: above 75 % of a bucket space writes over its window; at 100 % stop until it resets. `already_replied: true` is success; notes are a `note` field; ytk's line about the `{"update": …}` notice.
@@ -661,7 +662,7 @@ From [Decide distribution, legal pages and release process](https://github.com/e
 
 ### Channels
 
-- **PyPI** `social-kit`, console scripts `skit` and `social-kit` (so `uvx social-kit mcp` works). No `skit` shim; docs say `uv tool install social-kit` and `uvx --from social-kit skit`, never a bare `uvx skit`.
+- **PyPI** `skit`, console script `skit`, so `uv tool install skit` and `uvx skit mcp` work. The import package stays `social_kit`.
 - **MCP registry** `io.github.eukosh/social-kit`: `server.json` as ytk's (`runtimeHint: uvx`, stdio, positional `mcp`), env vars `SKIT_CONFIG_DIR`, the four `SKIT_META_*` credentials (the two secrets `isSecret`), `SKIT_INSTAGRAM` / `SKIT_FACEBOOK` / `SKIT_THREADS`. README carries `<!-- mcp-name: io.github.eukosh/social-kit -->`.
 - **Glama** via `glama.json`.
 - **Plugin** for Claude Code and Codex from this repo: `.claude-plugin/plugin.json` and `marketplace.json`, plus `.agents/plugins/marketplace.json` (marketplace `name: social-kit`, one entry, `source: ./`, `policy.installation: AVAILABLE`, `policy.authentication: ON_INSTALL`, `category: Productivity`). A packaging test asserts both marketplaces list the same name, source and description. The plugin doesn't bundle the MCP server.
@@ -688,7 +689,7 @@ Install lines (verified on Claude Code 2.1.309, Codex 0.161.0, skills 1.7.4; eac
 - First release, before automation: the `pypi` environment, a PyPI pending trusted publisher (`release.yml`, environment `pypi`), the manifest at `0.1.0`, a hand-made `v0.1.0` tag and release, then `workflow_dispatch` with that tag. CONTRIBUTING.md documents it.
 - CI: ruff check and format; pytest on 3.12, 3.13, 3.14 on Ubuntu plus 3.14 on macOS; a wheel smoke test (`skit --version`); actions pinned by SHA; Dependabot monthly, grouped (`chore(deps)` for uv, `ci(deps)` for Actions). CI never calls Meta.
 - **Release gate on live evidence**: `.github/live-acceptance.json` holds one row per operation from its last hand-run live test (operation, platform, asset kind, passed or failed, Meta error, time, OS, hash of the source tree). Untestable operations sit under `waived` with a reason. The release workflow fails when an operation is neither passed on the hash of the source being tagged nor waived, before the tag and GitHub release are made. It always reads the file from `main`, so a file fixed there after the release PR merged counts for that release. The live suite writes the file.
-- **Docs policy test**: one pytest scans README, docs, SKILL.md and `references/`, failing on any example that passes a token or secret as an argument or in a URL, and on any `pip install` of a name other than `social-kit`.
+- **Docs policy test**: one pytest scans README, docs, SKILL.md and `references/`, failing on any example that passes a token or secret as an argument or in a URL, and on any `pip install` of a name other than `skit`.
 
 ## Tests
 

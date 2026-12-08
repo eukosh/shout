@@ -1,12 +1,12 @@
 ---
 name: social-kit
 description: Instagram, Facebook Pages and Threads, Meta's platforms, through the `skit` CLI or its MCP tools. Use for any work there: reading data (posts, comments, insights, messages, other accounts, an instagram.com, facebook.com or threads.com link) or operating the user's accounts (publishing, replying, moderating, messaging, profile).
-compatibility: Needs the skit CLI (uv tool install social-kit) and the user's own Meta developer app.
+compatibility: Needs the skit CLI (uv tool install skit) and the user's own Meta developer app.
 ---
 
 # Instagram, Facebook Pages and Threads via `skit`
 
-`skit` works Instagram professional accounts, Facebook Pages and Threads accounts through Meta's official APIs, on the user's own Meta app, and prints JSON. If it isn't on PATH, install it with `uv tool install social-kit`, or run one-off commands as `uvx --from social-kit skit …`.
+`skit` works Instagram professional accounts, Facebook Pages and Threads accounts through Meta's official APIs, on the user's own Meta app, and prints JSON. If it isn't on PATH, install it with `uv tool install skit`, or run one-off commands as `uvx skit …`.
 
 Commands read platform, noun, verb: `skit ig post create`. The platforms are `instagram` (`ig`), `facebook` (`fb`) and `threads` (`th`). `skit <command> --help` is the source of truth for flags. Outside the platforms:
 
