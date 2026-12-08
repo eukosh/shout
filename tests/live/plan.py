@@ -247,19 +247,25 @@ WRITES: dict[str, list[list[Step]]] = {
         [
             Step(
                 ig_post.create_post,
-                lambda c: {"media": [c.setting(IMAGE)], "caption": c.text("a photo post, deleted in a few minutes")},
+                lambda c: {
+                    "media": [c.setting(IMAGE)],
+                    "caption": c.text("instagram post", "a photo post, deleted in a few minutes"),
+                },
                 makes="post",
                 undo=ig_post.delete_post,
             ),
             Step(
                 ig_comment.create_comment,
-                lambda c: {"post": c.take(IG, "post"), "text": c.text("a comment")},
+                lambda c: {"post": c.take(IG, "post"), "text": c.text("instagram comment", "a comment")},
                 makes="comment",
                 undo=ig_comment.delete_comment,
             ),
             Step(
                 ig_comment.reply_to_comment,
-                lambda c: {"comment": c.take(IG, "comment"), "text": c.text("a reply to the comment")},
+                lambda c: {
+                    "comment": c.take(IG, "comment"),
+                    "text": c.text("instagram reply", "a reply to the comment"),
+                },
                 makes="reply",
                 undo=ig_comment.delete_comment,
             ),
@@ -282,7 +288,10 @@ WRITES: dict[str, list[list[Step]]] = {
         [
             Step(
                 ig_post.create_post,
-                lambda c: {"media": [c.setting(VIDEO)], "caption": c.text("a reel, deleted in a few minutes")},
+                lambda c: {
+                    "media": [c.setting(VIDEO)],
+                    "caption": c.text("instagram reel", "a reel, deleted in a few minutes"),
+                },
                 makes="reel",
                 undo=ig_post.delete_post,
                 label="reel",
@@ -294,28 +303,32 @@ WRITES: dict[str, list[list[Step]]] = {
         [
             Step(
                 fb_post.create_post,
-                lambda c: {"text": c.text("a text post, deleted in about 15 minutes")},
+                lambda c: {"text": c.text("facebook post", "a text post, deleted in about 15 minutes")},
                 makes="post",
                 undo=fb_post.delete_post,
             ),
             Step(
                 fb_comment.create_comment,
-                lambda c: {"post": c.take(FB, "post"), "text": c.text("a comment")},
+                lambda c: {"post": c.take(FB, "post"), "text": c.text("facebook comment", "a comment")},
                 makes="comment",
                 undo=fb_comment.delete_comment,
             ),
             Step(
                 fb_comment.reply_to_comment,
-                lambda c: {"comment": c.take(FB, "comment"), "text": c.text("a reply to the comment")},
+                lambda c: {
+                    "comment": c.take(FB, "comment"),
+                    "text": c.text("facebook reply", "a reply to the comment"),
+                },
                 makes="reply",
                 undo=fb_comment.delete_comment,
             ),
             Step(
                 fb_comment.update_comment,
-                lambda c: {"comment": c.take(FB, "reply"), "text": c.text("the reply, edited")},
+                lambda c: {
+                    "comment": c.take(FB, "reply"),
+                    "text": c.text("facebook reply edited", "the reply, edited"),
+                },
             ),
-            Step(fb_comment.hide_comment, made(FB, "reply", "comment")),
-            Step(fb_comment.unhide_comment, made(FB, "reply", "comment")),
             Step(fb_comment.like_comment, made(FB, "comment", "comment")),
             Step(fb_comment.unlike_comment, made(FB, "comment", "comment")),
             Step(fb_post.like_post, made(FB, "post", "post")),
@@ -324,7 +337,10 @@ WRITES: dict[str, list[list[Step]]] = {
             deleting(fb_comment.delete_comment, FB, "comment"),
         ],
         [
-            Step(fb_post.update_post, lambda c: {"post": c.take(FB, "post"), "text": c.text("the post, edited")}),
+            Step(
+                fb_post.update_post,
+                lambda c: {"post": c.take(FB, "post"), "text": c.text("facebook post edited", "the post, edited")},
+            ),
             deleting(fb_post.delete_post, FB, "post"),
         ],
         [
@@ -344,18 +360,16 @@ WRITES: dict[str, list[list[Step]]] = {
         [
             Step(
                 th_post.create_post,
-                lambda c: {"text": c.text("a text post, deleted in about 30 minutes")},
+                lambda c: {"text": c.text("threads post", "a text post, deleted in about 30 minutes")},
                 makes="post",
                 undo=th_post.delete_post,
             ),
             Step(
                 th_reply.create_reply,
-                lambda c: {"target": c.take(TH, "post"), "text": c.text("a reply")},
+                lambda c: {"target": c.take(TH, "post"), "text": c.text("threads reply", "a reply")},
                 makes="reply",
                 undo=th_reply.delete_reply,
             ),
-            Step(th_reply.hide_reply, made(TH, "reply", "reply")),
-            Step(th_reply.unhide_reply, made(TH, "reply", "reply")),
             deleting(th_reply.delete_reply, TH, "reply"),
         ],
         [Step(th_post.repost, made(TH, "post", "post"))],
@@ -364,6 +378,7 @@ WRITES: dict[str, list[list[Step]]] = {
 }
 
 _DM = "Writes into a real person's conversation, and the suite messages no one. Check it by hand with a role holder."
+_OWN = "Meta refuses to hide your own comment or reply (live run 2026-12-08): needs another account's."
 _PAGE = "Changes the Page's public details or settings, which the suite leaves as they are."
 WAIVED: dict[str, str] = {
     **{
@@ -380,6 +395,10 @@ WAIVED: dict[str, str] = {
     "instagram collab accept": "Needs a collaboration invite from another account.",
     "instagram collab decline": "Needs a collaboration invite from another account.",
     "instagram mention reply": "Replies publicly on another account's post that mentions the test account.",
+    "facebook comment hide": _OWN,
+    "facebook comment unhide": _OWN,
+    "threads reply hide": _OWN,
+    "threads reply unhide": _OWN,
     "threads reply approve": "Needs another account's pending reply on a post published with reply approval.",
     "threads reply ignore": "Needs another account's pending reply on a post published with reply approval.",
 }

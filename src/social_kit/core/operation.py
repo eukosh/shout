@@ -93,7 +93,7 @@ def operation[**P, R](
     def decorate(fn: Callable[P, R]) -> Callable[P, R]:
         @functools.wraps(fn)
         def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
-            with assets.acting_as(platform, kwargs.pop(ASSET, None)) as asset, notices.scope():  # type: ignore
+            with assets.acting_as(platform, kwargs.pop(ASSET, None), scopes) as asset, notices.scope():  # type: ignore
                 outermost = _running.get() is None
                 token = _running.set(op_info)
                 try:

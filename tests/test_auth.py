@@ -366,6 +366,21 @@ def test_equal_lifetimes_go_to_the_newest_login(capsys, config_dir, fake_graph):
     assert profile_token(capsys, fake_graph) == "page-token"
 
 
+def like_token(capsys, fake_graph) -> str:
+    fake_graph.on("POST", f"{FB}/{IG_ID}/likes", {"success": True})
+    assert main(["ig", "post", "like", "17900000000000001"]) == 0, capsys.readouterr().err
+    return dict(fake_graph.calls[-1].url.params)["access_token"]
+
+
+def test_a_login_holding_the_operations_permissions_serves_before_a_longer_lived_one(capsys, config_dir, fake_graph):
+    engagement = ["instagram_basic", "instagram_manage_engagement"]
+    write_login(config_dir, issued_at=NOW - 10, data_access_expires_at=NOW + 80 * 86400, scopes=engagement)
+    system_user_login(config_dir, scopes=["instagram_basic"])
+
+    assert like_token(capsys, fake_graph) == "page-token"
+    assert profile_token(capsys, fake_graph) == "system-page-token"
+
+
 def test_a_login_pinned_to_another_app_says_to_log_in_again(capsys, config_dir, fake_graph):
     write_login(config_dir, app_id="555")
 

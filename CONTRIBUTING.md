@@ -117,6 +117,9 @@ SKIT_LIVE=1 SKIT_LIVE_WRITES=1 uv run pytest tests/live -rs    # reads, then pac
 - Media writes need `SKIT_LIVE_IMAGE` (a JPEG path or https URL; Instagram post and story)
   and `SKIT_LIVE_VIDEO` (a vertical MP4 for the Instagram reel and the Facebook story, a
   video so the suite can delete it). Without one, the steps that need it skip.
+- `SKIT_LIVE_COPY` (optional): a JSON file of the text each write posts, by key (`instagram post`,
+  `facebook reply edited`, ... as `tests/live/plan.py` names them). Without it the writes post a plain
+  "skit live check" text; on an account with followers, give it text that fits the account.
 - Optional: `SKIT_LIVE_IG_OTHER` and `SKIT_LIVE_TH_OTHER` (another account to read,
   default `instagram` and `threads`), `SKIT_LIVE_IG_HASHTAG` (default `coffee`),
   `SKIT_LIVE_IG_AUDIO` (default `piano`), `SKIT_LIVE_IG_MENTION` (`LINK @author` of a post

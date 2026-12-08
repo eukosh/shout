@@ -5,12 +5,13 @@ another asset of the login (`via`, e.g. an Instagram account through its Page) o
 the login's own account (its id is the login's `user_id`) on the login's token. Anything else is refused,
 never sent with another token.
 
-An asset seen through several logins is served by the one whose token lives longest, ties to the newest.
+An asset seen through several logins is served by a valid one holding the permissions the operation declares,
+then by the one whose token lives longest, ties to the newest.
 """
 
 import os
 import time
-from collections.abc import Generator
+from collections.abc import Collection, Generator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
@@ -58,7 +59,7 @@ def current() -> Asset:
 
 
 @contextmanager
-def acting_as(platform: Platform, ref: str | None) -> Generator[Asset]:
+def acting_as(platform: Platform, ref: str | None, needs: Collection[str] = ()) -> Generator[Asset]:
     """Resolve `ref` (or the default asset) once and bind it for the block.
 
     Without `ref`, an operation called from another one on the same platform keeps its caller's asset.
@@ -67,7 +68,7 @@ def acting_as(platform: Platform, ref: str | None) -> Generator[Asset]:
     if _given(ref) is None and bound is not None and bound.platform == platform.name:
         yield bound
         return
-    asset = resolve(platform, ref)
+    asset = resolve(platform, ref, needs)
     token = _current.set(asset)
     try:
         yield asset
@@ -75,12 +76,12 @@ def acting_as(platform: Platform, ref: str | None) -> Generator[Asset]:
         _current.reset(token)
 
 
-def resolve(platform: Platform, ref: str | None) -> Asset:
+def resolve(platform: Platform, ref: str | None, needs: Collection[str] = ()) -> Asset:
     """`ref` is an id, a username with or without @, or an exact display name, all case-insensitive.
 
     Without one: `SKIT_<PLATFORM>`, then the stored default, then the only asset there is.
     """
-    seen = logged_in(platform)
+    seen = logged_in(platform, needs)
     if not seen:
         raise NotAuthorized(f"No {platform.asset_kind} is logged in. Run `skit auth login {platform.name}`.")
     found = [item.asset for item in seen]
@@ -128,12 +129,12 @@ def _default(platform: Platform, found: list[Asset]) -> Asset:
     )
 
 
-def logged_in(platform: Platform) -> list[_Seen]:
-    """Assets on `platform` across every login, each served by its best login (see the module doc)."""
+def logged_in(platform: Platform, needs: Collection[str] = ()) -> list[_Seen]:
+    """Assets on `platform` across every login, each served by its best login for `needs` (see the module doc)."""
     directory = config.config_dir() / "logins"
     logins = sorted(
         ((path.stem, config.read_json(path)) for path in directory.glob("*.json")),
-        key=lambda item: _rank(item[1], platform),
+        key=lambda item: _rank(item[1], platform, needs),
         reverse=True,
     )
     seen: dict[str, _Seen] = {}
@@ -162,14 +163,17 @@ def issuing_app_matches(login: dict, platform: Platform) -> bool:
     return not expected or not issued or str(issued) == str(expected)
 
 
-def _rank(login: dict, platform: Platform) -> tuple:
+def _rank(login: dict, platform: Platform, needs: Collection[str]) -> tuple:
     end = ends_at(login)
     valid = (
         issuing_app_matches(login, platform)
         and (login.get("check") or {}).get("valid") is not False
         and (end is None or end > time.time())
     )
-    return valid, end is None, end or 0, login.get("issued_at") or 0
+    # A login that recorded no scopes isn't known to lack any.
+    scopes = login.get("scopes")
+    holds = not isinstance(scopes, list) or set(needs) <= set(scopes)
+    return valid, holds, end is None, end or 0, login.get("issued_at") or 0
 
 
 def _token(item: _Seen, platform: Platform) -> str:

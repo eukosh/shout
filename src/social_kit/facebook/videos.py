@@ -22,9 +22,9 @@ def reel(page: str, item: Media, *, check: str, **finish: object) -> str:
 
 
 def story(page: str, item: Media, *, check: str, **finish: object) -> tuple[str, str]:
-    """The video story's post id and video id. Meta processes the video before the finish call publishes it."""
+    """The video story's post id and video id. The finish call goes right after the upload, as Meta's docs say:
+    Meta starts processing the video only then, so waiting for it first never ends."""
     video = _rupload(page, "video_stories", item)
-    _wait(video, check=check, outcome="posted nothing")
     answer = posted(
         graph.post(f"/{page}/video_stories", upload_phase="finish", video_id=video, **_given(finish)), "story", check
     )

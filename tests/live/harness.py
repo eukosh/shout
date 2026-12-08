@@ -2,11 +2,13 @@
 
 import contextlib
 import inspect
+import json
 import math
 import time
 from collections.abc import Callable, Generator, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any, NamedTuple
 
 import pytest
@@ -77,13 +79,17 @@ class Context:
     """What a waived step would have found, and why it can't: later steps are waived for the same reason."""
     made: dict[tuple[str, str], str] = field(default_factory=dict)
     leftovers: list[Leftover] = field(default_factory=list)
+    copy: dict[str, str] = field(default_factory=dict)
+    """Your own text for the writes, by key, from the JSON file SKIT_LIVE_COPY names."""
     stamp: str = field(default_factory=lambda: datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC"))
 
     @classmethod
     def from_env(cls, environ: Mapping[str, str]) -> "Context":
+        copy = environ.get("SKIT_LIVE_COPY")
         return cls(
             assets={platform: environ[name] for platform, name in ASSETS.items() if environ.get(name)},
             settings={**DEFAULTS, **{name: environ[name] for name in SETTINGS if environ.get(name)}},
+            copy=json.loads(Path(copy).read_text(encoding="utf-8")) if copy else {},
         )
 
     def asset(self, platform: str) -> str:
@@ -115,9 +121,9 @@ class Context:
             raise NotReady(f"set {name} to run it")
         return self.settings[name]
 
-    def text(self, what: str) -> str:
-        """A test text, different for each write so no two in a row look alike."""
-        return f"skit live check, {self.stamp}: {what}"
+    def text(self, key: str, what: str) -> str:
+        """The write's text from SKIT_LIVE_COPY, else a test text naming `what`, different for each write."""
+        return self.copy.get(key) or f"skit live check, {self.stamp}: {what}"
 
 
 @dataclass(frozen=True)

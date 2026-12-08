@@ -634,6 +634,7 @@ def test_a_hostname_that_never_resolves_over_doh_is_tunnel_failed(
 
     assert (code, result["error"]["details"]["reason"]) == (7, "tunnel_failed")
     assert not fake_graph.calls
+    assert "didn't resolve yet" in result["error"]["message"]
 
 
 def test_meta_failing_to_fetch_a_file_the_tunnel_never_served_is_tunnel_failed(
