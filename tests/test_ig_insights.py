@@ -1,4 +1,4 @@
-"""`skit ig profile|post|story insights`: one flat `metrics` object keyed by Meta's metric names."""
+"""`shout ig profile|post|story insights`: one flat `metrics` object keyed by Meta's metric names."""
 
 import json
 import time
@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 import httpx
 import pytest
 
-from social_kit.cli import main
+from shout.cli import main
 
 from .fakes import (
     IG_ID,
@@ -194,7 +194,7 @@ def test_a_refused_metric_names_the_unknown_ones_and_the_known_ones(capsys, logg
     assert code == 2
     message = result["error"]["message"]
     assert "metric[1] must be one of" in message
-    assert "Not in skit's table for ig profile insights: impressions." in message
+    assert "Not in shout's table for ig profile insights: impressions." in message
     assert "Known for ig profile insights: reach, views," in message
 
 

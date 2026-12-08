@@ -9,25 +9,25 @@ import inspect
 from collections.abc import Callable
 from typing import Any
 
-from social_kit.facebook.ops import comment as fb_comment
-from social_kit.facebook.ops import dm as fb_dm
-from social_kit.facebook.ops import lead as fb_lead
-from social_kit.facebook.ops import page as fb_page
-from social_kit.facebook.ops import post as fb_post
-from social_kit.facebook.ops import story as fb_story
-from social_kit.instagram.ops import audio as ig_audio
-from social_kit.instagram.ops import collab as ig_collab
-from social_kit.instagram.ops import comment as ig_comment
-from social_kit.instagram.ops import dm as ig_dm
-from social_kit.instagram.ops import hashtag as ig_hashtag
-from social_kit.instagram.ops import mention as ig_mention
-from social_kit.instagram.ops import post as ig_post
-from social_kit.instagram.ops import profile as ig_profile
-from social_kit.instagram.ops import story as ig_story
-from social_kit.threads.ops import mention as th_mention
-from social_kit.threads.ops import post as th_post
-from social_kit.threads.ops import profile as th_profile
-from social_kit.threads.ops import reply as th_reply
+from shout.facebook.ops import comment as fb_comment
+from shout.facebook.ops import dm as fb_dm
+from shout.facebook.ops import lead as fb_lead
+from shout.facebook.ops import page as fb_page
+from shout.facebook.ops import post as fb_post
+from shout.facebook.ops import story as fb_story
+from shout.instagram.ops import audio as ig_audio
+from shout.instagram.ops import collab as ig_collab
+from shout.instagram.ops import comment as ig_comment
+from shout.instagram.ops import dm as ig_dm
+from shout.instagram.ops import hashtag as ig_hashtag
+from shout.instagram.ops import mention as ig_mention
+from shout.instagram.ops import post as ig_post
+from shout.instagram.ops import profile as ig_profile
+from shout.instagram.ops import story as ig_story
+from shout.threads.ops import mention as th_mention
+from shout.threads.ops import post as th_post
+from shout.threads.ops import profile as th_profile
+from shout.threads.ops import reply as th_reply
 
 from .acceptance import operation_name
 from .harness import Context, Missing, Step
@@ -79,15 +79,15 @@ def first_word(result: Any) -> str | None:
 
 
 def mention(ctx: Context) -> dict:
-    link, _, author = ctx.settings.get("SKIT_LIVE_IG_MENTION", "").partition(" ")
+    link, _, author = ctx.settings.get("SHOUT_LIVE_IG_MENTION", "").partition(" ")
     if not author.strip():
-        raise Missing("no mention to read: set SKIT_LIVE_IG_MENTION to 'LINK @author' of a post mentioning you")
+        raise Missing("no mention to read: set SHOUT_LIVE_IG_MENTION to 'LINK @author' of a post mentioning you")
     return {"link": link, "from_": author.strip()}
 
 
-IG_OTHER = "SKIT_LIVE_IG_OTHER"
-TH_OTHER = "SKIT_LIVE_TH_OTHER"
-TAG = "SKIT_LIVE_IG_HASHTAG"
+IG_OTHER = "SHOUT_LIVE_IG_OTHER"
+TH_OTHER = "SHOUT_LIVE_TH_OTHER"
+TAG = "SHOUT_LIVE_IG_HASHTAG"
 
 READS: list[Step] = [
     # Instagram
@@ -143,8 +143,8 @@ READS: list[Step] = [
         ig_hashtag.searched_hashtags,
         check=lambda r: None if r.items and all(item.name for item in r.items) else "no named hashtag came back",
     ),
-    Step(ig_audio.search_audio, lambda c: {"query": c.setting("SKIT_LIVE_IG_AUDIO")}, check=items("audio")),
-    Step(ig_audio.search_audio, lambda c: {"query": c.setting("SKIT_LIVE_IG_AUDIO"), "music": True}, label="music"),
+    Step(ig_audio.search_audio, lambda c: {"query": c.setting("SHOUT_LIVE_IG_AUDIO")}, check=items("audio")),
+    Step(ig_audio.search_audio, lambda c: {"query": c.setting("SHOUT_LIVE_IG_AUDIO"), "music": True}, label="music"),
     Step(ig_collab.list_invites),
     Step(ig_mention.get_mention, mention),
     Step(ig_profile.profile_insights, check=metrics),
@@ -190,7 +190,9 @@ READS: list[Step] = [
     Step(
         fb_lead.list_forms,
         keep={"lead form": first()},
-        waive_on={"leads_retrieval": "the test login lacks the leads permissions (`skit auth login facebook --leads`)"},
+        waive_on={
+            "leads_retrieval": "the test login lacks the leads permissions (`shout auth login facebook --leads`)"
+        },
     ),
     Step(fb_lead.list_leads, found(FB, "lead form", "form"), keep={"lead": first()}),
     Step(fb_lead.get_lead, found(FB, "lead")),
@@ -240,7 +242,7 @@ def deleting(op: Callable, platform: str, what: str) -> Step:
     return Step(op, lambda ctx: {target: ctx.take(platform, what), "confirm": ctx.take(platform, what)}, label=what)
 
 
-IMAGE, VIDEO = "SKIT_LIVE_IMAGE", "SKIT_LIVE_VIDEO"
+IMAGE, VIDEO = "SHOUT_LIVE_IMAGE", "SHOUT_LIVE_VIDEO"
 COPY_KEYS = (
     "instagram post",
     "instagram comment",
@@ -254,7 +256,7 @@ COPY_KEYS = (
     "threads post",
     "threads reply",
 )
-"""The keys of the texts the writes post, which SKIT_LIVE_COPY may give."""
+"""The keys of the texts the writes post, which SHOUT_LIVE_COPY may give."""
 
 WRITES: dict[str, list[list[Step]]] = {
     IG: [

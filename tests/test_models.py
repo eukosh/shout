@@ -2,8 +2,8 @@ from datetime import datetime
 
 from pydantic import BaseModel
 
-from social_kit.core.models import Time
-from social_kit.core.output import jsonable
+from shout.core.models import Time
+from shout.core.output import jsonable
 
 
 class Stamped(BaseModel):

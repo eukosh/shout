@@ -6,8 +6,8 @@ import time
 
 import pytest
 
-from social_kit.core import config
-from social_kit.core.errors import SkitError
+from shout.core import config
+from shout.core.errors import ShoutError
 
 
 def mode(path) -> int:
@@ -41,9 +41,9 @@ def test_a_symlinked_file_is_an_error_and_its_target_is_untouched(isolated_env, 
     isolated_env.mkdir()
     (isolated_env / "app.json").symlink_to(target)
 
-    with pytest.raises(SkitError, match="symlink"):
+    with pytest.raises(ShoutError, match="symlink"):
         config.read_json(isolated_env / "app.json")
-    with pytest.raises(SkitError, match="symlink"):
+    with pytest.raises(ShoutError, match="symlink"):
         config.write_json(isolated_env / "app.json", {"meta": {}})
     assert target.read_text() == '{"keep": true}'
 
@@ -58,9 +58,9 @@ def test_a_symlinked_directory_is_an_error(isolated_env, tmp_path, linked):
         isolated_env.mkdir()
         (isolated_env / "logins").symlink_to(real)
 
-    with pytest.raises(SkitError, match="symlink"):
+    with pytest.raises(ShoutError, match="symlink"):
         config.write_json(isolated_env / "logins" / "facebook-1.json", {})
-    with pytest.raises(SkitError, match="symlink"):
+    with pytest.raises(ShoutError, match="symlink"):
         config.read_json(isolated_env / "logins" / "facebook-1.json")
     assert not list(real.iterdir())
 
@@ -90,12 +90,12 @@ def test_app_credentials_are_keyed_by_provider_and_overridden_by_env(isolated_en
         "meta": {"app_id": "1", "app_secret": "s", "threads_app_id": "2"}
     }
     for key in ("app_id", "app_secret", "threads_app_id", "threads_app_secret"):
-        monkeypatch.setenv(f"SKIT_META_{key.upper()}", f"env-{key}")
+        monkeypatch.setenv(f"SHOUT_META_{key.upper()}", f"env-{key}")
         assert config.app_credential("meta", key) == f"env-{key}"
 
 
 def test_an_app_json_entry_that_is_not_a_provider_is_ignored(isolated_env):
-    from social_kit.core import logins
+    from shout.core import logins
 
     config.write_json(isolated_env / "app.json", {"app_id": "1", "meta": {"app_secret": "s"}})
 

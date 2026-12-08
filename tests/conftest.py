@@ -10,9 +10,9 @@ from urllib.parse import parse_qs, urlsplit
 import httpx
 import pytest
 
-from social_kit.core import downloads, media, updates
-from social_kit.core.media import tunnel
-from social_kit.meta import callback, containers, graph
+from shout.core import downloads, media, updates
+from shout.core.media import tunnel
+from shout.meta import callback, containers, graph
 
 from .fakes import FakeGraph, write_app
 
@@ -21,10 +21,10 @@ from .fakes import FakeGraph, write_app
 def isolated_env(monkeypatch, tmp_path):
     """Never read the developer's real logins or app credentials."""
     for name in [*os.environ]:
-        if name.startswith("SKIT_"):
+        if name.startswith("SHOUT_"):
             monkeypatch.delenv(name)
     config_dir = tmp_path / "config"
-    monkeypatch.setenv("SKIT_CONFIG_DIR", str(config_dir))
+    monkeypatch.setenv("SHOUT_CONFIG_DIR", str(config_dir))
     # The update check stays quiet and off PyPI; tests of it turn it back on.
     monkeypatch.setenv("CI", "1")
     monkeypatch.setattr(updates, "STATE_FILE", tmp_path / "cache" / "update-check.json")
@@ -42,7 +42,7 @@ def isolated_env(monkeypatch, tmp_path):
 
 @pytest.fixture(autouse=True)
 def own_signals():
-    """`skit mcp` takes over SIGTERM and SIGINT; pytest gets its own handlers back."""
+    """`shout mcp` takes over SIGTERM and SIGINT; pytest gets its own handlers back."""
     handlers = {number: signal.getsignal(number) for number in (signal.SIGTERM, signal.SIGINT)}
     yield
     for number, handler in handlers.items():
@@ -126,8 +126,8 @@ def browser(monkeypatch) -> Browser:
 @pytest.fixture
 def registry(monkeypatch) -> list:
     """A throwaway copy of the operation registry, so a test can register operations of its own."""
-    from social_kit import surface
-    from social_kit.core import operation
+    from shout import surface
+    from shout.core import operation
 
     copy = [*operation.OPERATIONS]
     monkeypatch.setattr(operation, "OPERATIONS", copy)

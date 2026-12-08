@@ -6,7 +6,7 @@ import sys
 import httpx
 import pytest
 
-from social_kit.cli import main
+from shout.cli import main
 
 from .fakes import TH_ID, TH_SCOPES, graph_page, th_post, th_reply, write_threads_login
 
@@ -104,7 +104,7 @@ def test_post_unrepost_that_meta_refuses_to_delete_says_what_to_check(capsys, lo
     code, result = run(capsys, "th", "post", "unrepost", POST)
 
     assert code == 1
-    assert result["error"]["details"]["check"].startswith("skit th post list")
+    assert result["error"]["details"]["check"].startswith("shout th post list")
 
 
 def test_post_list_ghost_lists_your_ghost_posts_with_status_and_expiry(capsys, logged_in, fake_graph):

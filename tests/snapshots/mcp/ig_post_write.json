@@ -6,7 +6,7 @@
     "read_only_hint": false,
     "title": null
   },
-  "description": "method create: Publish to your grid: one photo is a photo post, one video a reel, two or more items a carousel.\n\nA local file reaches Meta through a temporary Cloudflare Quick Tunnel that lasts only this command\n(needs cloudflared installed); a URL must be public. HEIC is refused: convert it to JPEG first.\nMeta may process a video for up to 15 minutes before skit publishes it.\n\nmethod update: Turn comments on or off on one of your posts. The API can't edit a caption: this is the only edit.\n\nmethod like: Like a post: a photo, reel or carousel, not a story. Liking one you already like changes nothing.\n\nPrivate accounts' posts can't be liked. Meta locks the account out for an hour past 50 likes in 5 seconds.\n\nmethod unlike: Take back your like on a post. Unliking one you don't like changes nothing.",
+  "description": "method create: Publish to your grid: one photo is a photo post, one video a reel, two or more items a carousel.\n\nA local file reaches Meta through a temporary Cloudflare Quick Tunnel that lasts only this command\n(needs cloudflared installed); a URL must be public. HEIC is refused: convert it to JPEG first.\nMeta may process a video for up to 15 minutes before shout publishes it.\n\nmethod update: Turn comments on or off on one of your posts. The API can't edit a caption: this is the only edit.\n\nmethod like: Like a post: a photo, reel or carousel, not a story. Liking one you already like changes nothing.\n\nPrivate accounts' posts can't be liked. Meta locks the account out for an hour past 50 likes in 5 seconds.\n\nmethod unlike: Take back your like on a post. Unliking one you don't like changes nothing.",
   "input_schema": {
     "additionalProperties": false,
     "properties": {
@@ -298,7 +298,7 @@
               "details": {
                 "properties": {
                   "pacing": {
-                    "description": "How fast this asset was being written to before this write, from every skit process on this machine.",
+                    "description": "How fast this asset was being written to before this write, from every shout process on this machine.",
                     "properties": {
                       "last_write": {
                         "description": "When the latest of them was.",
@@ -422,7 +422,7 @@
               "details": {
                 "properties": {
                   "pacing": {
-                    "description": "How fast this asset was being written to before this write, from every skit process on this machine.",
+                    "description": "How fast this asset was being written to before this write, from every shout process on this machine.",
                     "properties": {
                       "last_write": {
                         "description": "When the latest of them was.",
@@ -540,7 +540,7 @@
               "details": {
                 "properties": {
                   "pacing": {
-                    "description": "How fast this asset was being written to before this write, from every skit process on this machine.",
+                    "description": "How fast this asset was being written to before this write, from every shout process on this machine.",
                     "properties": {
                       "last_write": {
                         "description": "When the latest of them was.",
@@ -617,7 +617,7 @@
               "details": {
                 "properties": {
                   "pacing": {
-                    "description": "How fast this asset was being written to before this write, from every skit process on this machine.",
+                    "description": "How fast this asset was being written to before this write, from every shout process on this machine.",
                     "properties": {
                       "last_write": {
                         "description": "When the latest of them was.",
@@ -671,7 +671,7 @@
     ],
     "properties": {
       "warnings": {
-        "description": "What skit warned about during the call, e.g. writing too fast. Absent when nothing.",
+        "description": "What shout warned about during the call, e.g. writing too fast. Absent when nothing.",
         "items": {
           "properties": {
             "details": {

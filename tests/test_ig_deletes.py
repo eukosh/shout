@@ -1,4 +1,4 @@
-"""The delete protocol: `skit ig post delete`, `skit ig comment delete`; confirm, never refuse."""
+"""The delete protocol: `shout ig post delete`, `shout ig comment delete`; confirm, never refuse."""
 
 import io
 import json
@@ -6,7 +6,7 @@ import sys
 
 import pytest
 
-from social_kit.cli import main
+from shout.cli import main
 
 from .fakes import IG_ID, graph_page, ig_comment, ig_media, meta_error, write_login
 
@@ -49,7 +49,7 @@ def test_post_delete_without_confirm_is_exit_8_with_the_plan_and_the_rerun(capsy
         "timestamp": "2026-11-30T10:00:00Z",
         "asset": ASSET,
         "confirm": POST,
-        "rerun": f"skit ig post delete {POST} --confirm {POST} --as {IG_ID}",
+        "rerun": f"shout ig post delete {POST} --confirm {POST} --as {IG_ID}",
     }
     assert not deletes(fake_graph)
 
@@ -129,7 +129,7 @@ def test_the_rerun_of_a_post_named_by_link_names_its_id(capsys, logged_in, fake_
     code, envelope = run(capsys, "ig", "post", "delete", "instagram.com/p/DA1bC2dE3fG")
 
     assert code == 8
-    assert envelope["error"]["details"]["rerun"] == f"skit ig post delete {POST} --confirm {POST} --as {IG_ID}"
+    assert envelope["error"]["details"]["rerun"] == f"shout ig post delete {POST} --confirm {POST} --as {IG_ID}"
 
 
 def test_comment_delete_without_confirm_is_exit_8_with_the_plan(capsys, logged_in, fake_graph):
@@ -146,7 +146,7 @@ def test_comment_delete_without_confirm_is_exit_8_with_the_plan(capsys, logged_i
         "timestamp": "2026-12-01T09:00:00Z",
         "asset": ASSET,
         "confirm": COMMENT,
-        "rerun": f"skit ig comment delete {COMMENT} --confirm {COMMENT} --as {IG_ID}",
+        "rerun": f"shout ig comment delete {COMMENT} --confirm {COMMENT} --as {IG_ID}",
     }
     assert not deletes(fake_graph)
 
@@ -227,5 +227,5 @@ def test_post_delete_refuses_a_story_and_points_at_story_delete(capsys, logged_i
     code, envelope = run(capsys, "ig", "post", "delete", POST, "--confirm", POST)
 
     assert (code, envelope["error"]["type"]) == (2, "invalid_request")
-    assert f"skit ig story delete {POST}" in envelope["error"]["message"]
+    assert f"shout ig story delete {POST}" in envelope["error"]["message"]
     assert not deletes(fake_graph)

@@ -1,4 +1,4 @@
-"""Tier 2 options of `skit th post create` and `th reply create`: quotes, polls, ghost posts, spoilers,
+"""Tier 2 options of `shout th post create` and `th reply create`: quotes, polls, ghost posts, spoilers,
 styled long text, GIFs, reply approvals and geo-gating."""
 
 import io
@@ -8,7 +8,7 @@ import sys
 import httpx
 import pytest
 
-from social_kit.cli import main
+from shout.cli import main
 
 from .fakes import TH_ID, graph_page, meta_error, th_post, th_reply
 from .test_threads_posts import CONTAINER, CREATE, IMAGE_URL, POST, TH, creates, logged_in, published, run
@@ -17,7 +17,7 @@ __all__ = ["logged_in"]
 
 
 def created(capsys, fake_graph, *args: str, command: str = "post") -> dict[str, str]:
-    """The container of the post (or reply) `skit th post create ARGS` asked for, after it succeeded."""
+    """The container of the post (or reply) `shout th post create ARGS` asked for, after it succeeded."""
     fake_graph.on("POST", CREATE, {"id": CONTAINER})
     published(fake_graph)
     code, result = run(capsys, "th", command, "create", *args)

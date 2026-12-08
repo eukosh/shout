@@ -3,8 +3,8 @@
 import httpx
 import pytest
 
-from social_kit.core import downloads
-from social_kit.core.errors import InvalidRequest
+from shout.core import downloads
+from shout.core.errors import InvalidRequest
 
 URL = "https://cdn.example/x.png"
 

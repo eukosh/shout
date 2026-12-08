@@ -5,7 +5,7 @@ import json
 import httpx
 import pytest
 
-from social_kit.cli import main
+from shout.cli import main
 
 from .fakes import IG_ID, PAGE_ID, TH_ID, account_insight, meta_error, write_login, write_threads_login
 

@@ -13,22 +13,22 @@ from typing import Any, NamedTuple
 
 import pytest
 
-from social_kit.core import ledger
-from social_kit.core.errors import SkitError
-from social_kit.core.operation import info
-from social_kit.core.platforms import PLATFORMS
+from shout.core import ledger
+from shout.core.errors import ShoutError
+from shout.core.operation import info
+from shout.core.platforms import PLATFORMS
 
 from .acceptance import Run, operation_name
 
-ASSETS = {"instagram": "SKIT_LIVE_IG", "facebook": "SKIT_LIVE_FB", "threads": "SKIT_LIVE_TH"}
+ASSETS = {"instagram": "SHOUT_LIVE_IG", "facebook": "SHOUT_LIVE_FB", "threads": "SHOUT_LIVE_TH"}
 """The variable naming each platform's test asset; a platform without one is not run."""
 DEFAULTS = {
-    "SKIT_LIVE_IG_OTHER": "instagram",
-    "SKIT_LIVE_TH_OTHER": "threads",
-    "SKIT_LIVE_IG_HASHTAG": "coffee",
-    "SKIT_LIVE_IG_AUDIO": "piano",
+    "SHOUT_LIVE_IG_OTHER": "instagram",
+    "SHOUT_LIVE_TH_OTHER": "threads",
+    "SHOUT_LIVE_IG_HASHTAG": "coffee",
+    "SHOUT_LIVE_IG_AUDIO": "piano",
 }
-SETTINGS = (*DEFAULTS, "SKIT_LIVE_IMAGE", "SKIT_LIVE_VIDEO", "SKIT_LIVE_IG_MENTION")
+SETTINGS = (*DEFAULTS, "SHOUT_LIVE_IMAGE", "SHOUT_LIVE_VIDEO", "SHOUT_LIVE_IG_MENTION")
 BUDGET = 3
 """Publishes per platform in one run."""
 SPACING = ledger.SPACING
@@ -38,11 +38,11 @@ SHOW_WAIT, SHOW_EVERY = 60.0, 5.0
 
 
 def enabled(environ: Mapping[str, str]) -> bool:
-    return environ.get("SKIT_LIVE") == "1" and not environ.get("CI")
+    return environ.get("SHOUT_LIVE") == "1" and not environ.get("CI")
 
 
 def writes_enabled(environ: Mapping[str, str]) -> bool:
-    return enabled(environ) and environ.get("SKIT_LIVE_WRITES") == "1"
+    return enabled(environ) and environ.get("SHOUT_LIVE_WRITES") == "1"
 
 
 class Missing(Exception):
@@ -54,7 +54,7 @@ class NotReady(Exception):
 
 
 class Unexpected(Exception):
-    """The call succeeded but its result doesn't look like Meta answered as skit expects."""
+    """The call succeeded but its result doesn't look like Meta answered as shout expects."""
 
 
 class Leftover(NamedTuple):
@@ -80,22 +80,22 @@ class Context:
     made: dict[tuple[str, str], str] = field(default_factory=dict)
     leftovers: list[Leftover] = field(default_factory=list)
     copy: dict[str, str] = field(default_factory=dict)
-    """Your own text for the writes, by key, from the JSON file SKIT_LIVE_COPY names."""
+    """Your own text for the writes, by key, from the JSON file SHOUT_LIVE_COPY names."""
     copy_keys: Sequence[str] = ()
     """Every key a write's text is looked up by."""
     stamp: str = field(default_factory=lambda: datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC"))
 
     @classmethod
     def from_env(cls, environ: Mapping[str, str], copy_keys: Collection[str] = ()) -> "Context":
-        """Refuses a SKIT_LIVE_COPY with a key outside `copy_keys` or a value that isn't text, before any write."""
-        path = environ.get("SKIT_LIVE_COPY")
+        """Refuses a SHOUT_LIVE_COPY with a key outside `copy_keys` or a value that isn't text, before any write."""
+        path = environ.get("SHOUT_LIVE_COPY")
         copy = json.loads(Path(path).read_text(encoding="utf-8")) if path else {}
         if not isinstance(copy, dict):
-            raise TypeError(f"SKIT_LIVE_COPY ({path}) must hold a JSON object of texts by key.")
+            raise TypeError(f"SHOUT_LIVE_COPY ({path}) must hold a JSON object of texts by key.")
         if unknown := sorted(set(copy) - set(copy_keys)):
-            raise ValueError(f"SKIT_LIVE_COPY ({path}) has keys no write uses: {', '.join(unknown)}.")
+            raise ValueError(f"SHOUT_LIVE_COPY ({path}) has keys no write uses: {', '.join(unknown)}.")
         if blank := sorted(key for key, text in copy.items() if not isinstance(text, str) or not text.strip()):
-            raise ValueError(f"SKIT_LIVE_COPY ({path}) needs a text for: {', '.join(blank)}.")
+            raise ValueError(f"SHOUT_LIVE_COPY ({path}) needs a text for: {', '.join(blank)}.")
         return cls(
             assets={platform: environ[name] for platform, name in ASSETS.items() if environ.get(name)},
             settings={**DEFAULTS, **{name: environ[name] for name in SETTINGS if environ.get(name)}},
@@ -133,8 +133,8 @@ class Context:
         return self.settings[name]
 
     def text(self, key: str, what: str) -> str:
-        """The write's text from SKIT_LIVE_COPY, else a test text naming `what`, different for each write."""
-        return self.copy.get(key) or f"skit live check, {self.stamp}: {what}"
+        """The write's text from SHOUT_LIVE_COPY, else a test text naming `what`, different for each write."""
+        return self.copy.get(key) or f"shout live check, {self.stamp}: {what}"
 
 
 @dataclass(frozen=True)
@@ -146,7 +146,7 @@ class Step:
     keep: Mapping[str, Callable[[Any], str | None]] = field(default_factory=dict)
     """What to remember from the result for later steps, by name."""
     check: Callable[[Any], str | None] | None = None
-    """The problem with a successful result, if it shows Meta answered in a shape skit doesn't expect."""
+    """The problem with a successful result, if it shows Meta answered in a shape shout doesn't expect."""
     label: str | None = None
     makes: str | None = None
     """A write's name for what it made (result.id), for later steps."""
@@ -197,7 +197,7 @@ def run_step(step: Step, ctx: Context, run: Run, *, pacer: "Pacer | None" = None
     try:
         with pace:
             result = step.op(**kwargs, asset=asset)
-    except SkitError as e:
+    except ShoutError as e:
         if reason := next((why for text, why in step.waive_on.items() if text in str(e)), None):
             run.waive(step.name, reason)
             ctx.unreachable.update({(step.platform, what): reason for what in step.keep})
@@ -339,11 +339,11 @@ def statement(plan: Mapping[str, Sequence[Sequence[Step]]], ctx: Context) -> str
 
 
 def _placeholders(ctx: Context) -> list[str]:
-    """The line naming the writes that post the plain test text, for lack of SKIT_LIVE_COPY text."""
+    """The line naming the writes that post the plain test text, for lack of SHOUT_LIVE_COPY text."""
     keys = [key for key in ctx.copy_keys if key.split()[0] in ctx.assets and key not in ctx.copy]
     if not keys:
         return []
-    return [f'These post the plain "skit live check" text, missing from SKIT_LIVE_COPY: {", ".join(keys)}.']
+    return [f'These post the plain "shout live check" text, missing from SHOUT_LIVE_COPY: {", ".join(keys)}.']
 
 
 def _spoken(span: timedelta) -> str:

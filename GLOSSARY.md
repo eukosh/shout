@@ -1,4 +1,4 @@
-# social-kit
+# shout
 
 CLI and MCP server for Instagram, Facebook Pages and Threads, built on Meta's official APIs. One context: how a user holds access to their own accounts and acts on them.
 
@@ -23,7 +23,7 @@ The asset a platform's commands act on when none is named with `--as`. One per p
 _Avoid_: active asset, current account
 
 **Role holder**:
-A person holding a role on the user's own app: administrator, developer, tester, Instagram Tester or Threads Tester. In development mode, Instagram conversations, Threads mentions and other accounts' Threads posts reach skit only from role holders.
+A person holding a role on the user's own app: administrator, developer, tester, Instagram Tester or Threads Tester. In development mode, Instagram conversations, Threads mentions and other accounts' Threads posts reach shout only from role holders.
 _Avoid_: tester (one kind of role), app user
 
 ### Platforms

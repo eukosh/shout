@@ -14,13 +14,13 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from social_kit.core.errors import SkitError
-from social_kit.core.operation import OperationInfo, info
-from social_kit.core.redact import redact
+from shout.core.errors import ShoutError
+from shout.core.operation import OperationInfo, info
+from shout.core.redact import redact
 
 ROOT = Path(__file__).resolve().parents[2]
 FILE = ROOT / ".github" / "live-acceptance.json"
-SOURCE = ROOT / "src" / "social_kit"
+SOURCE = ROOT / "src" / "shout"
 
 
 def source_hash(root: Path = SOURCE) -> str:
@@ -44,14 +44,14 @@ def operation_name(fn: Callable) -> str:
 
 
 def every_operation() -> dict[str, OperationInfo]:
-    from social_kit.surface import OPERATIONS
+    from shout.surface import OPERATIONS
 
     return {operation_name(fn): info(fn) for fn in OPERATIONS}
 
 
 def error_of(error: BaseException) -> dict[str, Any]:
     """What the file keeps of a failure: never a token, never Meta's trace id."""
-    if not isinstance(error, SkitError):
+    if not isinstance(error, ShoutError):
         return {"type": type(error).__name__, "message": redact(str(error))[:500]}
     meta = error.details.get("meta") or {}
     found = {"code": meta.get("code"), "subcode": meta.get("error_subcode")}

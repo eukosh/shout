@@ -119,7 +119,7 @@
             },
             "missing": {
               "default": [],
-              "description": "Permissions skit's commands use that the login wasn't granted.",
+              "description": "Permissions shout's commands use that the login wasn't granted.",
               "items": {
                 "type": "string"
               },

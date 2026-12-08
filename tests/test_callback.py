@@ -5,8 +5,8 @@ import socket
 import httpx
 import pytest
 
-from social_kit.core.errors import SkitError
-from social_kit.meta import callback
+from shout.core.errors import ShoutError
+from shout.meta import callback
 
 
 def free_port() -> int:
@@ -39,7 +39,7 @@ def test_a_busy_port_says_to_use_no_browser():
         busy.listen()
         port = busy.getsockname()[1]
 
-        with pytest.raises(SkitError, match="--no-browser"), callback.listening(port):
+        with pytest.raises(ShoutError, match="--no-browser"), callback.listening(port):
             pass
 
 

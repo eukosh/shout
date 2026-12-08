@@ -1,4 +1,4 @@
-"""`skit fb story list|create|delete`: Page stories, a photo or a video, as bytes; only video stories delete."""
+"""`shout fb story list|create|delete`: Page stories, a photo or a video, as bytes; only video stories delete."""
 
 import httpx
 import pytest
@@ -97,7 +97,7 @@ def test_a_story_video_meta_rejects_after_the_finish_is_an_error_naming_where_to
     error = result["error"]
     assert (error["details"]["reason"], error["details"]["video"]) == ("media_rejected", VIDEO)
     assert "Resolution too low." in error["message"]
-    assert error["details"]["check"] == f"skit fb story list --as {PAGE_ID}"
+    assert error["details"]["check"] == f"shout fb story list --as {PAGE_ID}"
 
 
 def test_a_story_video_still_processing_after_the_short_wait_is_posted_with_a_note(
@@ -123,7 +123,7 @@ def test_a_photo_story_meta_answers_false_is_an_error_not_a_post(capsys, logged_
 
     assert code == 1
     assert "did not post the story" in result["error"]["message"]
-    assert result["error"]["details"]["check"] == f"skit fb story list --as {PAGE_ID}"
+    assert result["error"]["details"]["check"] == f"shout fb story list --as {PAGE_ID}"
     assert ledger_writes(logged_in) == []
 
 
@@ -159,7 +159,7 @@ def test_delete_without_confirm_answers_with_the_plan(capsys, logged_in, fake_gr
     assert code == 8
     details = result["error"]["details"]
     assert (details["id"], details["kind"], details["confirm"]) == (STORY, "story", VIDEO)
-    assert details["rerun"] == f"skit fb story delete {VIDEO} --confirm {VIDEO} --as {PAGE_ID}"
+    assert details["rerun"] == f"shout fb story delete {VIDEO} --confirm {VIDEO} --as {PAGE_ID}"
     assert not calls(fake_graph, "DELETE", f"{GRAPH}/{VIDEO}")
 
 
@@ -194,7 +194,7 @@ def test_deleting_a_story_no_longer_listed_is_success(capsys, logged_in, fake_gr
 
 
 def test_at_a_terminal_a_yes_deletes_the_stories_video(capsys, logged_in, fake_graph, monkeypatch):
-    from social_kit import cli
+    from shout import cli
 
     fake_graph.on("GET", STORIES, graph_page([fb_story()]))
     fake_graph.on("GET", f"{GRAPH}/{VIDEO}", fb_reel(VIDEO))

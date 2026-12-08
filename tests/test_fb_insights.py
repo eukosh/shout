@@ -1,4 +1,4 @@
-"""`skit fb page|post insights`: Page and post insights on graph.facebook.com."""
+"""`shout fb page|post insights`: Page and post insights on graph.facebook.com."""
 
 import json
 import time
@@ -6,7 +6,7 @@ import time
 import httpx
 import pytest
 
-from social_kit.cli import main
+from shout.cli import main
 
 from .fakes import FB_POST, PAGE_ID, meta_error, write_login
 
@@ -127,7 +127,7 @@ def test_an_invalid_metric_is_exit_2_naming_the_unknown_ones(capsys, logged_in, 
     assert code == 2
     message = result["error"]["message"]
     assert "must be a valid insights metric" in message
-    assert "Not in skit's table for fb page insights: page_impressions." in message
+    assert "Not in shout's table for fb page insights: page_impressions." in message
     assert len(fake_graph.calls) == 1
 
 

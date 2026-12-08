@@ -12,11 +12,11 @@ from fastmcp.client.transports import StdioTransport
 from fastmcp.exceptions import ToolError
 from pydantic import BaseModel
 
-from social_kit.cli import main
-from social_kit.core import notices
-from social_kit.core.operation import operation
-from social_kit.instagram import PLATFORM
-from social_kit.mcp_server import build_server
+from shout.cli import main
+from shout.core import notices
+from shout.core.operation import operation
+from shout.instagram import PLATFORM
+from shout.mcp_server import build_server
 
 from .fakes import (
     FB_COMMENT,
@@ -184,7 +184,7 @@ async def test_an_expired_login_is_login_expired_and_never_opens_a_sign_in(mcp, 
 
     message, _, details = str(caught.value).partition(" Details: ")
     assert message.endswith("(not_authorized, login_expired)")
-    assert "skit auth login" in message
+    assert "shout auth login" in message
     assert json.loads(details)["login"] == "facebook-1"
 
 
@@ -318,12 +318,12 @@ async def test_output_schema_is_an_object_root_one_of_with_its_discriminator(mcp
     assert branch["properties"]["result"]["properties"]["biography"] == {"type": "string"}
 
 
-async def test_skit_mcp_serves_over_stdio_with_its_flags(isolated_env):
-    code = "import sys; from social_kit.cli import main; sys.exit(main(sys.argv[1:]))"
+async def test_shout_mcp_serves_over_stdio_with_its_flags(isolated_env):
+    code = "import sys; from shout.cli import main; sys.exit(main(sys.argv[1:]))"
     transport = StdioTransport(
         sys.executable,
         ["-c", code, "mcp", "--platform", "ig", "--read-only"],
-        env={**os.environ, "SKIT_CONFIG_DIR": str(isolated_env)},
+        env={**os.environ, "SHOUT_CONFIG_DIR": str(isolated_env)},
     )
     async with Client(transport) as served:
         names = {tool.name for tool in await served.list_tools()}
@@ -331,7 +331,7 @@ async def test_skit_mcp_serves_over_stdio_with_its_flags(isolated_env):
     assert all(name.startswith("ig_") and name.endswith("_read") for name in names - LOCAL_TOOLS)
 
 
-def test_skit_mcp_refuses_an_unknown_platform(capsys):
+def test_shout_mcp_refuses_an_unknown_platform(capsys):
     assert main(["mcp", "--platform", "ig,tiktok"]) == 2
     assert "No platform 'tiktok'" in json.loads(capsys.readouterr().err)["error"]["message"]
 

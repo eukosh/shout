@@ -1,4 +1,4 @@
-"""`skit ig|fb dm ...` and `comment dm`: the inbox read and answered by polling, as the Page."""
+"""`shout ig|fb dm ...` and `comment dm`: the inbox read and answered by polling, as the Page."""
 
 import json
 from datetime import UTC, datetime, timedelta
@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 import httpx
 import pytest
 
-from social_kit.cli import main
+from shout.cli import main
 
 from .fakes import IG_ID, PAGE_ID, meta_error, write_login
 
@@ -225,7 +225,7 @@ CDN = "https://lookaside.fbsbx.com/ig_messaging_cdn/?asset_id=1&signature=abc"
 
 
 def ig_thread_messages() -> list[dict]:
-    """A conversation's messages as Meta nests them, newest first: one of each kind skit tells apart."""
+    """A conversation's messages as Meta nests them, newest first: one of each kind shout tells apart."""
     return [
         ig_message("m_6", None, is_unsupported=True),
         ig_message("m_5", "Look", story={"mention": {"link": "https://instagram.com/stories/visitor/1", "id": "1"}}),
@@ -334,7 +334,7 @@ def test_fb_get_refuses_a_name_two_people_share(capsys, logged_in, fake_graph):
 
 
 def test_get_save_downloads_the_attachments(capsys, logged_in, fake_graph, monkeypatch, tmp_path):
-    from social_kit.core import downloads
+    from shout.core import downloads
 
     def cdn(request: httpx.Request) -> httpx.Response:
         assert str(request.url) == CDN
@@ -676,8 +676,8 @@ def test_a_send_refused_midway_counts_the_message_that_went_out(capsys, logged_i
 
 
 def test_a_login_expiring_midway_through_a_send_is_not_replayed(capsys, logged_in, fake_graph, monkeypatch):
-    from social_kit import cli
-    from social_kit.meta import login as meta_login
+    from shout import cli
+    from shout.meta import login as meta_login
 
     answers = iter([httpx.Response(200, json={"recipient_id": PERSON, "message_id": "m_1"})])
     fake_graph.respond(

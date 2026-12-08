@@ -8,9 +8,9 @@ change, open an issue first so we can agree on the shape.
 You need [uv](https://docs.astral.sh/uv/).
 
 ```sh
-git clone https://github.com/eukosh/social-kit
-cd social-kit
-uv run skit --help
+git clone https://github.com/eukosh/shout
+cd shout
+uv run shout --help
 ```
 
 ## Checks
@@ -30,7 +30,7 @@ Tests never call Meta: every Graph request goes to `FakeGraph` (`tests/conftest.
 [docs/adr/](docs/adr/) the decisions that are hard to reverse, and [AGENTS.md](AGENTS.md)
 the working rules. In short:
 
-- An operation is one `@operation` function in `src/social_kit/<platform>/ops/<noun>.py`.
+- An operation is one `@operation` function in `src/shout/<platform>/ops/<noun>.py`.
   The CLI command and the grouped MCP tool are built from it, and its docstring is the help
   text on both, so write it for both.
 - `core/` stays platform-neutral ([ADR 0003](docs/adr/0003-platform-neutral-core.md));
@@ -40,7 +40,7 @@ the working rules. In short:
   `UPDATE_SNAPSHOTS=1 uv run pytest tests/test_surface.py` and include the diff in your
   pull request.
 - Docs never show a token or secret passed as an argument or in a URL, and never
-  `pip install` anything but `skit`. `tests/test_packaging.py` checks.
+  `pip install` anything but `shout`. `tests/test_packaging.py` checks.
 
 ## Pull request titles
 
@@ -95,16 +95,16 @@ release's tag.
 ### The live suite and the release gate
 
 The Release workflow fails unless `.github/live-acceptance.json` shows every operation
-passed live on the exact source tree being released (a hash of `src/social_kit`), or
+passed live on the exact source tree being released (a hash of `src/shout`), or
 waived with a reason. Check it locally with `uv run python -m tests.live.acceptance`.
 
 `tests/live/` calls Meta for real, as your own test assets, and writes that file. It
 never runs in CI. Name a test asset per platform; a platform left out is not run:
 
 ```sh
-export SKIT_LIVE_IG=@your_test_ig SKIT_LIVE_FB="Your Test Page" SKIT_LIVE_TH=@your_test_threads
-SKIT_LIVE=1 uv run pytest tests/live -rs                       # reads only
-SKIT_LIVE=1 SKIT_LIVE_WRITES=1 uv run pytest tests/live -rs    # reads, then paced writes
+export SHOUT_LIVE_IG=@your_test_ig SHOUT_LIVE_FB="Your Test Page" SHOUT_LIVE_TH=@your_test_threads
+SHOUT_LIVE=1 uv run pytest tests/live -rs                       # reads only
+SHOUT_LIVE=1 SHOUT_LIVE_WRITES=1 uv run pytest tests/live -rs    # reads, then paced writes
 ```
 
 - Reads run every read operation once per platform, plus variants (paging, business
@@ -114,17 +114,17 @@ SKIT_LIVE=1 SKIT_LIVE_WRITES=1 uv run pytest tests/live -rs    # reads, then pac
   minutes apart per account, everything else about 30 s), and delete everything they
   made. Before the first write the suite states the count and spacing and asks; it needs
   a terminal and a yes. A full run takes about 45 minutes.
-- Media writes need `SKIT_LIVE_IMAGE` (a JPEG path or https URL; Instagram post and story)
-  and `SKIT_LIVE_VIDEO` (a vertical MP4 for the Instagram reel and the Facebook story, a
+- Media writes need `SHOUT_LIVE_IMAGE` (a JPEG path or https URL; Instagram post and story)
+  and `SHOUT_LIVE_VIDEO` (a vertical MP4 for the Instagram reel and the Facebook story, a
   video so the suite can delete it). Without one, the steps that need it skip.
-- `SKIT_LIVE_COPY` (optional): a JSON file of the text each write posts, by key (`instagram post`,
+- `SHOUT_LIVE_COPY` (optional): a JSON file of the text each write posts, by key (`instagram post`,
   `facebook reply edited`, ... as `COPY_KEYS` in `tests/live/plan.py` lists them). A key outside that list
-  stops the run; a write whose key is missing posts a plain "skit live check" text, and the prompt before the
+  stops the run; a write whose key is missing posts a plain "shout live check" text, and the prompt before the
   writes names those. On an account with followers, give it text that fits the account, and change the texts
   between runs: Meta flags near-identical posts in a row.
-- Optional: `SKIT_LIVE_IG_OTHER` and `SKIT_LIVE_TH_OTHER` (another account to read,
-  default `instagram` and `threads`), `SKIT_LIVE_IG_HASHTAG` (default `coffee`),
-  `SKIT_LIVE_IG_AUDIO` (default `piano`), `SKIT_LIVE_IG_MENTION` (`LINK @author` of a post
+- Optional: `SHOUT_LIVE_IG_OTHER` and `SHOUT_LIVE_TH_OTHER` (another account to read,
+  default `instagram` and `threads`), `SHOUT_LIVE_IG_HASHTAG` (default `coffee`),
+  `SHOUT_LIVE_IG_AUDIO` (default `piano`), `SHOUT_LIVE_IG_MENTION` (`LINK @author` of a post
   that mentions your test account).
 
 An operation the run can't cover (no story up, no lead form) is written under `waived`
@@ -147,7 +147,7 @@ version files already say `0.1.0`.
 
 1. Settings → Environments: create an environment named `pypi`.
 2. On PyPI, add a [pending trusted publisher](https://docs.pypi.org/trusted-publishers/creating-a-project-through-oidc/)
-   for the project `skit`: owner `eukosh`, repository `social-kit`, workflow
+   for the project `shout`: owner `eukosh`, repository `shout`, workflow
    `release.yml`, environment `pypi`.
 3. Tag the release commit on `main` and create its GitHub release:
 

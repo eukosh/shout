@@ -1,4 +1,4 @@
-"""`skit ig post create`: a photo from a URL or a local file, the Quick Tunnel and container polling.
+"""`shout ig post create`: a photo from a URL or a local file, the Quick Tunnel and container polling.
 
 cloudflared is the stand-in in fake_cloudflared.py and DNS over HTTPS is faked: no tunnel is ever opened.
 """
@@ -15,9 +15,9 @@ from pathlib import Path
 import httpx
 import pytest
 
-from social_kit.cli import main
-from social_kit.core import cloudflared as cloudflared_install
-from social_kit.core.media import tunnel
+from shout.cli import main
+from shout.core import cloudflared as cloudflared_install
+from shout.core.media import tunnel
 
 from .fakes import IG_ID, ig_media, meta_error, write_login
 
@@ -75,7 +75,7 @@ class Cloudflared:
         return argv[argv.index("--url") + 1]
 
     def fetch(self, url: str) -> httpx.Response:
-        """What Meta's fetcher gets: the tunnel hands the path to skit's local server."""
+        """What Meta's fetcher gets: the tunnel hands the path to shout's local server."""
         path = url.removeprefix("https://fake-words.trycloudflare.com")
         return httpx.get(f"{self.origin}{path}", trust_env=False)
 
@@ -185,7 +185,7 @@ def test_the_publish_call_is_never_retried_and_says_what_to_check(capsys, logged
     code, result, _ = run(capsys, "ig", "post", "create", PHOTO_URL)
 
     assert code == 7
-    assert result["error"]["details"]["check"] == f"skit ig post list --limit 3 --as {IG_ID}"
+    assert result["error"]["details"]["check"] == f"shout ig post list --limit 3 --as {IG_ID}"
     assert [call.url.path for call in fake_graph.calls].count(f"/v26.0/{IG_ID}/media_publish") == 1
 
 
@@ -196,7 +196,7 @@ def test_a_publish_call_without_an_answer_says_it_may_have_gone_out(capsys, logg
 
     code, result, _ = run(capsys, "ig", "post", "create", PHOTO_URL)
 
-    check = f"skit ig post list --limit 3 --as {IG_ID}"
+    check = f"shout ig post list --limit 3 --as {IG_ID}"
     assert (code, result["error"]["details"]["check"]) == (7, check)
     assert result["error"]["message"] == (
         f"No clear answer came back, so it may have gone out. Look at `{check}` before sending again."
@@ -245,7 +245,7 @@ def test_a_photo_still_processing_after_2_min_is_abandoned_unpublished(capsys, l
         "timeout",
         "container_abandoned",
     )
-    assert result["error"]["details"]["check"] == f"skit ig post list --limit 3 --as {IG_ID}"
+    assert result["error"]["details"]["check"] == f"shout ig post list --limit 3 --as {IG_ID}"
     assert sum(clock) <= 120
     assert not [call for call in fake_graph.calls if call.url.path.endswith("media_publish")]
     assert result["error"]["details"]["published"] is False
@@ -505,7 +505,7 @@ def test_cloudflared_runs_with_an_empty_config_and_a_local_metrics_port(
     argv = record["argv"]
     assert argv[0] == "tunnel"
     assert record["config"] == ""
-    assert not Path(argv[argv.index("--config") + 1]).exists(), "skit removes its empty config"
+    assert not Path(argv[argv.index("--config") + 1]).exists(), "shout removes its empty config"
     assert argv[argv.index("--metrics") + 1].startswith("127.0.0.1:")
     assert cloudflared.origin.startswith("http://127.0.0.1:")
 
@@ -742,10 +742,10 @@ def test_stopping_the_mcp_server_mid_publish_closes_the_tunnel(cloudflared, monk
     assert gone(cloudflared.record["child"])
 
 
-def test_skit_mcp_takes_over_sigterm_sigint_and_sighup_before_serving(monkeypatch):
+def test_shout_mcp_takes_over_sigterm_sigint_and_sighup_before_serving(monkeypatch):
     from fastmcp import FastMCP
 
-    from social_kit import cli
+    from shout import cli
 
     names = [name for name in ("SIGTERM", "SIGINT", "SIGHUP") if hasattr(signal, name)]
     handlers = {}

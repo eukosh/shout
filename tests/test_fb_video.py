@@ -1,4 +1,4 @@
-"""`skit fb post create` with a video: a reel or a long-form video, told apart by the file's shape.
+"""`shout fb post create` with a video: a reel or a long-form video, told apart by the file's shape.
 
 Local files go to Meta as bytes (reels through rupload, long-form video in chunks); no tunnel.
 """
@@ -12,7 +12,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from social_kit.cli import main
+from shout.cli import main
 
 from .fakes import PAGE_ID, PAGE_TOKEN, fb_reel, meta_error, write_login
 from .test_fb_publish import JPEG, ahead
@@ -132,7 +132,7 @@ def test_a_reel_meta_answers_false_at_the_finish_is_an_error_without_waiting(cap
 
     assert code == 1
     assert "did not post the reel" in result["error"]["message"]
-    assert result["error"]["details"]["check"] == f"skit fb post list --limit 3 --as {PAGE_ID}"
+    assert result["error"]["details"]["check"] == f"shout fb post list --limit 3 --as {PAGE_ID}"
     assert not calls(fake_graph, "GET", f"{GRAPH}/{VIDEO}")
     assert ledger_writes(logged_in) == []
 
@@ -232,7 +232,7 @@ def test_a_long_form_video_takes_a_local_thumbnail_at_the_finish(capsys, logged_
 
 
 def test_reel_forces_a_reel_without_reading_the_url(capsys, logged_in, fake_graph, clock):
-    reel_flow(fake_graph)  # conftest refuses any read of the URL by skit
+    reel_flow(fake_graph)  # conftest refuses any read of the URL by shout
 
     code, result = run(capsys, "fb", "post", "create", CLIP_URL, "--reel")
 
@@ -253,7 +253,7 @@ def test_no_reel_forces_a_long_form_video_meta_fetches_itself(capsys, logged_in,
     assert form(calls(fake_graph, "POST", VIDEOS)[0]) == {"file_url": CLIP_URL, "description": "Tour"}
 
 
-def test_a_video_skit_cant_read_is_refused_asking_for_reel_or_no_reel(capsys, logged_in, fake_graph, tmp_path):
+def test_a_video_shout_cant_read_is_refused_asking_for_reel_or_no_reel(capsys, logged_in, fake_graph, tmp_path):
     path = tmp_path / "cut.mp4"
     path.write_bytes(PORTRAIT.read_bytes()[:300])
 
@@ -344,7 +344,7 @@ def test_a_video_still_processing_after_15_minutes_is_abandoned_with_what_to_che
     code, result = run(capsys, "fb", "post", "create", str(PORTRAIT))
 
     assert (code, result["error"]["details"]["reason"]) == (10, "container_abandoned")
-    assert result["error"]["details"]["check"] == f"skit fb post list --limit 3 --as {PAGE_ID}"
+    assert result["error"]["details"]["check"] == f"shout fb post list --limit 3 --as {PAGE_ID}"
     assert "may still go out" in result["error"]["message"]
     assert sum(clock) <= 900
 
@@ -352,8 +352,8 @@ def test_a_video_still_processing_after_15_minutes_is_abandoned_with_what_to_che
 @pytest.fixture
 def relogin_offered(monkeypatch) -> list[str]:
     """A terminal where the person would accept signing in again; the platforms signed in to."""
-    from social_kit import cli
-    from social_kit.meta import login as meta_login
+    from shout import cli
+    from shout.meta import login as meta_login
 
     signed: list[str] = []
     monkeypatch.setattr(cli, "_interactive", lambda: True)
@@ -374,7 +374,7 @@ def test_a_login_expiring_while_a_published_reel_processes_is_not_published_agai
     assert code == 4
     assert [form(c)["upload_phase"] for c in calls(fake_graph, "POST", REELS)] == ["start", "finish"]
     assert not relogin_offered
-    check = f"skit fb post list --limit 3 --as {PAGE_ID}"
+    check = f"shout fb post list --limit 3 --as {PAGE_ID}"
     error = result["error"]
     assert (error["details"]["check"], error["details"]["video"]) == (check, VIDEO)
     assert f"It may already be out: once logged in again, run `{check}` before rerunning." in error["message"]
@@ -389,7 +389,7 @@ def test_a_long_form_video_that_fails_after_publishing_says_where_to_look(capsys
     code, result = run(capsys, "fb", "post", "create", CLIP_URL, "--no-reel", "--schedule", ahead(days=3)[0])
 
     assert (code, result["error"]["details"]["reason"]) == (7, "meta_unavailable")
-    assert result["error"]["details"]["check"] == f"skit fb post list --scheduled --limit 3 --as {PAGE_ID}"
+    assert result["error"]["details"]["check"] == f"shout fb post list --scheduled --limit 3 --as {PAGE_ID}"
     assert result["error"]["details"]["video"] == VIDEO
 
 
@@ -400,7 +400,7 @@ def test_a_reel_out_before_meta_became_unreachable_says_it_may_have_gone_out(cap
     code, result = run(capsys, "fb", "post", "create", str(PORTRAIT), "--text", "reel")
 
     assert [form(c)["upload_phase"] for c in calls(fake_graph, "POST", REELS)] == ["start", "finish"]
-    check = f"skit fb post list --limit 3 --as {PAGE_ID}"
+    check = f"shout fb post list --limit 3 --as {PAGE_ID}"
     error = result["error"]
     assert (code, error["details"]["reason"], error["details"]["check"]) == (7, "meta_unreachable", check)
     assert error["message"] == (

@@ -1,5 +1,5 @@
 [project]
-name = "skit"
+name = "shout"
 version = "0.1.0"
 description = "CLI and MCP server for Instagram, Facebook Pages and Threads, built on Meta's official APIs."
 # PyPI shows the README, and the MCP Registry reads its mcp-name comment from there.
@@ -32,16 +32,13 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/eukosh/social-kit"
-Documentation = "https://github.com/eukosh/social-kit#readme"
-Issues = "https://github.com/eukosh/social-kit/issues"
-Changelog = "https://github.com/eukosh/social-kit/blob/main/CHANGELOG.md"
+Homepage = "https://github.com/eukosh/shout"
+Documentation = "https://github.com/eukosh/shout#readme"
+Issues = "https://github.com/eukosh/shout/issues"
+Changelog = "https://github.com/eukosh/shout/blob/main/CHANGELOG.md"
 
 [project.scripts]
-skit = "social_kit.cli:main"
-
-[tool.uv.build-backend]
-module-name = "social_kit"
+shout = "shout.cli:main"
 
 [build-system]
 requires = ["uv_build>=0.9.5,<0.14"]

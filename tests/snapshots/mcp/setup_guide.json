@@ -6,7 +6,7 @@
     "read_only_hint": true,
     "title": null
   },
-  "description": "What is ready per platform, the default assets, and the steps the user still has to take: the Meta app's dashboard, signing in, permissions, linking Instagram to a Page, installing cloudflared. Reads local files only. Walk the user through the steps one at a time; every sign-in runs in their own terminal (`skit auth login`), so credentials and tokens never pass through you.",
+  "description": "What is ready per platform, the default assets, and the steps the user still has to take: the Meta app's dashboard, signing in, permissions, linking Instagram to a Page, installing cloudflared. Reads local files only. Walk the user through the steps one at a time; every sign-in runs in their own terminal (`shout auth login`), so credentials and tokens never pass through you.",
   "input_schema": {
     "additionalProperties": false,
     "properties": {},

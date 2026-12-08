@@ -1,4 +1,4 @@
-"""The paced writes, with SKIT_LIVE_WRITES=1 and a yes: round by round, each platform's round in turn, so one
+"""The paced writes, with SHOUT_LIVE_WRITES=1 and a yes: round by round, each platform's round in turn, so one
 account's publishes fall about 15 minutes apart while the others run. Each round deletes what it made."""
 
 import pytest

@@ -2,8 +2,8 @@
 
 import pytest
 
-from social_kit.core import links
-from social_kit.core.errors import InvalidRequest
+from shout.core import links
+from shout.core.errors import InvalidRequest
 
 INSTAGRAM = ("instagram.com",)
 INSTAGRAM_POSTS = ("p", "reel", "reels", "tv")

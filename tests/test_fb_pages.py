@@ -1,4 +1,4 @@
-"""`skit fb page|post|comment ...`: the Page, its posts and reels, and comments on them."""
+"""`shout fb page|post|comment ...`: the Page, its posts and reels, and comments on them."""
 
 import json
 from datetime import datetime
@@ -6,7 +6,7 @@ from datetime import datetime
 import httpx
 import pytest
 
-from social_kit.cli import main
+from shout.cli import main
 
 from .fakes import FB_POST, PAGE_ID, PAGE_TOKEN, fb_post, fb_reel, graph_page, write_login
 
@@ -279,7 +279,7 @@ def test_post_get_refuses_links_without_an_id_and_points_at_post_list(capsys, lo
     code, result = run(capsys, "fb", "post", "get", link)
 
     assert code == 2
-    assert "skit fb post list" in result["error"]["message"]
+    assert "shout fb post list" in result["error"]["message"]
     assert not fake_graph.calls
 
 

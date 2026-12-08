@@ -1,4 +1,4 @@
-"""Meta's errors as skit errors: exit code, `type`, `details.reason`, the raw codes and `details.final`.
+"""Meta's errors as shout errors: exit code, `type`, `details.reason`, the raw codes and `details.final`.
 
 Error bodies are hand-written from Meta's error docs; swap in sanitised recorded ones as live runs pin them.
 """
@@ -8,8 +8,8 @@ import json
 import httpx
 import pytest
 
-from social_kit.cli import main
-from social_kit.meta import errors
+from shout.cli import main
+from shout.meta import errors
 
 from .fakes import FB_POST, IG_ID, meta_error, write_login
 
@@ -158,7 +158,7 @@ def test_an_expired_login_says_to_log_in_again(capsys, config_dir, fake_graph):
 
     _, error = run(capsys, "ig", "profile", "get")
 
-    assert "skit auth login" in error["message"]
+    assert "shout auth login" in error["message"]
 
 
 def test_role_required_carries_the_instagram_note(capsys, config_dir, fake_graph):
@@ -178,7 +178,7 @@ def test_permission_missing_names_the_declared_scope_the_login_lacks(capsys, con
 
     assert error["details"]["missing_scopes"] == ["pages_read_engagement"]
     assert "pages_read_engagement" in error["message"]
-    assert "skit auth login" in error["message"]
+    assert "shout auth login" in error["message"]
 
 
 def test_a_refusal_with_every_declared_scope_granted_is_meta_s_message(capsys, config_dir, fake_graph):

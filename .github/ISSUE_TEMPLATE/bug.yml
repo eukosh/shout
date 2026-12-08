@@ -6,7 +6,7 @@ body:
     id: version
     attributes:
       label: Version
-      description: Output of `skit --version`.
+      description: Output of `shout --version`.
     validations:
       required: true
   - type: input

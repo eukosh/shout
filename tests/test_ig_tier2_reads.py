@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from social_kit.cli import main
+from shout.cli import main
 
 from .fakes import IG_ID, graph_page, ig_media, write_login
 

@@ -1,4 +1,4 @@
-"""`skit th profile get` and `th post list|get|create|delete|quota` on graph.threads.net."""
+"""`shout th profile get` and `th post list|get|create|delete|quota` on graph.threads.net."""
 
 import json
 import sys
@@ -6,7 +6,7 @@ import sys
 import httpx
 import pytest
 
-from social_kit.cli import main
+from shout.cli import main
 
 from . import test_ig_publish as ig
 from .fakes import TH_ID, TH_TOKEN, graph_page, meta_error, th_post, write_threads_login
@@ -173,7 +173,7 @@ def test_a_link_to_someone_elses_post_or_reply_is_refused_with_where_to_find_its
     code, envelope = run(capsys, "th", "post", "get", "https://www.threads.com/@justadev.show/post/CCC")
 
     assert code == 2
-    assert "skit th reply list" in envelope["error"]["message"]
+    assert "shout th reply list" in envelope["error"]["message"]
     assert not fake_graph.calls
 
 
@@ -393,7 +393,7 @@ def test_the_threads_quota_refusal_is_publish_limit(capsys, logged_in, fake_grap
 
     assert code == 5
     assert envelope["error"]["details"]["reason"] == "publish_limit"
-    assert "skit th post quota" in envelope["error"]["message"]
+    assert "shout th post quota" in envelope["error"]["message"]
 
 
 def test_a_container_meta_could_not_process_is_media_rejected_with_its_error(capsys, logged_in, fake_graph):
@@ -416,7 +416,7 @@ def test_a_publish_that_fails_unclearly_says_what_to_check(capsys, logged_in, fa
     code, envelope = run(capsys, "th", "post", "create", "--text", "Hi")
 
     assert code == 7
-    assert envelope["error"]["details"]["check"] == f"skit th post list --limit 3 --as {TH_ID}"
+    assert envelope["error"]["details"]["check"] == f"shout th post list --limit 3 --as {TH_ID}"
     assert len([call for call in fake_graph.calls if call.url.path.endswith("/threads_publish")]) == 1
 
 
@@ -440,7 +440,7 @@ def test_a_publish_call_without_an_answer_says_it_may_have_gone_out(capsys, logg
 
     code, envelope = run(capsys, "th", "post", "create", "--text", "Hi")
 
-    check = f"skit th post list --limit 3 --as {TH_ID}"
+    check = f"shout th post list --limit 3 --as {TH_ID}"
     assert (code, envelope["error"]["details"]["check"]) == (7, check)
     assert envelope["error"]["message"] == (
         f"No clear answer came back, so it may have gone out. Look at `{check}` before sending again."
@@ -480,7 +480,7 @@ def test_post_delete_without_confirm_is_exit_8_with_the_plan_and_the_rerun(capsy
         "timestamp": "2026-11-30T10:00:00Z",
         "asset": ASSET,
         "confirm": POST,
-        "rerun": f"skit th post delete {POST} --confirm {POST} --as {TH_ID}",
+        "rerun": f"shout th post delete {POST} --confirm {POST} --as {TH_ID}",
     }
     assert not deletes(fake_graph)
 
@@ -532,7 +532,7 @@ def test_post_delete_meta_answers_it_did_not_do_is_an_error_saying_what_to_check
     code, envelope = run(capsys, "th", "post", "delete", POST, "--confirm", POST)
 
     assert code == 1
-    assert envelope["error"]["details"]["check"] == f"skit th post delete {POST} --as {TH_ID}"
+    assert envelope["error"]["details"]["check"] == f"shout th post delete {POST} --as {TH_ID}"
 
 
 QUOTA = f"{TH}/{TH_ID}/threads_publishing_limit"
@@ -615,7 +615,7 @@ def test_a_ghost_post_that_fails_unclearly_points_at_the_ghost_list(capsys, logg
     code, envelope = run(capsys, "th", "post", "create", "--text", "Hi", "--ghost")
 
     assert code == 7
-    assert envelope["error"]["details"]["check"] == f"skit th post list --ghost --limit 3 --as {TH_ID}"
+    assert envelope["error"]["details"]["check"] == f"shout th post list --ghost --limit 3 --as {TH_ID}"
 
 
 def test_a_ghost_post_whose_answer_cant_be_read_points_at_the_ghost_list(capsys, logged_in, fake_graph):
@@ -625,6 +625,6 @@ def test_a_ghost_post_whose_answer_cant_be_read_points_at_the_ghost_list(capsys,
 
     code, envelope = run(capsys, "th", "post", "create", "--text", "Hi", "--ghost")
 
-    check = f"skit th post list --ghost --limit 3 --as {TH_ID}"
+    check = f"shout th post list --ghost --limit 3 --as {TH_ID}"
     assert (code, envelope["error"]["details"]) == (1, {"reason": "answer_unreadable", "check": check})
     assert f"Look at `{check}`" in envelope["error"]["message"]

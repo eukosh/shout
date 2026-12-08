@@ -1,11 +1,11 @@
-"""`skit th profile|post|reply insights` on graph.threads.net."""
+"""`shout th profile|post|reply insights` on graph.threads.net."""
 
 import json
 import time
 
 import pytest
 
-from social_kit.cli import main
+from shout.cli import main
 
 from .fakes import TH_ID, graph_page, meta_error, th_reply, write_threads_login
 
@@ -112,7 +112,7 @@ def test_an_unknown_metric_is_exit_2_naming_it_and_not_retried(capsys, logged_in
     code, result = run(capsys, "th", "profile", "insights", "--metric", "likes", "--metric", "bogus")
 
     assert code == 2
-    assert "Not in skit's table for th profile insights: bogus." in result["error"]["message"]
+    assert "Not in shout's table for th profile insights: bogus." in result["error"]["message"]
     assert len(fake_graph.calls) == 1
 
 

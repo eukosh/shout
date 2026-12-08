@@ -1,4 +1,4 @@
-"""`skit auth`: pasted tokens, and the local commands that manage stored logins."""
+"""`shout auth`: pasted tokens, and the local commands that manage stored logins."""
 
 import io
 import json
@@ -8,7 +8,7 @@ from unittest import mock
 import httpx
 import pytest
 
-from social_kit.cli import main
+from shout.cli import main
 
 from .fakes import IG_ID, PAGE_ID, USER_TOKEN, instagram, page, write_json, write_login
 
@@ -40,7 +40,7 @@ def debug(**overrides) -> dict:
         "data": {
             "app_id": "1",
             "type": "SYSTEM_USER",
-            "application": "social-kit",
+            "application": "shout",
             "is_valid": True,
             "user_id": SYSTEM_USER_ID,
             "issued_at": NOW - 100,
@@ -61,7 +61,7 @@ def graph_page(page_id=PAGE_ID, name="Language Ranch", username="languageranch",
 
 def answer_system_user(fake_graph, *pages: dict, **overrides) -> None:
     fake_graph.on("GET", f"{FB}/debug_token", debug(**overrides))
-    fake_graph.on("GET", f"{FB}/me", {"id": SYSTEM_USER_ID, "name": "social-kit"})
+    fake_graph.on("GET", f"{FB}/me", {"id": SYSTEM_USER_ID, "name": "shout"})
     fake_graph.on("GET", f"{FB}/me/accounts", {"data": list(pages) if pages else [graph_page()]})
 
 
@@ -97,7 +97,7 @@ def test_a_piped_system_user_token_is_saved_with_its_pages_and_instagram(capsys,
         "kind": "system_user",
         "app_id": "1",
         "user_id": SYSTEM_USER_ID,
-        "name": "social-kit",
+        "name": "shout",
         "token": SYSTEM_TOKEN,
         "issued_at": NOW - 100,
         "expires_at": 0,
@@ -292,7 +292,7 @@ def test_missing_app_credentials_without_a_terminal_name_the_variables(capsys, i
     code, _, err = run(capsys, "auth", "login", "--token", stdin=SYSTEM_TOKEN, monkeypatch=monkeypatch)
 
     assert code == 4
-    assert "SKIT_META_APP_ID" in error_of(err)["message"]
+    assert "SHOUT_META_APP_ID" in error_of(err)["message"]
     assert not fake_graph.calls
 
 
@@ -433,7 +433,7 @@ def test_a_login_pinned_to_another_app_says_to_log_in_again(capsys, config_dir, 
 
     assert code == 4
     error = error_of(err)
-    assert "skit auth login instagram" in error["message"]
+    assert "shout auth login instagram" in error["message"]
     assert error["details"]["reason"] == "login_other_app"
     assert not fake_graph.calls
 
@@ -447,7 +447,7 @@ def test_a_login_from_the_current_app_serves_before_one_pinned_to_another(capsys
 
 def test_status_lists_logins_assets_and_defaults_without_a_token(capsys, config_dir):
     write_login(config_dir, name="Eugene", data_access_expires_at=NOW + 50 * 86400)
-    system_user_login(config_dir, name="social-kit")
+    system_user_login(config_dir, name="shout")
     write_json(config_dir / "defaults.json", {"instagram": IG_ID})
 
     code, out, _ = run(capsys, "auth", "status")
@@ -480,7 +480,7 @@ def test_status_lists_logins_assets_and_defaults_without_a_token(capsys, config_
 def test_status_defaults_are_what_a_command_would_act_as(capsys, config_dir, monkeypatch):
     other = instagram("17841400000000002", username="other", via="200")
     write_login(config_dir, page(), page("200", name="Second Page"), instagram(), other)
-    monkeypatch.setenv("SKIT_INSTAGRAM", "@other")
+    monkeypatch.setenv("SHOUT_INSTAGRAM", "@other")
 
     _, out, _ = run(capsys, "auth", "status")
 
@@ -515,7 +515,7 @@ def test_status_flags_a_login_from_another_app(capsys, config_dir):
 
     _, out, _ = run(capsys, "auth", "status")
 
-    assert "skit auth login" in out["logins"][0]["warning"]
+    assert "shout auth login" in out["logins"][0]["warning"]
 
 
 def test_status_check_records_one_debug_token_per_login(capsys, config_dir, fake_graph):
@@ -595,12 +595,12 @@ def test_switch_changes_the_default(capsys, config_dir):
 
 def test_switch_is_blocked_while_the_platform_variable_is_set(capsys, config_dir, monkeypatch):
     two_accounts(config_dir)
-    monkeypatch.setenv("SKIT_INSTAGRAM", "@language_ranch")
+    monkeypatch.setenv("SHOUT_INSTAGRAM", "@language_ranch")
 
     code, _, err = run(capsys, "auth", "switch", "instagram", "@other")
 
     assert code == 2
-    assert "SKIT_INSTAGRAM" in error_of(err)["message"]
+    assert "SHOUT_INSTAGRAM" in error_of(err)["message"]
     assert defaults(config_dir) == {}
 
 

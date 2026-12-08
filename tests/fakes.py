@@ -1,4 +1,4 @@
-"""FakeGraph and on-disk fixtures: logins, defaults and app credentials as skit stores them."""
+"""FakeGraph and on-disk fixtures: logins, defaults and app credentials as shout stores them."""
 
 import json
 import time

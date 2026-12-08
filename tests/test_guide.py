@@ -1,8 +1,8 @@
-"""`skit auth guide`: what is ready and what the user still has to do, from local files and the cloudflared check."""
+"""`shout auth guide`: what is ready and what the user still has to do, from local files and the cloudflared check."""
 
 import pytest
 
-from social_kit.meta import setup
+from shout.meta import setup
 
 from .fakes import IG_ID, PAGE_ID, page, write_login
 from .test_auth import run
@@ -43,15 +43,15 @@ def test_with_nothing_set_up_it_gives_the_whole_dashboard_pass_then_the_terminal
     assert out["ready"] == {"instagram": False, "facebook": False, "threads": False}
     assert titles(out) == ["Set up the Meta app (one dashboard pass)", "Sign in"]
     dashboard = tasks(out, "Set up the Meta app (one dashboard pass)")
-    assert "Create a Business app named social-kit" in dashboard
+    assert "Create a Business app named shout" in dashboard
     assert "instagram_manage_contents" in dashboard
     assert setup.THREADS_REDIRECT in dashboard
     assert "Threads Tester" in dashboard
     assert setup.PRIVACY_URL in dashboard
     sign_in = tasks(out, "Sign in")
-    assert "Run `skit auth login` in a terminal" in sign_in
+    assert "Run `shout auth login` in a terminal" in sign_in
     assert "--no-browser" in sign_in
-    assert "skit auth login --token" in sign_in
+    assert "shout auth login --token" in sign_in
     assert out["cloudflared"] == "2025.8.1"
     assert not fake_graph.calls
 
@@ -67,7 +67,7 @@ def test_with_the_app_set_up_and_nobody_signed_in_it_lists_what_to_check_in_the_
     assert "Create a Business app" not in check
     assert setup.FACEBOOK_REDIRECT in check
     assert setup.THREADS_REDIRECT in check
-    assert "Run `skit auth login` in a terminal" in tasks(out, "Sign in")
+    assert "Run `shout auth login` in a terminal" in tasks(out, "Sign in")
 
 
 def test_with_everything_connected_no_step_is_left_and_the_defaults_are_named(
@@ -97,7 +97,7 @@ def test_with_facebook_connected_only_threads_is_left_to_check_and_sign_in(capsy
     assert titles(out) == ["Check the app", "Sign in"]
     assert setup.FACEBOOK_REDIRECT not in tasks(out, "Check the app")
     assert "Threads Tester" in tasks(out, "Check the app")
-    assert "Run `skit auth login threads` in a terminal" in tasks(out, "Sign in")
+    assert "Run `shout auth login threads` in a terminal" in tasks(out, "Sign in")
 
 
 def test_permissions_meta_did_not_grant_name_the_commands_the_fix_and_signing_in_again(
@@ -112,10 +112,10 @@ def test_permissions_meta_did_not_grant_name_the_commands_the_fix_and_signing_in
     assert titles(out) == ["Grant the missing permissions"]
     missing = tasks(out, "Grant the missing permissions")
     assert "Not granted: instagram_manage_contents, pages_manage_engagement" in missing
-    assert "skit ig post delete" in missing and "skit fb comment hide" in missing
+    assert "shout ig post delete" in missing and "shout fb comment hide" in missing
     assert setup.INSTAGRAM_EXTRAS_FIX in missing
     assert setup.PAGES_FIX in missing
-    assert "skit auth login facebook" in missing
+    assert "shout auth login facebook" in missing
 
 
 def test_a_skipped_permission_is_listed_as_skipped_and_not_as_a_step(capsys, config_dir, fake_graph, cloudflared):
@@ -138,7 +138,7 @@ def test_a_page_without_a_linked_instagram_account_says_how_to_link_one_then_ref
     assert out["ready"]["instagram"] is False
     link = tasks(out, "Link Instagram to a Page")
     assert "Edit profile → Page" in link
-    assert link.endswith("Then run `skit auth refresh`.")
+    assert link.endswith("Then run `shout auth refresh`.")
 
 
 def test_linking_instagram_skipped_at_sign_in_is_not_a_step(capsys, config_dir, fake_graph, cloudflared):
