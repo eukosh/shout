@@ -1,16 +1,19 @@
 """Videos on a Page: reels and video stories go through rupload, long-form video in chunks on `/videos`;
-then skit waits for Meta to process them. A URL is handed to Meta to fetch itself.
+after the call that publishes, skit waits for Meta to process them (a story briefly). A URL is handed to Meta
+to fetch itself.
 """
 
 from pathlib import Path
 
 from ..core import notices
-from ..core.errors import SkitError
+from ..core.errors import SkitError, TimedOut
 from ..core.media import Media
 from ..meta import containers
 from . import graph
 
 FAILED = ("error", "upload_failed", "expired")
+STORY_WAIT_SECONDS = 180.0
+"""How long skit waits on a posted story video before answering that Meta is still processing it."""
 
 
 def reel(page: str, item: Media, *, check: str, **finish: object) -> str:
@@ -21,14 +24,22 @@ def reel(page: str, item: Media, *, check: str, **finish: object) -> str:
     return video
 
 
-def story(page: str, item: Media, *, check: str, **finish: object) -> tuple[str, str]:
-    """The video story's post id and video id. The finish call goes right after the upload, as Meta's docs say:
-    Meta starts processing the video only then, so waiting for it first never ends."""
+def story(page: str, item: Media, *, check: str, **finish: object) -> tuple[str, str, bool]:
+    """The video story's post id, its video id, and whether Meta finished processing it within a short wait.
+
+    The finish call goes right after the upload, as Meta's Page Stories docs show; waiting for `ready` before it
+    timed out live.
+    """
     video = _rupload(page, "video_stories", item)
     answer = posted(
         graph.post(f"/{page}/video_stories", upload_phase="finish", video_id=video, **_given(finish)), "story", check
     )
-    return str(answer.get("post_id") or video), video
+    post = str(answer.get("post_id") or video)
+    try:
+        _wait_published(video, check=check, outcome="the story may still go out", limit=STORY_WAIT_SECONDS)
+    except TimedOut:
+        return post, video, False
+    return post, video, True
 
 
 def posted(answer: dict, what: str, check: str) -> dict:
@@ -87,15 +98,15 @@ def _rupload(page: str, edge: str, item: Media) -> str:
     return video
 
 
-def _wait_published(video: str, *, check: str, outcome: str) -> None:
+def _wait_published(video: str, *, check: str, outcome: str, limit: float | None = None) -> None:
     """Wait on a video whose publishing call went out: any failure says where to look before rerunning."""
     try:
-        _wait(video, check=check, outcome=outcome, after_publish=True)
+        _wait(video, check=check, outcome=outcome, limit=limit)
     except SkitError as e:
         raise type(e)(str(e), details={**e.details, "check": check, "video": video}) from e
 
 
-def _wait(video: str, *, check: str, outcome: str, after_publish: bool = False) -> None:
+def _wait(video: str, *, check: str, outcome: str, limit: float | None) -> None:
     notices.progress("video_processing", "waiting for Meta to process the video", video=video)
 
     def finished() -> bool:
@@ -106,7 +117,9 @@ def _wait(video: str, *, check: str, outcome: str, after_publish: bool = False) 
             raise containers.rejected("video", next(filter(None, errors), status.get("video_status")), video)
         return status.get("video_status") == "ready" and phases[2].get("status") != "in_progress"
 
-    containers.poll(finished, kind="video", container=video, check=check, outcome=outcome, after_publish=after_publish)
+    containers.poll(
+        finished, kind="video", container=video, check=check, outcome=outcome, after_publish=True, limit=limit
+    )
 
 
 def _send(path: str, files: dict, **data: object) -> dict:

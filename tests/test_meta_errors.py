@@ -15,6 +15,8 @@ from .fakes import FB_POST, IG_ID, meta_error, write_login
 
 PROFILE_URL = f"graph.facebook.com/v26.0/{IG_ID}"
 FINAL_HINT = "another login, --as or the MCP server"
+EVERY_SCOPE = ["instagram_basic", "pages_read_engagement"]
+"""Every scope `ig profile get` declares."""
 
 # (code, subcode, HTTP status, message, exit, type, reason, final)
 TABLE = {
@@ -63,7 +65,8 @@ def run(capsys, *argv: str) -> tuple[int, dict]:
 @pytest.mark.parametrize("case", TABLE, ids=str)
 def test_meta_errors_map_to_exit_type_and_reason(capsys, config_dir, fake_graph, case):
     code, subcode, status, message, exit_code, kind, reason, final = TABLE[case]
-    write_login(config_dir)
+    # The default login lacks a scope `profile get` declares, which makes not_found retryable (tested below).
+    write_login(config_dir, **({"scopes": EVERY_SCOPE} if kind == "not_found" else {}))
     fake_graph.respond("GET", PROFILE_URL, meta_error(code, message, subcode=subcode, status=status))
 
     exited, error = run(capsys, "ig", "profile", "get")
@@ -122,6 +125,31 @@ def test_not_found_names_the_asset_used(capsys, config_dir, fake_graph):
 
     assert "does not exist, or this login can't see it" in error["message"]
     assert f"@language_ranch ({IG_ID})" in error["message"]
+
+
+def test_not_found_is_final_when_the_login_holds_every_declared_scope(capsys, config_dir, fake_graph):
+    write_login(config_dir, scopes=EVERY_SCOPE)
+    fake_graph.error("GET", PROFILE_URL, code=100, subcode=33, message="Unsupported get request.")
+
+    _, error = run(capsys, "ig", "profile", "get")
+
+    assert error["details"]["final"] is True
+    assert FINAL_HINT in error["message"]
+    assert "missing_scopes" not in error["details"]
+
+
+def test_not_found_from_a_login_lacking_a_declared_scope_says_so_and_is_not_final(capsys, config_dir, fake_graph):
+    write_login(config_dir, scopes=["instagram_basic"])
+    fake_graph.error("GET", PROFILE_URL, code=100, subcode=33, message="Unsupported get request.")
+
+    exited, error = run(capsys, "ig", "profile", "get")
+
+    assert (exited, error["type"]) == (3, "not_found")
+    assert "does not exist, or this login can't see it" in error["message"]
+    assert "This login lacks pages_read_engagement" in error["message"]
+    assert error["details"]["missing_scopes"] == ["pages_read_engagement"]
+    assert FINAL_HINT not in error["message"]
+    assert "final" not in error["details"]
 
 
 def test_an_expired_login_says_to_log_in_again(capsys, config_dir, fake_graph):

@@ -31,7 +31,8 @@ class OperationInfo:
     pacing: Pacing | None
     """Which kind of write it is for the write ledger."""
     scopes: tuple[str, ...]
-    """Permissions it uses; they only enrich Meta's refusal, never refuse a call."""
+    """Permissions it uses; they pick the login when several reach the asset and enrich Meta's refusal, but never
+    refuse a call."""
     paginated: bool
     cli_only: tuple[str, ...] = ()
     """Parameters that touch local files, kept off MCP; `*_file` ones are always CLI-only."""

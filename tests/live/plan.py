@@ -241,6 +241,20 @@ def deleting(op: Callable, platform: str, what: str) -> Step:
 
 
 IMAGE, VIDEO = "SKIT_LIVE_IMAGE", "SKIT_LIVE_VIDEO"
+COPY_KEYS = (
+    "instagram post",
+    "instagram comment",
+    "instagram reply",
+    "instagram reel",
+    "facebook post",
+    "facebook comment",
+    "facebook reply",
+    "facebook reply edited",
+    "facebook post edited",
+    "threads post",
+    "threads reply",
+)
+"""The keys of the texts the writes post, which SKIT_LIVE_COPY may give."""
 
 WRITES: dict[str, list[list[Step]]] = {
     IG: [
@@ -378,7 +392,14 @@ WRITES: dict[str, list[list[Step]]] = {
 }
 
 _DM = "Writes into a real person's conversation, and the suite messages no one. Check it by hand with a role holder."
-_OWN = "Meta refuses to hide your own comment or reply (live run 2026-12-08): needs another account's."
+_FB_HIDE = (
+    "Meta refused hiding the Page's own comment (#200, live run 2026-12-08). Check it by hand on another"
+    " account's comment."
+)
+_TH_HIDE = (
+    "Meta refused hiding the account's own reply (code 10, subcode 4279017, live run 2026-12-08; cause"
+    " unconfirmed). Check it by hand on another account's reply."
+)
 _PAGE = "Changes the Page's public details or settings, which the suite leaves as they are."
 WAIVED: dict[str, str] = {
     **{
@@ -395,10 +416,10 @@ WAIVED: dict[str, str] = {
     "instagram collab accept": "Needs a collaboration invite from another account.",
     "instagram collab decline": "Needs a collaboration invite from another account.",
     "instagram mention reply": "Replies publicly on another account's post that mentions the test account.",
-    "facebook comment hide": _OWN,
-    "facebook comment unhide": _OWN,
-    "threads reply hide": _OWN,
-    "threads reply unhide": _OWN,
+    "facebook comment hide": _FB_HIDE,
+    "facebook comment unhide": _FB_HIDE,
+    "threads reply hide": _TH_HIDE,
+    "threads reply unhide": _TH_HIDE,
     "threads reply approve": "Needs another account's pending reply on a post published with reply approval.",
     "threads reply ignore": "Needs another account's pending reply on a post published with reply approval.",
 }

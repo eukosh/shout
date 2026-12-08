@@ -81,10 +81,10 @@ def resolve(platform: Platform, ref: str | None, needs: Collection[str] = ()) ->
 
     Without one: `SKIT_<PLATFORM>`, then the stored default, then the only asset there is.
     """
-    seen = logged_in(platform, needs)
-    if not seen:
+    shown = logged_in(platform)
+    if not shown:
         raise NotAuthorized(f"No {platform.asset_kind} is logged in. Run `skit auth login {platform.name}`.")
-    found = [item.asset for item in seen]
+    found = [item.asset for item in shown]
     variable = f"SKIT_{platform.name.upper()}"
     if (named := _given(ref)) is not None:
         chosen = _match(platform, named, found)
@@ -92,8 +92,10 @@ def resolve(platform: Platform, ref: str | None, needs: Collection[str] = ()) ->
         chosen = _match(platform, named, found, source=variable)
     else:
         chosen = _default(platform, found)
-    item = next(item for item in seen if item.asset is chosen)
-    return replace(chosen, token=_token(item, platform))
+    # Matched as `auth status` shows the asset; served by the login best for `needs`, whose copy of its
+    # username or name may differ.
+    item = next(item for item in logged_in(platform, needs) if item.asset.id == chosen.id)
+    return replace(chosen, login=item.asset.login, scopes=item.asset.scopes, token=_token(item, platform))
 
 
 def find(platform: Platform, ref: str) -> Asset:

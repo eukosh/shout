@@ -139,6 +139,8 @@ def update_comment(comment: str, text: str | None = None, *, text_file: str | No
 def hide_comment(comment: str) -> WrittenComment:
     """Hide a comment on your Page's post from everyone but its author and their friends.
 
+    Meta refuses this on the Page's own comments.
+
     Args:
         comment: The comment's id or link.
     """

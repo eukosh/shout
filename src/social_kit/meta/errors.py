@@ -130,11 +130,14 @@ def from_response(
         )
 
     reason, hint = row.reason, row.hint.replace("{platform}", f"skit {operation.platform.alias} " if operation else "")
+    lacking = ""
     if row.error is Forbidden and reason is None:
         reason, hint = _permission(asset, operation, details)
     elif row.error is NotFound:
         who = asset.label() if asset else "this login"
-        hint = f"It does not exist, or this login can't see it (acting as {who})."
+        # Meta also answers this way when the login lacks a permission the call needs.
+        lacking = _permission(asset, operation, details)[1]
+        hint = " ".join(filter(None, [f"It does not exist, or this login can't see it (acting as {who}).", lacking]))
     elif reason == "role_required" and (operation is None or operation.platform.name == "instagram"):
         details["note"] = INSTAGRAM_DM_NOTE
     elif reason == "login_expired" and asset:
@@ -144,7 +147,7 @@ def from_response(
         if (seconds := usage.retry_after(seen)) is not None:
             details["retry_after"] = seconds
             hint += f" Meta expects to let calls through in about {max(1, round(seconds / 60))} min."
-    final = reason in FINAL_REASONS or row.error in (NotFound, InvalidRequest)
+    final = not lacking and (reason in FINAL_REASONS or row.error in (NotFound, InvalidRequest))
     if final:
         details["final"] = True
     text = " ".join(filter(None, [_sentence(message), hint, FINAL_HINT if final else ""]))

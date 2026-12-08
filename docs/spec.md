@@ -74,7 +74,7 @@ Every operation is a plain, synchronous, typed function registered with `@operat
 - `platform`, `noun`, `verb`;
 - `safety`: `read`, `write` or `delete`;
 - `pacing`: `publish`, `reply`, `dm` or `None` (feeds the write ledger);
-- `scopes`: the permissions it uses (only to enrich `permission_missing`, never to refuse);
+- `scopes`: the permissions it uses (to pick the login when several reach the asset, and to enrich `permission_missing`; never to refuse);
 - `paginated`.
 
 The CLI tree `skit <platform> <noun> <verb>` is built from the registry, aliases included. Only `auth`, `mcp` and `upgrade` are written by hand. The MCP adapter groups the same functions into tools (see [MCP server](#mcp-server)). Core never prints, exits or imports cyclopts or FastMCP; it raises errors carrying exit code, type and reason.
@@ -121,7 +121,7 @@ A login records: kind (`oauth`, `system_user`, `threads`); issuing app id; token
 - The first asset discovered on a platform becomes its default. One asset on a platform needs no default. Several assets and no default: exit 2 naming them.
 - `skit auth switch ig @handle` changes the default. `SKIT_INSTAGRAM`, `SKIT_FACEBOOK`, `SKIT_THREADS` override it (and block `switch` while set).
 - `--as` on every platform command (MCP `asset`) matches against every login's assets on that platform: numeric id, username with or without `@` (case-insensitive), or exact display name (case-insensitive). No match: exit 3 listing the logged-in assets plus a `skit auth login` hint. `--as` never names a login.
-- One asset seen through two logins: the longest-lived valid token wins (system user over OAuth, unexpired over expired), ties to the newest login. `auth status` shows the serving login per asset.
+- One asset seen through two logins: a valid login wins, then one holding every scope the operation declares, then the longest-lived token (system user over OAuth), ties to the newest login. `--as` matches the asset as `auth status` shows it. `auth status` shows the login serving each asset by default; an operation needing scopes that login lacks runs on one holding them.
 
 ### Tokens
 

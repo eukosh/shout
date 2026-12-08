@@ -9,7 +9,7 @@ import sys
 import pytest
 
 from . import acceptance, harness
-from .plan import WAIVED, WRITES
+from .plan import COPY_KEYS, WAIVED, WRITES
 
 collect_ignore_glob = [] if harness.enabled(os.environ) else ["test_*.py"]
 
@@ -37,7 +37,7 @@ def run():
 
 @pytest.fixture(scope="session")
 def ctx() -> harness.Context:
-    return harness.Context.from_env(os.environ)
+    return harness.Context.from_env(os.environ, COPY_KEYS)
 
 
 @pytest.fixture(scope="session")

@@ -381,6 +381,51 @@ def test_a_login_holding_the_operations_permissions_serves_before_a_longer_lived
     assert profile_token(capsys, fake_graph) == "system-page-token"
 
 
+def test_a_valid_login_lacking_the_permissions_serves_before_an_expired_one_holding_them(
+    capsys, config_dir, fake_graph
+):
+    engagement = ["instagram_basic", "instagram_manage_engagement"]
+    write_login(config_dir, issued_at=NOW - 10, expires_at=NOW - 1, scopes=engagement)
+    system_user_login(config_dir, scopes=["instagram_basic"])
+
+    assert like_token(capsys, fake_graph) == "system-page-token"
+
+
+def test_as_matches_the_handle_status_shows_though_the_serving_login_stored_another(capsys, config_dir, fake_graph):
+    engagement = ["instagram_basic", "instagram_manage_engagement"]
+    write_login(config_dir, page(), instagram(username="old_handle"), issued_at=NOW - 10, scopes=engagement)
+    system_user_login(config_dir, scopes=["instagram_basic"])
+    fake_graph.on("POST", f"{FB}/{IG_ID}/likes", {"success": True})
+
+    assert main(["ig", "post", "like", "17900000000000001", "--as", "@language_ranch"]) == 0, capsys.readouterr().err
+    assert dict(fake_graph.calls[-1].url.params)["access_token"] == "page-token"
+
+
+def test_a_check_stores_the_scopes_meta_reports_so_a_revoked_one_moves_the_operation(capsys, config_dir, fake_graph):
+    engagement = ["instagram_basic", "instagram_manage_engagement"]
+    write_login(config_dir, issued_at=NOW - 10000, data_access_expires_at=0, scopes=engagement)
+    system_user_login(config_dir, scopes=["instagram_basic"])
+    assert like_token(capsys, fake_graph) == "page-token"
+    capsys.readouterr()
+    fake_graph.on("GET", f"{FB}/debug_token", debug(scopes=["instagram_basic"]))
+
+    run(capsys, "auth", "status", "--check")
+
+    assert stored(config_dir, "facebook-1")["scopes"] == ["instagram_basic"]
+    assert like_token(capsys, fake_graph) == "system-page-token"
+
+
+def test_a_check_without_scopes_in_meta_s_answer_keeps_the_stored_ones(capsys, config_dir, fake_graph):
+    write_login(config_dir, scopes=["instagram_basic"])
+    answer = debug(user_id="1", type="USER")
+    del answer["data"]["scopes"]
+    fake_graph.on("GET", f"{FB}/debug_token", answer)
+
+    run(capsys, "auth", "status", "--check")
+
+    assert stored(config_dir, "facebook-1")["scopes"] == ["instagram_basic"]
+
+
 def test_a_login_pinned_to_another_app_says_to_log_in_again(capsys, config_dir, fake_graph):
     write_login(config_dir, app_id="555")
 

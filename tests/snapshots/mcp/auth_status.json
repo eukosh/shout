@@ -35,7 +35,7 @@
                 "type": "string"
               },
               "login": {
-                "description": "The login serving it.",
+                "description": "The login serving it by default; an operation needing permissions this login lacks runs on another login that holds them.",
                 "type": "string"
               },
               "name": {
