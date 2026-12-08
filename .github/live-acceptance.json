@@ -6,9 +6,9 @@
       "asset_kind": "Facebook Page",
       "result": "passed",
       "error": null,
-      "time": "2026-12-08T12:31:12Z",
+      "time": "2026-12-08T17:50:53Z",
       "os": "macOS-26.7.3",
-      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+      "source_hash": "71d787cb102af8d86589cadc37a3583664b4e23a8ded903d798631de3488ca9e"
     },
     {
       "operation": "facebook comment delete",
@@ -16,9 +16,9 @@
       "asset_kind": "Facebook Page",
       "result": "passed",
       "error": null,
-      "time": "2026-12-08T12:35:26Z",
+      "time": "2026-12-08T17:54:43Z",
       "os": "macOS-26.7.3",
-      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+      "source_hash": "71d787cb102af8d86589cadc37a3583664b4e23a8ded903d798631de3488ca9e"
     },
     {
       "operation": "facebook comment hide",
@@ -41,9 +41,9 @@
       "asset_kind": "Facebook Page",
       "result": "passed",
       "error": null,
-      "time": "2026-12-08T12:33:49Z",
+      "time": "2026-12-08T17:52:31Z",
       "os": "macOS-26.7.3",
-      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+      "source_hash": "71d787cb102af8d86589cadc37a3583664b4e23a8ded903d798631de3488ca9e"
     },
     {
       "operation": "facebook comment list",
@@ -51,9 +51,9 @@
       "asset_kind": "Facebook Page",
       "result": "passed",
       "error": null,
-      "time": "2026-12-08T12:25:42Z",
+      "time": "2026-12-08T17:43:48Z",
       "os": "macOS-26.7.3",
-      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+      "source_hash": "71d787cb102af8d86589cadc37a3583664b4e23a8ded903d798631de3488ca9e"
     },
     {
       "operation": "facebook comment reply",
@@ -61,9 +61,9 @@
       "asset_kind": "Facebook Page",
       "result": "passed",
       "error": null,
-      "time": "2026-12-08T12:31:44Z",
+      "time": "2026-12-08T17:51:26Z",
       "os": "macOS-26.7.3",
-      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+      "source_hash": "71d787cb102af8d86589cadc37a3583664b4e23a8ded903d798631de3488ca9e"
     },
     {
       "operation": "facebook comment unhide",
@@ -86,9 +86,9 @@
       "asset_kind": "Facebook Page",
       "result": "passed",
       "error": null,
-      "time": "2026-12-08T12:34:21Z",
+      "time": "2026-12-08T17:53:04Z",
       "os": "macOS-26.7.3",
-      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+      "source_hash": "71d787cb102af8d86589cadc37a3583664b4e23a8ded903d798631de3488ca9e"
     },
     {
       "operation": "facebook comment update",
@@ -96,9 +96,9 @@
       "asset_kind": "Facebook Page",
       "result": "passed",
       "error": null,
-      "time": "2026-12-08T12:32:16Z",
+      "time": "2026-12-08T17:51:57Z",
       "os": "macOS-26.7.3",
-      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+      "source_hash": "71d787cb102af8d86589cadc37a3583664b4e23a8ded903d798631de3488ca9e"
     },
     {
       "operation": "facebook dm get",
@@ -106,9 +106,9 @@
       "asset_kind": "Facebook Page",
       "result": "passed",
       "error": null,
-      "time": "2026-12-08T12:25:46Z",
+      "time": "2026-12-08T17:43:51Z",
       "os": "macOS-26.7.3",
-      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+      "source_hash": "71d787cb102af8d86589cadc37a3583664b4e23a8ded903d798631de3488ca9e"
     },
     {
       "operation": "facebook dm list",
@@ -116,9 +116,9 @@
       "asset_kind": "Facebook Page",
       "result": "passed",
       "error": null,
-      "time": "2026-12-08T12:25:45Z",
+      "time": "2026-12-08T17:43:50Z",
       "os": "macOS-26.7.3",
-      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+      "source_hash": "71d787cb102af8d86589cadc37a3583664b4e23a8ded903d798631de3488ca9e"
     },
     {
       "operation": "facebook page audience",
@@ -126,9 +126,9 @@
       "asset_kind": "Facebook Page",
       "result": "passed",
       "error": null,
-      "time": "2026-12-08T12:25:36Z",
+      "time": "2026-12-08T17:43:43Z",
       "os": "macOS-26.7.3",
-      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+      "source_hash": "71d787cb102af8d86589cadc37a3583664b4e23a8ded903d798631de3488ca9e"
     },
     {
       "operation": "facebook page blocked",
@@ -136,9 +136,9 @@
       "asset_kind": "Facebook Page",
       "result": "passed",
       "error": null,
-      "time": "2026-12-08T12:25:32Z",
+      "time": "2026-12-08T17:43:38Z",
       "os": "macOS-26.7.3",
-      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+      "source_hash": "71d787cb102af8d86589cadc37a3583664b4e23a8ded903d798631de3488ca9e"
     },
     {
       "operation": "facebook page get",
@@ -146,9 +146,9 @@
       "asset_kind": "Facebook Page",
       "result": "passed",
       "error": null,
-      "time": "2026-12-08T12:25:31Z",
+      "time": "2026-12-08T17:43:38Z",
       "os": "macOS-26.7.3",
-      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+      "source_hash": "71d787cb102af8d86589cadc37a3583664b4e23a8ded903d798631de3488ca9e"
     },
     {
       "operation": "facebook page insights",
@@ -156,9 +156,9 @@
       "asset_kind": "Facebook Page",
       "result": "passed",
       "error": null,
-      "time": "2026-12-08T12:25:34Z",
+      "time": "2026-12-08T17:43:39Z",
       "os": "macOS-26.7.3",
-      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+      "source_hash": "71d787cb102af8d86589cadc37a3583664b4e23a8ded903d798631de3488ca9e"
     },
     {
       "operation": "facebook page settings",
@@ -166,9 +166,9 @@
       "asset_kind": "Facebook Page",
       "result": "passed",
       "error": null,
-      "time": "2026-12-08T12:25:32Z",
+      "time": "2026-12-08T17:43:38Z",
       "os": "macOS-26.7.3",
-      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+      "source_hash": "71d787cb102af8d86589cadc37a3583664b4e23a8ded903d798631de3488ca9e"
     },
     {
       "operation": "facebook post create",
@@ -176,9 +176,9 @@
       "asset_kind": "Facebook Page",
       "result": "passed",
       "error": null,
-      "time": "2026-12-08T12:31:09Z",
+      "time": "2026-12-08T17:50:20Z",
       "os": "macOS-26.7.3",
-      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+      "source_hash": "71d787cb102af8d86589cadc37a3583664b4e23a8ded903d798631de3488ca9e"
     },
     {
       "operation": "facebook post delete",
@@ -186,9 +186,9 @@
       "asset_kind": "Facebook Page",
       "result": "passed",
       "error": null,
-      "time": "2026-12-08T12:46:17Z",
+      "time": "2026-12-08T18:05:57Z",
       "os": "macOS-26.7.3",
-      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+      "source_hash": "71d787cb102af8d86589cadc37a3583664b4e23a8ded903d798631de3488ca9e"
     },
     {
       "operation": "facebook post get",
@@ -196,9 +196,9 @@
       "asset_kind": "Facebook Page",
       "result": "passed",
       "error": null,
-      "time": "2026-12-08T12:25:41Z",
+      "time": "2026-12-08T17:43:47Z",
       "os": "macOS-26.7.3",
-      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+      "source_hash": "71d787cb102af8d86589cadc37a3583664b4e23a8ded903d798631de3488ca9e"
     },
     {
       "operation": "facebook post insights",
@@ -206,9 +206,9 @@
       "asset_kind": "Facebook Page",
       "result": "passed",
       "error": null,
-      "time": "2026-12-08T12:25:42Z",
+      "time": "2026-12-08T17:43:47Z",
       "os": "macOS-26.7.3",
-      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+      "source_hash": "71d787cb102af8d86589cadc37a3583664b4e23a8ded903d798631de3488ca9e"
     },
     {
       "operation": "facebook post like",
@@ -216,9 +216,9 @@
       "asset_kind": "Facebook Page",
       "result": "passed",
       "error": null,
-      "time": "2026-12-08T12:34:52Z",
+      "time": "2026-12-08T17:53:36Z",
       "os": "macOS-26.7.3",
-      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+      "source_hash": "71d787cb102af8d86589cadc37a3583664b4e23a8ded903d798631de3488ca9e"
     },
     {
       "operation": "facebook post list",
@@ -226,9 +226,9 @@
       "asset_kind": "Facebook Page",
       "result": "passed",
       "error": null,
-      "time": "2026-12-08T12:25:38Z",
+      "time": "2026-12-08T17:43:44Z",
       "os": "macOS-26.7.3",
-      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+      "source_hash": "71d787cb102af8d86589cadc37a3583664b4e23a8ded903d798631de3488ca9e"
     },
     {
       "operation": "facebook post tagged",
@@ -236,9 +236,9 @@
       "asset_kind": "Facebook Page",
       "result": "passed",
       "error": null,
-      "time": "2026-12-08T12:25:42Z",
+      "time": "2026-12-08T17:43:47Z",
       "os": "macOS-26.7.3",
-      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+      "source_hash": "71d787cb102af8d86589cadc37a3583664b4e23a8ded903d798631de3488ca9e"
     },
     {
       "operation": "facebook post unlike",
@@ -246,9 +246,9 @@
       "asset_kind": "Facebook Page",
       "result": "passed",
       "error": null,
-      "time": "2026-12-08T12:35:23Z",
+      "time": "2026-12-08T17:54:08Z",
       "os": "macOS-26.7.3",
-      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+      "source_hash": "71d787cb102af8d86589cadc37a3583664b4e23a8ded903d798631de3488ca9e"
     },
     {
       "operation": "facebook post update",
@@ -256,23 +256,29 @@
       "asset_kind": "Facebook Page",
       "result": "passed",
       "error": null,
-      "time": "2026-12-08T12:46:11Z",
+      "time": "2026-12-08T18:05:22Z",
       "os": "macOS-26.7.3",
-      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+      "source_hash": "71d787cb102af8d86589cadc37a3583664b4e23a8ded903d798631de3488ca9e"
     },
     {
       "operation": "facebook story create",
       "platform": "facebook",
       "asset_kind": "Facebook Page",
-      "result": "failed",
-      "error": {
-        "type": "timeout",
-        "reason": "container_abandoned",
-        "message": "Meta was still processing the video after 15 min, so skit stopped waiting and posted nothing. Look at `skit fb story list --as 1291050850768488` before rerunning."
-      },
-      "time": "2026-12-08T13:16:14Z",
+      "result": "passed",
+      "error": null,
+      "time": "2026-12-08T18:20:46Z",
       "os": "macOS-26.7.3",
-      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+      "source_hash": "71d787cb102af8d86589cadc37a3583664b4e23a8ded903d798631de3488ca9e"
+    },
+    {
+      "operation": "facebook story delete",
+      "platform": "facebook",
+      "asset_kind": "Facebook Page",
+      "result": "passed",
+      "error": null,
+      "time": "2026-12-08T18:21:22Z",
+      "os": "macOS-26.7.3",
+      "source_hash": "71d787cb102af8d86589cadc37a3583664b4e23a8ded903d798631de3488ca9e"
     },
     {
       "operation": "facebook story list",
@@ -280,9 +286,9 @@
       "asset_kind": "Facebook Page",
       "result": "passed",
       "error": null,
-      "time": "2026-12-08T12:25:43Z",
+      "time": "2026-12-08T17:43:48Z",
       "os": "macOS-26.7.3",
-      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+      "source_hash": "71d787cb102af8d86589cadc37a3583664b4e23a8ded903d798631de3488ca9e"
     },
     {
       "operation": "instagram audio search",
@@ -290,9 +296,9 @@
       "asset_kind": "Instagram account",
       "result": "passed",
       "error": null,
-      "time": "2026-12-08T12:25:19Z",
+      "time": "2026-12-08T17:43:23Z",
       "os": "macOS-26.7.3",
-      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+      "source_hash": "71d787cb102af8d86589cadc37a3583664b4e23a8ded903d798631de3488ca9e"
     },
     {
       "operation": "instagram collab list",
@@ -300,9 +306,9 @@
       "asset_kind": "Instagram account",
       "result": "passed",
       "error": null,
-      "time": "2026-12-08T12:25:20Z",
+      "time": "2026-12-08T17:43:24Z",
       "os": "macOS-26.7.3",
-      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+      "source_hash": "71d787cb102af8d86589cadc37a3583664b4e23a8ded903d798631de3488ca9e"
     },
     {
       "operation": "instagram comment create",
@@ -310,9 +316,9 @@
       "asset_kind": "Instagram account",
       "result": "passed",
       "error": null,
-      "time": "2026-12-08T12:26:17Z",
+      "time": "2026-12-08T17:44:52Z",
       "os": "macOS-26.7.3",
-      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+      "source_hash": "71d787cb102af8d86589cadc37a3583664b4e23a8ded903d798631de3488ca9e"
     },
     {
       "operation": "instagram comment delete",
@@ -320,9 +326,9 @@
       "asset_kind": "Instagram account",
       "result": "passed",
       "error": null,
-      "time": "2026-12-08T12:30:01Z",
+      "time": "2026-12-08T17:49:07Z",
       "os": "macOS-26.7.3",
-      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+      "source_hash": "71d787cb102af8d86589cadc37a3583664b4e23a8ded903d798631de3488ca9e"
     },
     {
       "operation": "instagram comment hide",
@@ -330,9 +336,9 @@
       "asset_kind": "Instagram account",
       "result": "passed",
       "error": null,
-      "time": "2026-12-08T12:27:21Z",
+      "time": "2026-12-08T17:45:56Z",
       "os": "macOS-26.7.3",
-      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+      "source_hash": "71d787cb102af8d86589cadc37a3583664b4e23a8ded903d798631de3488ca9e"
     },
     {
       "operation": "instagram comment list",
@@ -340,9 +346,9 @@
       "asset_kind": "Instagram account",
       "result": "passed",
       "error": null,
-      "time": "2026-12-08T12:25:08Z",
+      "time": "2026-12-08T17:43:13Z",
       "os": "macOS-26.7.3",
-      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+      "source_hash": "71d787cb102af8d86589cadc37a3583664b4e23a8ded903d798631de3488ca9e"
     },
     {
       "operation": "instagram comment replies",
@@ -350,9 +356,9 @@
       "asset_kind": "Instagram account",
       "result": "passed",
       "error": null,
-      "time": "2026-12-08T12:25:10Z",
+      "time": "2026-12-08T17:43:15Z",
       "os": "macOS-26.7.3",
-      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+      "source_hash": "71d787cb102af8d86589cadc37a3583664b4e23a8ded903d798631de3488ca9e"
     },
     {
       "operation": "instagram comment reply",
@@ -360,9 +366,9 @@
       "asset_kind": "Instagram account",
       "result": "passed",
       "error": null,
-      "time": "2026-12-08T12:26:49Z",
+      "time": "2026-12-08T17:45:24Z",
       "os": "macOS-26.7.3",
-      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+      "source_hash": "71d787cb102af8d86589cadc37a3583664b4e23a8ded903d798631de3488ca9e"
     },
     {
       "operation": "instagram comment unhide",
@@ -370,9 +376,9 @@
       "asset_kind": "Instagram account",
       "result": "passed",
       "error": null,
-      "time": "2026-12-08T12:27:54Z",
+      "time": "2026-12-08T17:46:28Z",
       "os": "macOS-26.7.3",
-      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+      "source_hash": "71d787cb102af8d86589cadc37a3583664b4e23a8ded903d798631de3488ca9e"
     },
     {
       "operation": "instagram dm get",
@@ -380,9 +386,9 @@
       "asset_kind": "Instagram account",
       "result": "passed",
       "error": null,
-      "time": "2026-12-08T12:25:31Z",
+      "time": "2026-12-08T17:43:37Z",
       "os": "macOS-26.7.3",
-      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+      "source_hash": "71d787cb102af8d86589cadc37a3583664b4e23a8ded903d798631de3488ca9e"
     },
     {
       "operation": "instagram dm list",
@@ -390,9 +396,9 @@
       "asset_kind": "Instagram account",
       "result": "passed",
       "error": null,
-      "time": "2026-12-08T12:25:28Z",
+      "time": "2026-12-08T17:43:34Z",
       "os": "macOS-26.7.3",
-      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+      "source_hash": "71d787cb102af8d86589cadc37a3583664b4e23a8ded903d798631de3488ca9e"
     },
     {
       "operation": "instagram hashtag posts",
@@ -400,9 +406,9 @@
       "asset_kind": "Instagram account",
       "result": "passed",
       "error": null,
-      "time": "2026-12-08T12:25:14Z",
+      "time": "2026-12-08T17:43:18Z",
       "os": "macOS-26.7.3",
-      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+      "source_hash": "71d787cb102af8d86589cadc37a3583664b4e23a8ded903d798631de3488ca9e"
     },
     {
       "operation": "instagram hashtag search",
@@ -410,9 +416,9 @@
       "asset_kind": "Instagram account",
       "result": "passed",
       "error": null,
-      "time": "2026-12-08T12:25:11Z",
+      "time": "2026-12-08T17:43:15Z",
       "os": "macOS-26.7.3",
-      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+      "source_hash": "71d787cb102af8d86589cadc37a3583664b4e23a8ded903d798631de3488ca9e"
     },
     {
       "operation": "instagram hashtag searched",
@@ -420,38 +426,29 @@
       "asset_kind": "Instagram account",
       "result": "passed",
       "error": null,
-      "time": "2026-12-08T12:25:17Z",
+      "time": "2026-12-08T17:43:22Z",
       "os": "macOS-26.7.3",
-      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+      "source_hash": "71d787cb102af8d86589cadc37a3583664b4e23a8ded903d798631de3488ca9e"
     },
     {
       "operation": "instagram post create",
       "platform": "instagram",
       "asset_kind": "Instagram account",
-      "result": "failed",
-      "error": {
-        "type": "network",
-        "reason": "tunnel_failed",
-        "message": "The temporary tunnel didn't come up within 30 s (cloudflared said: 2026-12-08T12:56:40Z INF Registered tunnel connection connIndex=0 connection=10e8c4e1-47d1-495b-a6a0-ce074a27a62d event=0 ip=2606:4700:a8::4 location=vie05 protocol=quic). Nothing was published; rerun, or pass a URL you host."
-      },
-      "time": "2026-12-08T12:57:06Z",
+      "result": "passed",
+      "error": null,
+      "time": "2026-12-08T17:44:19Z",
       "os": "macOS-26.7.3",
-      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+      "source_hash": "71d787cb102af8d86589cadc37a3583664b4e23a8ded903d798631de3488ca9e"
     },
     {
       "operation": "instagram post delete",
       "platform": "instagram",
       "asset_kind": "Instagram account",
-      "result": "failed",
-      "error": {
-        "type": "forbidden",
-        "reason": "permission_missing",
-        "code": 10,
-        "message": "(#10) Insufficient permissions to access this data. This login lacks instagram_manage_contents. Run `skit auth login` and grant it."
-      },
-      "time": "2026-12-08T12:31:05Z",
+      "result": "passed",
+      "error": null,
+      "time": "2026-12-08T17:50:14Z",
       "os": "macOS-26.7.3",
-      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+      "source_hash": "71d787cb102af8d86589cadc37a3583664b4e23a8ded903d798631de3488ca9e"
     },
     {
       "operation": "instagram post get",
@@ -459,9 +456,9 @@
       "asset_kind": "Instagram account",
       "result": "passed",
       "error": null,
-      "time": "2026-12-08T12:25:05Z",
+      "time": "2026-12-08T17:43:11Z",
       "os": "macOS-26.7.3",
-      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+      "source_hash": "71d787cb102af8d86589cadc37a3583664b4e23a8ded903d798631de3488ca9e"
     },
     {
       "operation": "instagram post insights",
@@ -469,25 +466,19 @@
       "asset_kind": "Instagram account",
       "result": "passed",
       "error": null,
-      "time": "2026-12-08T12:25:07Z",
+      "time": "2026-12-08T17:43:12Z",
       "os": "macOS-26.7.3",
-      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+      "source_hash": "71d787cb102af8d86589cadc37a3583664b4e23a8ded903d798631de3488ca9e"
     },
     {
       "operation": "instagram post like",
       "platform": "instagram",
       "asset_kind": "Instagram account",
-      "result": "failed",
-      "error": {
-        "type": "not_found",
-        "reason": null,
-        "code": 100,
-        "subcode": 33,
-        "message": "Authorization Error. It does not exist, or this login can't see it (acting as @language_ranch (17841467033749974)). Retrying through another login, --as or the MCP server won't get around it."
-      },
-      "time": "2026-12-08T12:29:27Z",
+      "result": "passed",
+      "error": null,
+      "time": "2026-12-08T17:48:03Z",
       "os": "macOS-26.7.3",
-      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+      "source_hash": "71d787cb102af8d86589cadc37a3583664b4e23a8ded903d798631de3488ca9e"
     },
     {
       "operation": "instagram post list",
@@ -495,9 +486,9 @@
       "asset_kind": "Instagram account",
       "result": "passed",
       "error": null,
-      "time": "2026-12-08T12:24:59Z",
+      "time": "2026-12-08T17:43:06Z",
       "os": "macOS-26.7.3",
-      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+      "source_hash": "71d787cb102af8d86589cadc37a3583664b4e23a8ded903d798631de3488ca9e"
     },
     {
       "operation": "instagram post live",
@@ -505,9 +496,9 @@
       "asset_kind": "Instagram account",
       "result": "passed",
       "error": null,
-      "time": "2026-12-08T12:25:05Z",
+      "time": "2026-12-08T17:43:10Z",
       "os": "macOS-26.7.3",
-      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+      "source_hash": "71d787cb102af8d86589cadc37a3583664b4e23a8ded903d798631de3488ca9e"
     },
     {
       "operation": "instagram post quota",
@@ -515,9 +506,9 @@
       "asset_kind": "Instagram account",
       "result": "passed",
       "error": null,
-      "time": "2026-12-08T12:25:06Z",
+      "time": "2026-12-08T17:43:12Z",
       "os": "macOS-26.7.3",
-      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+      "source_hash": "71d787cb102af8d86589cadc37a3583664b4e23a8ded903d798631de3488ca9e"
     },
     {
       "operation": "instagram post tagged",
@@ -525,25 +516,19 @@
       "asset_kind": "Instagram account",
       "result": "passed",
       "error": null,
-      "time": "2026-12-08T12:25:04Z",
+      "time": "2026-12-08T17:43:10Z",
       "os": "macOS-26.7.3",
-      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+      "source_hash": "71d787cb102af8d86589cadc37a3583664b4e23a8ded903d798631de3488ca9e"
     },
     {
       "operation": "instagram post unlike",
       "platform": "instagram",
       "asset_kind": "Instagram account",
-      "result": "failed",
-      "error": {
-        "type": "not_found",
-        "reason": null,
-        "code": 100,
-        "subcode": 33,
-        "message": "Authorization Error. It does not exist, or this login can't see it (acting as @language_ranch (17841467033749974)). Retrying through another login, --as or the MCP server won't get around it."
-      },
-      "time": "2026-12-08T12:29:58Z",
+      "result": "passed",
+      "error": null,
+      "time": "2026-12-08T17:48:34Z",
       "os": "macOS-26.7.3",
-      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+      "source_hash": "71d787cb102af8d86589cadc37a3583664b4e23a8ded903d798631de3488ca9e"
     },
     {
       "operation": "instagram post update",
@@ -551,9 +536,9 @@
       "asset_kind": "Instagram account",
       "result": "passed",
       "error": null,
-      "time": "2026-12-08T12:28:25Z",
+      "time": "2026-12-08T17:46:59Z",
       "os": "macOS-26.7.3",
-      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+      "source_hash": "71d787cb102af8d86589cadc37a3583664b4e23a8ded903d798631de3488ca9e"
     },
     {
       "operation": "instagram profile audience",
@@ -561,9 +546,9 @@
       "asset_kind": "Instagram account",
       "result": "passed",
       "error": null,
-      "time": "2026-12-08T12:25:24Z",
+      "time": "2026-12-08T17:43:29Z",
       "os": "macOS-26.7.3",
-      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+      "source_hash": "71d787cb102af8d86589cadc37a3583664b4e23a8ded903d798631de3488ca9e"
     },
     {
       "operation": "instagram profile get",
@@ -571,9 +556,9 @@
       "asset_kind": "Instagram account",
       "result": "passed",
       "error": null,
-      "time": "2026-12-08T12:24:58Z",
+      "time": "2026-12-08T17:43:05Z",
       "os": "macOS-26.7.3",
-      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+      "source_hash": "71d787cb102af8d86589cadc37a3583664b4e23a8ded903d798631de3488ca9e"
     },
     {
       "operation": "instagram profile insights",
@@ -581,9 +566,9 @@
       "asset_kind": "Instagram account",
       "result": "passed",
       "error": null,
-      "time": "2026-12-08T12:25:21Z",
+      "time": "2026-12-08T17:43:25Z",
       "os": "macOS-26.7.3",
-      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+      "source_hash": "71d787cb102af8d86589cadc37a3583664b4e23a8ded903d798631de3488ca9e"
     },
     {
       "operation": "instagram story create",
@@ -591,24 +576,19 @@
       "asset_kind": "Instagram account",
       "result": "passed",
       "error": null,
-      "time": "2026-12-08T12:41:35Z",
+      "time": "2026-12-08T17:59:48Z",
       "os": "macOS-26.7.3",
-      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+      "source_hash": "71d787cb102af8d86589cadc37a3583664b4e23a8ded903d798631de3488ca9e"
     },
     {
       "operation": "instagram story delete",
       "platform": "instagram",
       "asset_kind": "Instagram account",
-      "result": "failed",
-      "error": {
-        "type": "forbidden",
-        "reason": "permission_missing",
-        "code": 10,
-        "message": "(#10) Insufficient permissions to access this data. This login lacks instagram_manage_contents. Run `skit auth login` and grant it."
-      },
-      "time": "2026-12-08T12:41:36Z",
+      "result": "passed",
+      "error": null,
+      "time": "2026-12-08T18:00:23Z",
       "os": "macOS-26.7.3",
-      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+      "source_hash": "71d787cb102af8d86589cadc37a3583664b4e23a8ded903d798631de3488ca9e"
     },
     {
       "operation": "instagram story list",
@@ -616,9 +596,9 @@
       "asset_kind": "Instagram account",
       "result": "passed",
       "error": null,
-      "time": "2026-12-08T12:25:10Z",
+      "time": "2026-12-08T17:43:15Z",
       "os": "macOS-26.7.3",
-      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+      "source_hash": "71d787cb102af8d86589cadc37a3583664b4e23a8ded903d798631de3488ca9e"
     },
     {
       "operation": "threads mention list",
@@ -626,9 +606,9 @@
       "asset_kind": "Threads account",
       "result": "passed",
       "error": null,
-      "time": "2026-12-08T12:25:55Z",
+      "time": "2026-12-08T17:44:00Z",
       "os": "macOS-26.7.3",
-      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+      "source_hash": "71d787cb102af8d86589cadc37a3583664b4e23a8ded903d798631de3488ca9e"
     },
     {
       "operation": "threads post create",
@@ -636,9 +616,9 @@
       "asset_kind": "Threads account",
       "result": "passed",
       "error": null,
-      "time": "2026-12-08T12:36:08Z",
+      "time": "2026-12-08T17:55:26Z",
       "os": "macOS-26.7.3",
-      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+      "source_hash": "71d787cb102af8d86589cadc37a3583664b4e23a8ded903d798631de3488ca9e"
     },
     {
       "operation": "threads post delete",
@@ -646,9 +626,9 @@
       "asset_kind": "Threads account",
       "result": "passed",
       "error": null,
-      "time": "2026-12-08T13:16:18Z",
+      "time": "2026-12-08T18:26:04Z",
       "os": "macOS-26.7.3",
-      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+      "source_hash": "71d787cb102af8d86589cadc37a3583664b4e23a8ded903d798631de3488ca9e"
     },
     {
       "operation": "threads post get",
@@ -656,9 +636,9 @@
       "asset_kind": "Threads account",
       "result": "passed",
       "error": null,
-      "time": "2026-12-08T12:25:53Z",
+      "time": "2026-12-08T17:43:58Z",
       "os": "macOS-26.7.3",
-      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+      "source_hash": "71d787cb102af8d86589cadc37a3583664b4e23a8ded903d798631de3488ca9e"
     },
     {
       "operation": "threads post insights",
@@ -666,9 +646,9 @@
       "asset_kind": "Threads account",
       "result": "passed",
       "error": null,
-      "time": "2026-12-08T12:25:53Z",
+      "time": "2026-12-08T17:43:58Z",
       "os": "macOS-26.7.3",
-      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+      "source_hash": "71d787cb102af8d86589cadc37a3583664b4e23a8ded903d798631de3488ca9e"
     },
     {
       "operation": "threads post list",
@@ -676,9 +656,9 @@
       "asset_kind": "Threads account",
       "result": "passed",
       "error": null,
-      "time": "2026-12-08T12:25:50Z",
+      "time": "2026-12-08T17:43:55Z",
       "os": "macOS-26.7.3",
-      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+      "source_hash": "71d787cb102af8d86589cadc37a3583664b4e23a8ded903d798631de3488ca9e"
     },
     {
       "operation": "threads post quota",
@@ -686,9 +666,9 @@
       "asset_kind": "Threads account",
       "result": "passed",
       "error": null,
-      "time": "2026-12-08T12:25:53Z",
+      "time": "2026-12-08T17:43:59Z",
       "os": "macOS-26.7.3",
-      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+      "source_hash": "71d787cb102af8d86589cadc37a3583664b4e23a8ded903d798631de3488ca9e"
     },
     {
       "operation": "threads post repost",
@@ -696,9 +676,9 @@
       "asset_kind": "Threads account",
       "result": "passed",
       "error": null,
-      "time": "2026-12-08T12:51:12Z",
+      "time": "2026-12-08T18:10:29Z",
       "os": "macOS-26.7.3",
-      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+      "source_hash": "71d787cb102af8d86589cadc37a3583664b4e23a8ded903d798631de3488ca9e"
     },
     {
       "operation": "threads post search",
@@ -706,9 +686,9 @@
       "asset_kind": "Threads account",
       "result": "passed",
       "error": null,
-      "time": "2026-12-08T12:25:54Z",
+      "time": "2026-12-08T17:43:59Z",
       "os": "macOS-26.7.3",
-      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+      "source_hash": "71d787cb102af8d86589cadc37a3583664b4e23a8ded903d798631de3488ca9e"
     },
     {
       "operation": "threads post unrepost",
@@ -716,9 +696,9 @@
       "asset_kind": "Threads account",
       "result": "passed",
       "error": null,
-      "time": "2026-12-08T13:16:16Z",
+      "time": "2026-12-08T18:25:31Z",
       "os": "macOS-26.7.3",
-      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+      "source_hash": "71d787cb102af8d86589cadc37a3583664b4e23a8ded903d798631de3488ca9e"
     },
     {
       "operation": "threads profile audience",
@@ -726,9 +706,9 @@
       "asset_kind": "Threads account",
       "result": "passed",
       "error": null,
-      "time": "2026-12-08T12:25:49Z",
+      "time": "2026-12-08T17:43:55Z",
       "os": "macOS-26.7.3",
-      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+      "source_hash": "71d787cb102af8d86589cadc37a3583664b4e23a8ded903d798631de3488ca9e"
     },
     {
       "operation": "threads profile follow",
@@ -736,9 +716,9 @@
       "asset_kind": "Threads account",
       "result": "passed",
       "error": null,
-      "time": "2026-12-08T12:25:48Z",
+      "time": "2026-12-08T17:43:53Z",
       "os": "macOS-26.7.3",
-      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+      "source_hash": "71d787cb102af8d86589cadc37a3583664b4e23a8ded903d798631de3488ca9e"
     },
     {
       "operation": "threads profile get",
@@ -746,9 +726,9 @@
       "asset_kind": "Threads account",
       "result": "passed",
       "error": null,
-      "time": "2026-12-08T12:25:47Z",
+      "time": "2026-12-08T17:43:52Z",
       "os": "macOS-26.7.3",
-      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+      "source_hash": "71d787cb102af8d86589cadc37a3583664b4e23a8ded903d798631de3488ca9e"
     },
     {
       "operation": "threads profile insights",
@@ -756,9 +736,9 @@
       "asset_kind": "Threads account",
       "result": "passed",
       "error": null,
-      "time": "2026-12-08T12:25:48Z",
+      "time": "2026-12-08T17:43:54Z",
       "os": "macOS-26.7.3",
-      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+      "source_hash": "71d787cb102af8d86589cadc37a3583664b4e23a8ded903d798631de3488ca9e"
     },
     {
       "operation": "threads reply create",
@@ -766,9 +746,9 @@
       "asset_kind": "Threads account",
       "result": "passed",
       "error": null,
-      "time": "2026-12-08T12:36:15Z",
+      "time": "2026-12-08T17:56:05Z",
       "os": "macOS-26.7.3",
-      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+      "source_hash": "71d787cb102af8d86589cadc37a3583664b4e23a8ded903d798631de3488ca9e"
     },
     {
       "operation": "threads reply delete",
@@ -776,9 +756,9 @@
       "asset_kind": "Threads account",
       "result": "passed",
       "error": null,
-      "time": "2026-12-08T12:37:18Z",
+      "time": "2026-12-08T17:56:37Z",
       "os": "macOS-26.7.3",
-      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+      "source_hash": "71d787cb102af8d86589cadc37a3583664b4e23a8ded903d798631de3488ca9e"
     },
     {
       "operation": "threads reply hide",
@@ -802,9 +782,9 @@
       "asset_kind": "Threads account",
       "result": "passed",
       "error": null,
-      "time": "2026-12-08T12:25:57Z",
+      "time": "2026-12-08T17:44:02Z",
       "os": "macOS-26.7.3",
-      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+      "source_hash": "71d787cb102af8d86589cadc37a3583664b4e23a8ded903d798631de3488ca9e"
     },
     {
       "operation": "threads reply list",
@@ -812,9 +792,9 @@
       "asset_kind": "Threads account",
       "result": "passed",
       "error": null,
-      "time": "2026-12-08T12:25:55Z",
+      "time": "2026-12-08T17:44:00Z",
       "os": "macOS-26.7.3",
-      "source_hash": "ec73843c9b37199d47e63c68fbfc9c931791232d9e985ae40fd91d52607f442e"
+      "source_hash": "71d787cb102af8d86589cadc37a3583664b4e23a8ded903d798631de3488ca9e"
     },
     {
       "operation": "threads reply unhide",
@@ -845,9 +825,19 @@
       "reason": "Messages a comment's author privately: needs someone else's comment, and reaches a person."
     },
     {
+      "operation": "facebook comment hide",
+      "platform": "facebook",
+      "reason": "Meta refused hiding the Page's own comment (#200, live run 2026-12-08). Check it by hand on another account's comment."
+    },
+    {
       "operation": "facebook comment replies",
       "platform": "facebook",
       "reason": "the test Facebook Page has no comment"
+    },
+    {
+      "operation": "facebook comment unhide",
+      "platform": "facebook",
+      "reason": "Meta refused hiding the Page's own comment (#200, live run 2026-12-08). Check it by hand on another account's comment."
     },
     {
       "operation": "facebook dm block",
@@ -985,6 +975,11 @@
       "reason": "Needs another account's pending reply on a post published with reply approval."
     },
     {
+      "operation": "threads reply hide",
+      "platform": "threads",
+      "reason": "Meta refused hiding the account's own reply (code 10, subcode 4279017, live run 2026-12-08; cause unconfirmed). Check it by hand on another account's reply."
+    },
+    {
       "operation": "threads reply ignore",
       "platform": "threads",
       "reason": "Needs another account's pending reply on a post published with reply approval."
@@ -993,6 +988,11 @@
       "operation": "threads reply pending",
       "platform": "threads",
       "reason": "the test Threads post wasn't published with reply approval"
+    },
+    {
+      "operation": "threads reply unhide",
+      "platform": "threads",
+      "reason": "Meta refused hiding the account's own reply (code 10, subcode 4279017, live run 2026-12-08; cause unconfirmed). Check it by hand on another account's reply."
     }
   ]
 }
