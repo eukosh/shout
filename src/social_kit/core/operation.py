@@ -31,7 +31,8 @@ class OperationInfo:
     pacing: Pacing | None
     """Which kind of write it is for the write ledger."""
     scopes: tuple[str, ...]
-    """Permissions it uses; they only enrich Meta's refusal, never refuse a call."""
+    """Permissions it uses; they pick the login when several reach the asset and enrich Meta's refusal, but never
+    refuse a call."""
     paginated: bool
     cli_only: tuple[str, ...] = ()
     """Parameters that touch local files, kept off MCP; `*_file` ones are always CLI-only."""
@@ -93,7 +94,7 @@ def operation[**P, R](
     def decorate(fn: Callable[P, R]) -> Callable[P, R]:
         @functools.wraps(fn)
         def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
-            with assets.acting_as(platform, kwargs.pop(ASSET, None)) as asset, notices.scope():  # type: ignore
+            with assets.acting_as(platform, kwargs.pop(ASSET, None), scopes) as asset, notices.scope():  # type: ignore
                 outermost = _running.get() is None
                 token = _running.set(op_info)
                 try:

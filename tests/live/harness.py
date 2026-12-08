@@ -2,11 +2,13 @@
 
 import contextlib
 import inspect
+import json
 import math
 import time
-from collections.abc import Callable, Generator, Mapping, Sequence
+from collections.abc import Callable, Collection, Generator, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any, NamedTuple
 
 import pytest
@@ -77,13 +79,28 @@ class Context:
     """What a waived step would have found, and why it can't: later steps are waived for the same reason."""
     made: dict[tuple[str, str], str] = field(default_factory=dict)
     leftovers: list[Leftover] = field(default_factory=list)
+    copy: dict[str, str] = field(default_factory=dict)
+    """Your own text for the writes, by key, from the JSON file SKIT_LIVE_COPY names."""
+    copy_keys: Sequence[str] = ()
+    """Every key a write's text is looked up by."""
     stamp: str = field(default_factory=lambda: datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC"))
 
     @classmethod
-    def from_env(cls, environ: Mapping[str, str]) -> "Context":
+    def from_env(cls, environ: Mapping[str, str], copy_keys: Collection[str] = ()) -> "Context":
+        """Refuses a SKIT_LIVE_COPY with a key outside `copy_keys` or a value that isn't text, before any write."""
+        path = environ.get("SKIT_LIVE_COPY")
+        copy = json.loads(Path(path).read_text(encoding="utf-8")) if path else {}
+        if not isinstance(copy, dict):
+            raise TypeError(f"SKIT_LIVE_COPY ({path}) must hold a JSON object of texts by key.")
+        if unknown := sorted(set(copy) - set(copy_keys)):
+            raise ValueError(f"SKIT_LIVE_COPY ({path}) has keys no write uses: {', '.join(unknown)}.")
+        if blank := sorted(key for key, text in copy.items() if not isinstance(text, str) or not text.strip()):
+            raise ValueError(f"SKIT_LIVE_COPY ({path}) needs a text for: {', '.join(blank)}.")
         return cls(
             assets={platform: environ[name] for platform, name in ASSETS.items() if environ.get(name)},
             settings={**DEFAULTS, **{name: environ[name] for name in SETTINGS if environ.get(name)}},
+            copy=copy,
+            copy_keys=tuple(copy_keys),
         )
 
     def asset(self, platform: str) -> str:
@@ -115,9 +132,9 @@ class Context:
             raise NotReady(f"set {name} to run it")
         return self.settings[name]
 
-    def text(self, what: str) -> str:
-        """A test text, different for each write so no two in a row look alike."""
-        return f"skit live check, {self.stamp}: {what}"
+    def text(self, key: str, what: str) -> str:
+        """The write's text from SKIT_LIVE_COPY, else a test text naming `what`, different for each write."""
+        return self.copy.get(key) or f"skit live check, {self.stamp}: {what}"
 
 
 @dataclass(frozen=True)
@@ -264,24 +281,31 @@ def settle(outcomes: Sequence[Outcome]) -> None:
 
 @dataclass
 class Pacer:
-    """Spaces writes of one kind on one asset by the skill's defaults, sleeping as long as it takes."""
+    """Spaces writes of one kind on one asset by the skill's defaults, and any two writes on it by a reply's
+    spacing, sleeping as long as it takes."""
 
     clock: Callable[[], float] = time.monotonic
     sleep: Callable[[float], None] = time.sleep
     notify: Callable[[str], None] = lambda text: None
-    last: dict[tuple[str, str], float] = field(default_factory=dict)
+    last: dict[tuple[str, str | None], float] = field(default_factory=dict)
+    """When the last write of a kind, or of any kind (None), ended on an asset."""
 
     @contextlib.contextmanager
     def write(self, asset: str, kind: str) -> Generator[None]:
-        spacing = _spacing(kind).total_seconds()
-        if (last := self.last.get((asset, kind))) is not None and (wait := spacing - (self.clock() - last)) > 0:
+        now = self.clock()
+        waits = [
+            spacing.total_seconds() - (now - last)
+            for key, spacing in (((asset, kind), _spacing(kind)), ((asset, None), SPACING["reply"]))
+            if (last := self.last.get(key)) is not None
+        ]
+        if (wait := max(waits, default=0)) > 0:
             if wait >= 60:
                 self.notify(f"Waiting {round(wait / 60)} min before the next {kind} on {asset}.")
             self.sleep(wait)
         try:
             yield
         finally:
-            self.last[(asset, kind)] = self.clock()
+            self.last[(asset, kind)] = self.last[(asset, None)] = self.clock()
 
 
 def _spacing(kind: str) -> timedelta:
@@ -309,7 +333,17 @@ def statement(plan: Mapping[str, Sequence[Sequence[Step]]], ctx: Context) -> str
         f"Posts go about {_spoken(publish)} apart per account, everything else about {_spoken(reply)} apart:"
         f" about {minutes} min in all."
     )
-    return "\n".join(["The live writes act as your test accounts and delete what they make:", *lines, spacing])
+    return "\n".join(
+        ["The live writes act as your test accounts and delete what they make:", *lines, spacing, *_placeholders(ctx)]
+    )
+
+
+def _placeholders(ctx: Context) -> list[str]:
+    """The line naming the writes that post the plain test text, for lack of SKIT_LIVE_COPY text."""
+    keys = [key for key in ctx.copy_keys if key.split()[0] in ctx.assets and key not in ctx.copy]
+    if not keys:
+        return []
+    return [f'These post the plain "skit live check" text, missing from SKIT_LIVE_COPY: {", ".join(keys)}.']
 
 
 def _spoken(span: timedelta) -> str:

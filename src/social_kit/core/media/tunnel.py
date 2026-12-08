@@ -30,8 +30,8 @@ from .. import cloudflared, notices
 from ..errors import NetworkError, SkitError
 from . import Media
 
-BUDGET_SECONDS = 30.0
-"""From spawning cloudflared to a hostname that resolves."""
+BUDGET_SECONDS = 90.0
+"""From spawning cloudflared to a hostname that resolves. A new hostname takes up to about 35 s to resolve."""
 DOH_URL = "https://cloudflare-dns.com/dns-query"
 REGISTERED = "Registered tunnel connection"
 CONTENT_TYPES = {
@@ -44,6 +44,7 @@ CONTENT_TYPES = {
     "m4v": "video/x-m4v",
 }
 _POLL_SECONDS = 0.25
+_DNS_POLL_SECONDS = 1.0
 _STOP_SECONDS = 5.0
 _open: set["Tunnel"] = set()
 """Tunnels with a cloudflared running, from any thread."""
@@ -170,8 +171,8 @@ class Tunnel:
             self._give_up_if(deadline)
         hostname = self._hostname(metrics, deadline)
         while not _resolves(hostname):
-            self._give_up_if(deadline)
-            time.sleep(_POLL_SECONDS)
+            self._give_up_if(deadline, f"its hostname {hostname} didn't resolve yet")
+            time.sleep(_DNS_POLL_SECONDS)
         self._base = f"https://{hostname}"
 
     def _hostname(self, metrics: str, deadline: float) -> str:
@@ -184,10 +185,11 @@ class Tunnel:
             self._give_up_if(deadline)
             time.sleep(_POLL_SECONDS)
 
-    def _give_up_if(self, deadline: float) -> None:
+    def _give_up_if(self, deadline: float, waiting: str | None = None) -> None:
         self.check()
         if time.monotonic() > deadline:
-            raise _failed(f"The temporary tunnel didn't come up within {BUDGET_SECONDS:g} s ({self._last_line()}).")
+            why = waiting or self._last_line()
+            raise _failed(f"The temporary tunnel didn't come up within {BUDGET_SECONDS:g} s ({why}).")
 
     def _read_log(self, stream: IO[bytes]) -> None:
         # Drained to the end, so cloudflared never blocks on a full pipe.

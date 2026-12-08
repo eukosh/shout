@@ -64,8 +64,9 @@ def poll(
     check: str,
     outcome: str = "published nothing",
     after_publish: bool = False,
+    limit: float | None = None,
 ) -> None:
-    """Ask `finished` with backoff until it says yes, for as long as Meta may take on the kind.
+    """Ask `finished` with backoff until it says yes, for as long as Meta may take on the kind, or `limit` seconds.
 
     `outcome` says what stopping early leaves behind; unless the wait comes `after_publish`, any failure says
     `published: false`, so the ledger counts no write.
@@ -80,11 +81,12 @@ def poll(
                 raise
             raise type(e)(str(e), details={**e.details, **unpublished}) from e
 
-    deadline = _now() + LIMIT_SECONDS[kind]
+    limit = LIMIT_SECONDS[kind] if limit is None else limit
+    deadline = _now() + limit
     delay = FIRST_WAIT_SECONDS
     while not asked():
         if _now() + delay > deadline:
-            minutes = f"{LIMIT_SECONDS[kind] / 60:g}"
+            minutes = f"{limit / 60:g}"
             raise TimedOut(
                 f"Meta was still processing the {kind} after {minutes} min, so skit stopped waiting and {outcome}. "
                 f"Look at `{check}` before rerunning.",

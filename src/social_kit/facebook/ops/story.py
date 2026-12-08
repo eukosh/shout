@@ -50,9 +50,12 @@ def create_story(media: str, *, ai_generated: bool = False) -> WrittenStory:
     if ai_generated and item.kind == "image":
         raise InvalidRequest("Meta takes the AI label on video stories only, not on photo stories.")
     check = set_check(f"{CHECK} --as {asset.id}")
+    processed = True
     try:
         if item.kind == "video":
-            post, media_id = videos.story(asset.id, item, check=check, is_ai_generated="true" if ai_generated else None)
+            post, media_id, processed = videos.story(
+                asset.id, item, check=check, is_ai_generated="true" if ai_generated else None
+            )
         else:
             media_id = str(_photo(asset.id, item)["id"])
             answer = videos.posted(graph.post(f"/{asset.id}/photo_stories", photo_id=media_id), "story", check)
@@ -66,13 +69,19 @@ def create_story(media: str, *, ai_generated: bool = False) -> WrittenStory:
         found = None
     if found:
         return WrittenStory.model_validate(found.model_dump())
+    note = (
+        "Posted, but it wasn't in your stories yet when read back. `skit fb story list` shows it."
+        if processed
+        else "Posted, but Meta was still processing the video when skit stopped waiting. "
+        "`skit fb story list` shows it once it's up."
+    )
     return WrittenStory(
         id=post,
         kind=kind,
         media_id=media_id,
         url=f"https://www.facebook.com/{post}",
         asset=ActingAsset.of(asset),
-        note="Posted, but it wasn't in your stories yet when read back. `skit fb story list` shows it.",
+        note=note,
     )
 
 

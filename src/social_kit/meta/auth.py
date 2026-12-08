@@ -387,7 +387,12 @@ def check(login_id: str, login: dict) -> None:
         if "inactive" in error.lower():
             error += f" {INACTIVE_APP}"
         result["error"] = _scrubbed(error, token)
-    changes = {key: int(data[key] or 0) for key in ("expires_at", "data_access_expires_at") if key in data}
+    changes: dict[str, Any] = {
+        key: int(data[key] or 0) for key in ("expires_at", "data_access_expires_at") if key in data
+    }
+    if result["valid"] and isinstance(data.get("scopes"), list):
+        # Which login serves an operation depends on the scopes it holds.
+        changes["scopes"] = data["scopes"]
     logins.update(login_id, {**changes, "check": result, "previous_check": login.get("check"), "check_error": None})
 
 

@@ -1,9 +1,13 @@
 """The live suite's plumbing, offline: nothing here reaches Meta or runs a live test."""
 
 import contextlib
+import itertools
+import json
 import re
 from datetime import UTC, datetime
 from types import SimpleNamespace
+
+import pytest
 
 from social_kit.core.errors import Forbidden
 from social_kit.core.operation import OperationInfo, info
@@ -567,8 +571,23 @@ def test_writes_of_a_kind_on_one_asset_are_spaced_by_the_skill_s_defaults():
     with pacer.write("instagram @test", "publish"):
         pass
 
-    assert clock.slept == [20.0, 15 * 60 - 20 - 10 - 60]
-    assert notes[-1] == "Waiting 14 min before the next publish on instagram @test."
+    assert clock.slept == [30.0, 20.0, 15 * 60 - 30 - 10 - 20 - 60]
+    assert notes[-1] == "Waiting 13 min before the next publish on instagram @test."
+
+
+def test_the_threads_round_s_writes_start_a_reply_s_spacing_apart():
+    clock = Clock()
+    pacer = harness.Pacer(clock=clock, sleep=clock.sleep)
+    starts: list[float] = []
+
+    for steps in WRITES["threads"]:
+        for step in steps:
+            with pacer.write("threads @t", step.kind):
+                starts.append(clock.now)
+
+    assert all(later - earlier >= 30 for earlier, later in itertools.pairwise(starts))
+    publishes = [start for start, step in zip(starts, write_steps("threads"), strict=True) if step.kind == "publish"]
+    assert all(later - earlier >= 15 * 60 for earlier, later in itertools.pairwise(publishes))
 
 
 def test_a_failed_write_still_counts_for_the_spacing():
@@ -598,6 +617,68 @@ def test_the_plan_statement_counts_the_writes_and_states_the_spacing():
         "  instagram as @test: up to 2 posts, 2 comments or replies, 2 deletes\n"
         "Posts go about 15 min apart per account, everything else about 30 s apart: about 17 min in all."
     )
+
+
+def test_the_statement_names_the_writes_on_the_run_s_accounts_that_post_the_plain_text():
+    ctx = Context(
+        assets={IG: "@a"},
+        settings={},
+        copy={"instagram post": "Hi"},
+        copy_keys=("instagram post", "instagram reel", "threads post"),
+    )
+
+    text = harness.statement(WRITES, ctx)
+
+    assert text.endswith('These post the plain "skit live check" text, missing from SKIT_LIVE_COPY: instagram reel.')
+
+
+def write_copy(tmp_path, copy) -> dict[str, str]:
+    path = tmp_path / "copy.json"
+    path.write_text(json.dumps(copy), encoding="utf-8")
+    return {"SKIT_LIVE_COPY": str(path)}
+
+
+def test_a_write_posts_its_text_from_the_copy_file_else_a_test_text(tmp_path):
+    ctx = Context.from_env(write_copy(tmp_path, {"instagram post": "Ранчо English"}), plan.COPY_KEYS)
+
+    assert ctx.text("instagram post", "a photo post") == "Ранчо English"
+    assert ctx.text("instagram reel", "a reel").startswith("skit live check, ")
+
+
+@pytest.mark.parametrize(
+    ("copy", "says"),
+    [
+        ({"instagram pots": "Hi"}, "keys no write uses: instagram pots"),
+        ({"instagram post": ""}, "needs a text for: instagram post"),
+        ({"instagram post": 3}, "needs a text for: instagram post"),
+        (["Hi"], "must hold a JSON object"),
+    ],
+)
+def test_a_copy_file_with_a_key_no_write_uses_or_a_blank_text_stops_the_run(tmp_path, copy, says):
+    with pytest.raises((ValueError, TypeError), match=says):
+        Context.from_env(write_copy(tmp_path, copy), plan.COPY_KEYS)
+
+
+def test_the_copy_keys_are_exactly_the_keys_the_writes_ask_for():
+    asked: list[str] = []
+
+    class Recording(Context):
+        def take(self, platform: str, what: str) -> str:
+            return "1"
+
+        def setting(self, name: str) -> str:
+            return "x"
+
+        def text(self, key: str, what: str) -> str:
+            asked.append(key)
+            return what
+
+    ctx = Recording(assets={}, settings={})
+    for platform in WRITES:
+        for step in write_steps(platform):
+            step.args(ctx)
+
+    assert sorted(asked) == sorted(plan.COPY_KEYS)
 
 
 def test_the_conftest_asks_with_the_plan_s_own_statement():

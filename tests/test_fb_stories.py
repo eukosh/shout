@@ -55,7 +55,7 @@ def test_a_photo_story_is_an_unpublished_photo_then_a_photo_story(capsys, logged
     assert (result["id"], result["kind"], result["media_id"]) == (STORY, "photo", PHOTO)
 
 
-def test_a_video_story_is_processed_then_finished_with_the_ai_label(capsys, logged_in, fake_graph, clock):
+def video_story(fake_graph, *statuses: dict) -> None:
     fake_graph.respond(
         "POST",
         VIDEO_STORIES,
@@ -63,10 +63,12 @@ def test_a_video_story_is_processed_then_finished_with_the_ai_label(capsys, logg
         httpx.Response(200, json={"success": True, "post_id": 700000000000001}),
     )
     fake_graph.on("POST", f"{RUPLOAD}/{VIDEO}", {"success": True})
-    fake_graph.respond(
-        "GET", f"{GRAPH}/{VIDEO}", httpx.Response(200, json=status("processing")), httpx.Response(200, json=status())
-    )
+    fake_graph.respond("GET", f"{GRAPH}/{VIDEO}", *[httpx.Response(200, json=body) for body in statuses])
     fake_graph.on("GET", STORIES, graph_page([]))
+
+
+def test_a_video_story_is_finished_right_after_the_upload_then_processed(capsys, logged_in, fake_graph, clock):
+    video_story(fake_graph, status("processing"), status())
 
     code, result = run(capsys, "fb", "story", "create", str(PORTRAIT), "--ai-generated")
 
@@ -75,10 +77,40 @@ def test_a_video_story_is_processed_then_finished_with_the_ai_label(capsys, logg
     assert form(start) == {"upload_phase": "start"}
     (upload,) = calls(fake_graph, "POST", f"{RUPLOAD}/{VIDEO}")
     assert (upload.headers["authorization"], upload.content) == (f"OAuth {PAGE_TOKEN}", PORTRAIT.read_bytes())
-    assert fake_graph.calls.index(finish) > fake_graph.calls.index(calls(fake_graph, "GET", f"{GRAPH}/{VIDEO}")[-1])
     assert form(finish) == {"upload_phase": "finish", "video_id": VIDEO, "is_ai_generated": "true"}
+    statuses = calls(fake_graph, "GET", f"{GRAPH}/{VIDEO}")
+    assert len(statuses) == 2
+    assert fake_graph.calls.index(finish) < fake_graph.calls.index(statuses[0])
     assert (result["id"], result["kind"], result["media_id"]) == ("700000000000001", "video", VIDEO)
-    assert "story list" in result["note"]
+    assert "wasn't in your stories yet" in result["note"]
+
+
+def test_a_story_video_meta_rejects_after_the_finish_is_an_error_naming_where_to_look(
+    capsys, logged_in, fake_graph, clock
+):
+    failed = {"status": "error", "error": {"message": "Resolution too low."}}
+    video_story(fake_graph, status("error", processing_phase=failed))
+
+    code, result = run(capsys, "fb", "story", "create", str(PORTRAIT))
+
+    assert code == 2
+    error = result["error"]
+    assert (error["details"]["reason"], error["details"]["video"]) == ("media_rejected", VIDEO)
+    assert "Resolution too low." in error["message"]
+    assert error["details"]["check"] == f"skit fb story list --as {PAGE_ID}"
+
+
+def test_a_story_video_still_processing_after_the_short_wait_is_posted_with_a_note(
+    capsys, logged_in, fake_graph, clock
+):
+    video_story(fake_graph, status("processing"))
+
+    code, result = run(capsys, "fb", "story", "create", str(PORTRAIT))
+
+    assert code == 0
+    assert sum(clock) <= 180
+    assert result["id"] == "700000000000001"
+    assert "still processing" in result["note"]
 
 
 def test_a_photo_story_meta_answers_false_is_an_error_not_a_post(capsys, logged_in, fake_graph, tmp_path):
@@ -95,7 +127,7 @@ def test_a_photo_story_meta_answers_false_is_an_error_not_a_post(capsys, logged_
     assert ledger_writes(logged_in) == []
 
 
-def test_a_video_story_meta_answers_false_at_the_finish_is_an_error(capsys, logged_in, fake_graph, clock):
+def test_a_video_story_meta_answers_false_at_the_finish_is_an_error(capsys, logged_in, fake_graph):
     fake_graph.respond(
         "POST",
         VIDEO_STORIES,
@@ -103,7 +135,6 @@ def test_a_video_story_meta_answers_false_at_the_finish_is_an_error(capsys, logg
         httpx.Response(200, content=b"false"),
     )
     fake_graph.on("POST", f"{RUPLOAD}/{VIDEO}", {"success": True})
-    fake_graph.on("GET", f"{GRAPH}/{VIDEO}", status())
 
     code, result = run(capsys, "fb", "story", "create", str(PORTRAIT))
 

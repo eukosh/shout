@@ -155,7 +155,10 @@ class AssetStatus(BaseModel):
     id: str
     username: str | None = None
     name: str | None = None
-    login: str = Field(description="The login serving it.")
+    login: str = Field(
+        description="The login serving it by default; an operation needing permissions this login lacks runs on "
+        "another login that holds them."
+    )
     default: bool | None = None
 
 

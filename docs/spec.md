@@ -74,7 +74,7 @@ Every operation is a plain, synchronous, typed function registered with `@operat
 - `platform`, `noun`, `verb`;
 - `safety`: `read`, `write` or `delete`;
 - `pacing`: `publish`, `reply`, `dm` or `None` (feeds the write ledger);
-- `scopes`: the permissions it uses (only to enrich `permission_missing`, never to refuse);
+- `scopes`: the permissions it uses (to pick the login when several reach the asset, and to enrich `permission_missing`; never to refuse);
 - `paginated`.
 
 The CLI tree `skit <platform> <noun> <verb>` is built from the registry, aliases included. Only `auth`, `mcp` and `upgrade` are written by hand. The MCP adapter groups the same functions into tools (see [MCP server](#mcp-server)). Core never prints, exits or imports cyclopts or FastMCP; it raises errors carrying exit code, type and reason.
@@ -121,7 +121,7 @@ A login records: kind (`oauth`, `system_user`, `threads`); issuing app id; token
 - The first asset discovered on a platform becomes its default. One asset on a platform needs no default. Several assets and no default: exit 2 naming them.
 - `skit auth switch ig @handle` changes the default. `SKIT_INSTAGRAM`, `SKIT_FACEBOOK`, `SKIT_THREADS` override it (and block `switch` while set).
 - `--as` on every platform command (MCP `asset`) matches against every login's assets on that platform: numeric id, username with or without `@` (case-insensitive), or exact display name (case-insensitive). No match: exit 3 listing the logged-in assets plus a `skit auth login` hint. `--as` never names a login.
-- One asset seen through two logins: the longest-lived valid token wins (system user over OAuth, unexpired over expired), ties to the newest login. `auth status` shows the serving login per asset.
+- One asset seen through two logins: a valid login wins, then one holding every scope the operation declares, then the longest-lived token (system user over OAuth), ties to the newest login. `--as` matches the asset as `auth status` shows it. `auth status` shows the login serving each asset by default; an operation needing scopes that login lacks runs on one holding them.
 
 ### Tokens
 
@@ -326,11 +326,11 @@ No Instagram `rupload` fallback and no bucket in v1.
 - Started lazily, only when a command has a local file on a tunnel route. One per command invocation, serving every file in it.
 - A local HTTP server on 127.0.0.1 serves exactly those files at `/<128-bit token>/<n>.<ext>`, 404 for everything else, `Cache-Control: no-store`.
 - `cloudflared tunnel --url` runs with `--config` pointing at an empty file of skit's own (a user's `ingress:` rules would override `--url`) and `--metrics` on a local port; skit reads the hostname from `/quicktunnel`, not the stderr log.
-- One 30 s budget from spawn to a resolvable hostname: the `Registered tunnel connection` line, then a lookup over DNS over HTTPS (`https://cloudflare-dns.com/dns-query`), never UDP to 1.1.1.1. Nothing goes to Meta before the name resolves (a too-early lookup is negative-cached 60 s).
+- One 90 s budget from spawn to a resolvable hostname: the `Registered tunnel connection` line, then a lookup over DNS over HTTPS (`https://cloudflare-dns.com/dns-query`), never UDP to 1.1.1.1. Nothing goes to Meta before the name resolves (a too-early lookup is negative-cached 60 s). A new hostname took up to about 35 s to resolve in the first live run.
 - Closed once **publish returns**, and on any error, timeout or Ctrl-C (finally plus signal handlers). `cloudflared` runs in its own process group and is killed and reaped. No daemon, no reuse across commands. stderr says "exposing N files through a temporary tunnel".
 - Meta fetches each file once with one plain GET during the create call (live); redirects, query strings, a missing Content-Type and PNG pass. A 304 MB reel went through in one GET, `FINISHED` after 94 s (live).
 
-**When it can't run**: `cloudflared` not on PATH is exit 1 `tunnel_unavailable`, with the install line for the OS (`brew install cloudflared`, `winget install Cloudflare.cloudflared`, pkg.cloudflare.com for apt/rpm) and "or pass a URL you host"; skit never downloads binaries. No resolvable hostname within 30 s, or `cloudflared` exiting before any create call: exit 7 `tunnel_failed`. A tunnel that dies after a create call makes Meta report 2207052; when skit knows its tunnel died or its server never served that file, it reports exit 7 `tunnel_failed` instead of `media_unreachable`. Nothing was published either way, so a rerun is safe.
+**When it can't run**: `cloudflared` not on PATH is exit 1 `tunnel_unavailable`, with the install line for the OS (`brew install cloudflared`, `winget install Cloudflare.cloudflared`, pkg.cloudflare.com for apt/rpm) and "or pass a URL you host"; skit never downloads binaries. No resolvable hostname within 90 s, or `cloudflared` exiting before any create call: exit 7 `tunnel_failed`. A tunnel that dies after a create call makes Meta report 2207052; when skit knows its tunnel died or its server never served that file, it reports exit 7 `tunnel_failed` instead of `media_unreachable`. Nothing was published either way, so a rerun is safe.
 
 ### Waiting on processing
 
