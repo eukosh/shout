@@ -1,4 +1,4 @@
-"""`skit ig comment ...`: reading and writing comments on your posts."""
+"""`shout ig comment ...`: reading and writing comments on your posts."""
 
 import io
 import json
@@ -6,7 +6,7 @@ import json
 import httpx
 import pytest
 
-from social_kit.cli import main
+from shout.cli import main
 
 from .fakes import IG_ID, graph_page, ig_comment, ig_media, write_login
 

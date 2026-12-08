@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from social_kit.cli import main
+from shout.cli import main
 
 from .fakes import (
     IG_ID,
@@ -96,13 +96,13 @@ def test_ig_insights_are_for_your_own_posts_only(capsys, logged_in, fake_graph):
     assert fake_graph.calls == []
 
 
-def test_ig_a_metric_meta_refuses_fails_the_listing_naming_what_skit_does_not_know(capsys, logged_in, fake_graph):
+def test_ig_a_metric_meta_refuses_fails_the_listing_naming_what_shout_does_not_know(capsys, logged_in, fake_graph):
     fake_graph.error("GET", MEDIA, code=100, message="(#100) metric[1] must be one of the following values: reach")
 
     code, result = run(capsys, "ig", "post", "list", "--metric", "plays")
 
     assert code == 2
-    assert "Not in skit's table for ig post list: plays" in result["error"]["message"]
+    assert "Not in shout's table for ig post list: plays" in result["error"]["message"]
 
 
 @pytest.fixture

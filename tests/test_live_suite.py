@@ -9,10 +9,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from social_kit.core.errors import Forbidden
-from social_kit.core.operation import OperationInfo, info
-from social_kit.core.platforms import PLATFORMS
-from social_kit.surface import OPERATIONS
+from shout.core.errors import Forbidden
+from shout.core.operation import OperationInfo, info
+from shout.core.platforms import PLATFORMS
+from shout.surface import OPERATIONS
 
 from .live import acceptance, harness, plan
 from .live.acceptance import Run, operation_name
@@ -290,26 +290,26 @@ def test_the_gate_checks_the_commit_release_please_tags_against_mains_acceptance
 
 def test_ci_never_runs_the_live_suite():
     ci = (acceptance.ROOT / ".github" / "workflows" / "ci.yml").read_text()
-    assert "SKIT_LIVE" not in ci
+    assert "SHOUT_LIVE" not in ci
 
 
 # Opting in
 
 
-def test_the_suite_runs_only_with_skit_live_and_never_in_ci():
+def test_the_suite_runs_only_with_shout_live_and_never_in_ci():
     assert not harness.enabled({})
-    assert not harness.enabled({"SKIT_LIVE": "0"})
-    assert not harness.enabled({"SKIT_LIVE": "1", "CI": "true"})
-    assert harness.enabled({"SKIT_LIVE": "1"})
+    assert not harness.enabled({"SHOUT_LIVE": "0"})
+    assert not harness.enabled({"SHOUT_LIVE": "1", "CI": "true"})
+    assert harness.enabled({"SHOUT_LIVE": "1"})
 
 
 def test_writes_need_their_own_opt_in():
-    assert not harness.writes_enabled({"SKIT_LIVE": "1"})
-    assert harness.writes_enabled({"SKIT_LIVE": "1", "SKIT_LIVE_WRITES": "1"})
+    assert not harness.writes_enabled({"SHOUT_LIVE": "1"})
+    assert harness.writes_enabled({"SHOUT_LIVE": "1", "SHOUT_LIVE_WRITES": "1"})
 
 
-def test_without_skit_live_pytest_collects_nothing_from_the_live_suite():
-    # The conftest decides once, at import, from the environment pytest started with (this run has no SKIT_LIVE).
+def test_without_shout_live_pytest_collects_nothing_from_the_live_suite():
+    # The conftest decides once, at import, from the environment pytest started with (this run has no SHOUT_LIVE).
     from .live import conftest
 
     assert conftest.collect_ignore_glob == ["test_*.py"]
@@ -433,14 +433,14 @@ def test_a_platform_without_a_named_test_asset_is_skipped_and_left_unrecorded():
     run = a_run()
     outcome = harness.run_step(Step(op), a_context(), run)
     assert outcome.status == "skipped"
-    assert "SKIT_LIVE_TH" in outcome.message
+    assert "SHOUT_LIVE_TH" in outcome.message
     assert (run.results, run.waivers, op.calls) == ({}, {}, [])
 
 
 def test_a_missing_setting_skips_the_step():
     op = fake_op("instagram", "story", "create", "write", "publish")
-    outcome = harness.run_step(Step(op, lambda c: {"media": c.setting("SKIT_LIVE_IMAGE")}), a_context(), a_run())
-    assert (outcome.status, outcome.message) == ("skipped", "set SKIT_LIVE_IMAGE to run it")
+    outcome = harness.run_step(Step(op, lambda c: {"media": c.setting("SHOUT_LIVE_IMAGE")}), a_context(), a_run())
+    assert (outcome.status, outcome.message) == ("skipped", "set SHOUT_LIVE_IMAGE to run it")
 
 
 def test_a_result_that_fails_its_check_fails_the_operation():
@@ -629,20 +629,20 @@ def test_the_statement_names_the_writes_on_the_run_s_accounts_that_post_the_plai
 
     text = harness.statement(WRITES, ctx)
 
-    assert text.endswith('These post the plain "skit live check" text, missing from SKIT_LIVE_COPY: instagram reel.')
+    assert text.endswith('These post the plain "shout live check" text, missing from SHOUT_LIVE_COPY: instagram reel.')
 
 
 def write_copy(tmp_path, copy) -> dict[str, str]:
     path = tmp_path / "copy.json"
     path.write_text(json.dumps(copy), encoding="utf-8")
-    return {"SKIT_LIVE_COPY": str(path)}
+    return {"SHOUT_LIVE_COPY": str(path)}
 
 
 def test_a_write_posts_its_text_from_the_copy_file_else_a_test_text(tmp_path):
     ctx = Context.from_env(write_copy(tmp_path, {"instagram post": "Ранчо English"}), plan.COPY_KEYS)
 
     assert ctx.text("instagram post", "a photo post") == "Ранчо English"
-    assert ctx.text("instagram reel", "a reel").startswith("skit live check, ")
+    assert ctx.text("instagram reel", "a reel").startswith("shout live check, ")
 
 
 @pytest.mark.parametrize(
@@ -791,7 +791,7 @@ def test_an_earlier_waiver_does_not_hide_a_failure_from_this_run():
 
 def test_the_facebook_story_the_writes_make_is_a_video_one_they_can_delete():
     (step,) = [step for step in write_steps("facebook") if step.name == "facebook story create"]
-    ctx = Context(assets={}, settings={"SKIT_LIVE_VIDEO": "clip.mp4"})
+    ctx = Context(assets={}, settings={"SHOUT_LIVE_VIDEO": "clip.mp4"})
 
     assert step.args(ctx) == {"media": "clip.mp4"}
     assert step.listed_by is not None and operation_name(step.listed_by) == "facebook story list"

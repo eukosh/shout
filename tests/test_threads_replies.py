@@ -1,11 +1,11 @@
-"""`skit th reply list|create|hide|unhide|delete` on graph.threads.net."""
+"""`shout th reply list|create|hide|unhide|delete` on graph.threads.net."""
 
 import json
 
 import httpx
 import pytest
 
-from social_kit.cli import main
+from shout.cli import main
 
 from .fakes import TH_ID, graph_page, meta_error, th_post, th_reply, write_threads_login
 
@@ -216,7 +216,7 @@ def test_reply_create_to_a_link_to_someone_elses_reply_is_refused_with_where_to_
     )
 
     assert code == 2
-    assert "skit th reply list POST" in envelope["error"]["message"]
+    assert "shout th reply list POST" in envelope["error"]["message"]
     assert not fake_graph.calls
 
 
@@ -228,7 +228,7 @@ def test_a_reply_publish_that_fails_unclearly_says_what_to_check(capsys, logged_
     code, envelope = run(capsys, "th", "reply", "create", POST, "--text", "Hi")
 
     assert code == 7
-    assert envelope["error"]["details"]["check"] == f"skit th reply list --limit 3 --as {TH_ID}"
+    assert envelope["error"]["details"]["check"] == f"shout th reply list --limit 3 --as {TH_ID}"
 
 
 def test_a_reply_published_but_not_read_back_says_so(capsys, logged_in, fake_graph):
@@ -286,7 +286,7 @@ def test_reply_delete_without_confirm_is_exit_8_with_the_plan_and_the_rerun(caps
         "timestamp": "2026-11-30T10:00:00Z",
         "asset": ASSET,
         "confirm": "7",
-        "rerun": f"skit th reply delete 7 --confirm 7 --as {TH_ID}",
+        "rerun": f"shout th reply delete 7 --confirm 7 --as {TH_ID}",
     }
     assert not deletes(fake_graph)
 
@@ -308,7 +308,7 @@ def test_reply_delete_of_a_link_to_someone_elses_reply_is_refused_with_where_to_
     code, envelope = run(capsys, "th", "reply", "delete", "https://www.threads.com/@justadev.show/post/DDD")
 
     assert code == 2
-    assert "skit th reply list POST" in envelope["error"]["message"]
+    assert "shout th reply list POST" in envelope["error"]["message"]
     assert not fake_graph.calls
 
 
@@ -319,4 +319,4 @@ def test_reply_delete_meta_answers_it_did_not_do_names_the_reply_check(capsys, l
     code, envelope = run(capsys, "th", "reply", "delete", "7", "--confirm", "7")
 
     assert code == 1
-    assert envelope["error"]["details"]["check"] == f"skit th reply delete 7 --as {TH_ID}"
+    assert envelope["error"]["details"]["check"] == f"shout th reply delete 7 --as {TH_ID}"

@@ -8,9 +8,9 @@ from datetime import UTC, datetime, timedelta
 import httpx
 import pytest
 
-from social_kit.cli import main
-from social_kit.core.operation import operation
-from social_kit.instagram import PLATFORM
+from shout.cli import main
+from shout.core.operation import operation
+from shout.instagram import PLATFORM
 
 from .fakes import IG_ID, PAGE_TOKEN, ig_comment, meta_error, write_login
 
@@ -264,7 +264,7 @@ def test_a_write_that_may_have_gone_out_is_recorded_with_where_to_look(capsys, l
     assert code == 7
     assert error["error"]["details"] == {
         "reason": "meta_unavailable",
-        "check": f"skit ig comment list {POST} --limit 3 --as {IG_ID}",
+        "check": f"shout ig comment list {POST} --limit 3 --as {IG_ID}",
     }
     assert error["error"]["message"].startswith("No clear answer came back, so it may have gone out.")
     [entry] = ledger(logged_in)["writes"]
@@ -282,7 +282,7 @@ def test_a_write_that_never_reached_meta_is_not_recorded(capsys, logged_in, fake
 
 
 def test_a_write_without_a_check_of_its_own_gets_its_nouns_listing(logged_in, registry, fake_graph):
-    from social_kit.core.errors import NetworkError
+    from shout.core.errors import NetworkError
 
     @operation(platform=PLATFORM, noun="post", verb="poke", safety="write", pacing="reply")
     def poke(post: str) -> None:
@@ -291,36 +291,36 @@ def test_a_write_without_a_check_of_its_own_gets_its_nouns_listing(logged_in, re
     with pytest.raises(NetworkError) as raised:
         poke("1")
 
-    assert raised.value.details["check"] == f"skit ig post list --limit 3 --as {IG_ID}"
+    assert raised.value.details["check"] == f"shout ig post list --limit 3 --as {IG_ID}"
 
 
 def test_the_check_a_write_builds_as_it_runs_wins_for_that_call_only(logged_in, registry):
-    from social_kit.core.errors import NetworkError
-    from social_kit.core.operation import set_check
+    from shout.core.errors import NetworkError
+    from shout.core.operation import set_check
 
     @operation(platform=PLATFORM, noun="post", verb="poke", safety="write", pacing="reply")
     def poke(post: str, *, scheduled: bool = False) -> None:
         if scheduled:
-            set_check("skit ig post list --scheduled")
+            set_check("shout ig post list --scheduled")
         raise NetworkError("Could not reach Meta (ReadTimeout). Retry later.", reason="meta_unavailable")
 
     with pytest.raises(NetworkError) as raised:
         poke("1", scheduled=True)
-    assert raised.value.details["check"] == "skit ig post list --scheduled"
+    assert raised.value.details["check"] == "shout ig post list --scheduled"
 
     with pytest.raises(NetworkError) as raised:
         poke("1")
-    assert raised.value.details["check"] == f"skit ig post list --limit 3 --as {IG_ID}"
+    assert raised.value.details["check"] == f"shout ig post list --limit 3 --as {IG_ID}"
 
 
 def test_a_write_whose_error_names_a_check_is_recorded(logged_in, registry):
-    from social_kit.core.errors import SkitError
+    from shout.core.errors import ShoutError
 
     @operation(platform=PLATFORM, noun="ledger", verb="maybe", safety="write", pacing="publish")
     def maybe() -> None:
-        raise SkitError("Meta answered oddly.", details={"check": "skit ig post list"})
+        raise ShoutError("Meta answered oddly.", details={"check": "shout ig post list"})
 
-    with pytest.raises(SkitError):
+    with pytest.raises(ShoutError):
         maybe()
 
     [entry] = ledger(logged_in)["writes"]
@@ -335,7 +335,7 @@ def test_a_write_whose_answer_cant_be_read_may_have_gone_out(capsys, logged_in, 
     assert (code, error["error"]["type"]) == (1, "error")
     assert error["error"]["details"] == {
         "reason": "answer_unreadable",
-        "check": f"skit ig comment list {POST} --limit 3 --as {IG_ID}",
+        "check": f"shout ig comment list {POST} --limit 3 --as {IG_ID}",
     }
     assert "KeyError" in error["error"]["message"]
     assert "may have gone out" in error["error"]["message"]

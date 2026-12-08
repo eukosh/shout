@@ -7,6 +7,6 @@ Each tool's input is the flat union of its methods' parameters, all defaulting t
 ## Considered options
 
 - **One tool per operation**: breaks the client caps alongside any other server.
-- **Dynamic toolsets** (`enable_toolset`, `tools/list_changed`): the 2026-07-28 spec forbids tool lists that change as a side effect of a call. `skit mcp --platform` and `--read-only` fix the list per connection instead.
+- **Dynamic toolsets** (`enable_toolset`, `tools/list_changed`): the 2026-07-28 spec forbids tool lists that change as a side effect of a call. `shout mcp --platform` and `--read-only` fix the list per connection instead.
 - **Server-side code mode**: one `execute` call can fan out into a burst of live writes.
 - **No output schema**: a third of the tokens, but clients and models lose the typed result.

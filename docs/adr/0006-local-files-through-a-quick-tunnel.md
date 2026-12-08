@@ -1,6 +1,6 @@
 # Local files reach Instagram and Threads through a per-command Quick Tunnel
 
-Instagram and Threads publish only from public URLs that Meta fetches, so a local file is served for the length of one command through an ephemeral Cloudflare Quick Tunnel (`cloudflared` with an empty `--config`, random paths), kept up through publish and closed after. Measured: Meta fetches each file once, with one plain GET during the create call. Facebook files and DM attachments go as bytes, and URLs pass through untouched. The file passes through Cloudflare on its way to Meta, and the docs say so. Without `cloudflared` the command exits 1 with `tunnel_unavailable` and the install line; skit never downloads it.
+Instagram and Threads publish only from public URLs that Meta fetches, so a local file is served for the length of one command through an ephemeral Cloudflare Quick Tunnel (`cloudflared` with an empty `--config`, random paths), kept up through publish and closed after. Measured: Meta fetches each file once, with one plain GET during the create call. Facebook files and DM attachments go as bytes, and URLs pass through untouched. The file passes through Cloudflare on its way to Meta, and the docs say so. Without `cloudflared` the command exits 1 with `tunnel_unavailable` and the install line; shout never downloads it.
 
 ## Considered options
 

@@ -6,7 +6,7 @@
     "read_only_hint": true,
     "title": null
   },
-  "description": "method get: A Threads profile: name, bio, picture and whether it is verified.\n\nYours, or with a user another account's, with its follower, like, quote, reply, repost and view counts\n(discovery: public profiles with 100 or more followers, 1,000 lookups a day; until the app passes\nApp Review, only @threads, @meta, @instagram and @facebook).\n\nmethod follow: Threads' page for following an account: its address, opened in the browser when run at a terminal.\nYou click Follow there: the API has no follow call and skit follows no one.\n\nmethod insights: Your account's insights, totalled over the last 30 days unless since and until say otherwise.\n\nviews (profile views) comes daily and is summed; followers_count is the latest count; clicks is\n{total, by_link: {url: n}}. With daily, only views is a daily series; the rest stay totals.\n\nmethod audience: Who follows your profile, by age, gender, country and city.\n\nOne request per breakdown. Meta gives only the top 45 values of each, and nothing below 100 followers.",
+  "description": "method get: A Threads profile: name, bio, picture and whether it is verified.\n\nYours, or with a user another account's, with its follower, like, quote, reply, repost and view counts\n(discovery: public profiles with 100 or more followers, 1,000 lookups a day; until the app passes\nApp Review, only @threads, @meta, @instagram and @facebook).\n\nmethod follow: Threads' page for following an account: its address, opened in the browser when run at a terminal.\nYou click Follow there: the API has no follow call and shout follows no one.\n\nmethod insights: Your account's insights, totalled over the last 30 days unless since and until say otherwise.\n\nviews (profile views) comes daily and is summed; followers_count is the latest count; clicks is\n{total, by_link: {url: n}}. With daily, only views is a daily series; the rest stay totals.\n\nmethod audience: Who follows your profile, by age, gender, country and city.\n\nOne request per breakdown. Meta gives only the top 45 values of each, and nothing below 100 followers.",
   "input_schema": {
     "additionalProperties": false,
     "properties": {
@@ -243,7 +243,7 @@
                 "type": "string"
               },
               "opened": {
-                "description": "Whether skit opened it in the browser.",
+                "description": "Whether shout opened it in the browser.",
                 "type": "boolean"
               },
               "url": {
@@ -434,7 +434,7 @@
     ],
     "properties": {
       "warnings": {
-        "description": "What skit warned about during the call, e.g. writing too fast. Absent when nothing.",
+        "description": "What shout warned about during the call, e.g. writing too fast. Absent when nothing.",
         "items": {
           "properties": {
             "details": {

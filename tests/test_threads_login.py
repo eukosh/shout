@@ -1,11 +1,11 @@
-"""`skit auth login threads`: Threads' own OAuth with a pasted landed address, and the 60-day token's refresh."""
+"""`shout auth login threads`: Threads' own OAuth with a pasted landed address, and the 60-day token's refresh."""
 
 import json
 
 import httpx
 import pytest
 
-from social_kit.meta import setup
+from shout.meta import setup
 
 from . import test_login as facebook
 from .fakes import meta_error, write_app, write_json
@@ -120,8 +120,7 @@ def test_a_first_run_of_everything_takes_both_pairs_then_signs_in_back_to_back(
     assert err.count("One-time Meta app setup") == 1
     assert "Threads Tester" in err
     assert (
-        "Data deletion instructions URL: https://github.com/eukosh/social-kit/blob/main/PRIVACY.md#deleting-your-data"
-        in err
+        "Data deletion instructions URL: https://github.com/eukosh/shout/blob/main/PRIVACY.md#deleting-your-data" in err
     )
     assert err.index("Threads app ID") < err.index("Facebook's sign-in opens") < err.index("Threads' sign-in opens")
     assert "check the app" not in err
@@ -208,7 +207,7 @@ def test_signing_in_the_connected_account_again_only_renews_its_token_and_says_s
     assert code == 0, err
     assert "Choice" not in err
     assert "Threads signs in whoever is signed in to threads.com" in err
-    assert "already connected, so skit only renewed its token" in err
+    assert "already connected, so shout only renewed its token" in err
     assert stored(config_dir, f"threads-{THREADS_ID}")["token"] == LONG_TOKEN
     assert len(out["assets"]["threads"]) == 1
 
@@ -246,7 +245,7 @@ def test_a_threads_login_meta_no_longer_accepts_is_offered_as_missing(
 
     assert code == 0, err
     assert "1  Connect what's missing: Threads" in err
-    assert "already connected, so skit only renewed its token" in err
+    assert "already connected, so shout only renewed its token" in err
     assert stored(isolated_env, f"threads-{THREADS_ID}")["token"] == LONG_TOKEN
 
 
@@ -260,7 +259,7 @@ def test_a_missing_threads_permission_names_the_commands_and_s_skips_it(
     code, out, err = run(capsys, "auth", "login", "threads")
 
     assert code == 0, err
-    assert "skit th post delete" in err
+    assert "shout th post delete" in err
     assert "needs threads_delete" in err
     assert "Access the Threads API → Customize → Permissions" in err
     assert stored(config_dir, f"threads-{THREADS_ID}")["skipped"] == ["threads_delete"]
@@ -285,8 +284,8 @@ def test_enter_on_a_missing_threads_permission_signs_in_again(capsys, config_dir
 @pytest.fixture
 def probe(registry):
     """A Threads operation that makes one call, standing in for any command."""
-    from social_kit import threads
-    from social_kit.core.operation import operation
+    from shout import threads
+    from shout.core.operation import operation
 
     @operation(platform=threads.PLATFORM, noun="probe", verb="get", safety="read")
     def probe() -> dict:

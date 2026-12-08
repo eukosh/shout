@@ -3,7 +3,7 @@
   "packages": {
     ".": {
       "release-type": "python",
-      "package-name": "social-kit",
+      "package-name": "shout",
       "include-component-in-tag": false,
       "bump-minor-pre-major": true,
       "changelog-sections": [
@@ -22,7 +22,7 @@
         {
           "type": "toml",
           "path": "uv.lock",
-          "jsonpath": "$.package[?(@.name.value=='social-kit')].version"
+          "jsonpath": "$.package[?(@.name.value=='shout')].version"
         },
         {
           "type": "json",

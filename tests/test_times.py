@@ -5,8 +5,8 @@ from datetime import UTC, datetime
 
 import pytest
 
-from social_kit.core import times
-from social_kit.core.errors import InvalidRequest
+from shout.core import times
+from shout.core.errors import InvalidRequest
 
 NOW = datetime(2026, 12, 4, 12, 0, tzinfo=UTC)
 

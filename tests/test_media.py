@@ -6,8 +6,8 @@ import os
 import httpx
 import pytest
 
-from social_kit.core import media
-from social_kit.core.errors import InvalidRequest
+from shout.core import media
+from shout.core.errors import InvalidRequest
 
 JPEG = b"\xff\xd8\xff\xe0\x00\x10JFIF\x00"
 PNG = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"

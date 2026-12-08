@@ -277,7 +277,7 @@
               "details": {
                 "properties": {
                   "pacing": {
-                    "description": "How fast this asset was being written to before this write, from every skit process on this machine.",
+                    "description": "How fast this asset was being written to before this write, from every shout process on this machine.",
                     "properties": {
                       "last_write": {
                         "description": "When the latest of them was.",
@@ -450,7 +450,7 @@
               "details": {
                 "properties": {
                   "pacing": {
-                    "description": "How fast this asset was being written to before this write, from every skit process on this machine.",
+                    "description": "How fast this asset was being written to before this write, from every shout process on this machine.",
                     "properties": {
                       "last_write": {
                         "description": "When the latest of them was.",
@@ -623,7 +623,7 @@
               "details": {
                 "properties": {
                   "pacing": {
-                    "description": "How fast this asset was being written to before this write, from every skit process on this machine.",
+                    "description": "How fast this asset was being written to before this write, from every shout process on this machine.",
                     "properties": {
                       "last_write": {
                         "description": "When the latest of them was.",
@@ -796,7 +796,7 @@
               "details": {
                 "properties": {
                   "pacing": {
-                    "description": "How fast this asset was being written to before this write, from every skit process on this machine.",
+                    "description": "How fast this asset was being written to before this write, from every shout process on this machine.",
                     "properties": {
                       "last_write": {
                         "description": "When the latest of them was.",
@@ -969,7 +969,7 @@
               "details": {
                 "properties": {
                   "pacing": {
-                    "description": "How fast this asset was being written to before this write, from every skit process on this machine.",
+                    "description": "How fast this asset was being written to before this write, from every shout process on this machine.",
                     "properties": {
                       "last_write": {
                         "description": "When the latest of them was.",
@@ -1116,7 +1116,7 @@
     ],
     "properties": {
       "warnings": {
-        "description": "What skit warned about during the call, e.g. writing too fast. Absent when nothing.",
+        "description": "What shout warned about during the call, e.g. writing too fast. Absent when nothing.",
         "items": {
           "properties": {
             "details": {

@@ -1,4 +1,4 @@
-"""`skit ig post list`, `post get` and `post update`: the listing contract and finding your own posts."""
+"""`shout ig post list`, `post get` and `post update`: the listing contract and finding your own posts."""
 
 import json
 import time
@@ -6,7 +6,7 @@ import time
 import httpx
 import pytest
 
-from social_kit.cli import main
+from shout.cli import main
 
 from .fakes import IG_ID, graph_page, ig_media, instagram, meta_error, page, write_login
 
@@ -137,7 +137,7 @@ def test_a_limit_outside_1_to_500_is_exit_2(capsys, logged_in, fake_graph, limit
     assert not fake_graph.calls
 
 
-def test_a_cursor_skit_never_gave_is_exit_2(capsys, logged_in, fake_graph):
+def test_a_cursor_shout_never_gave_is_exit_2(capsys, logged_in, fake_graph):
     code, result = run(capsys, "ig", "post", "list", "--cursor", "QVFIUnotours")
 
     assert (code, result["error"]["details"]["reason"]) == (2, "invalid_cursor")
@@ -319,7 +319,7 @@ def test_a_publish_past_the_limit_is_exit_5_publish_limit_pointing_at_quota(caps
     assert code == 5
     error = envelope["error"]
     assert (error["type"], error["details"]["reason"]) == ("rate_limited", "publish_limit")
-    assert "skit ig post quota" in error["message"]
+    assert "shout ig post quota" in error["message"]
 
 
 def test_update_without_a_switch_changes_nothing(capsys, logged_in, fake_graph):

@@ -1,5 +1,5 @@
 name: Feature request
-description: An operation or option skit should have.
+description: An operation or option shout should have.
 labels: [enhancement, needs-triage]
 body:
   - type: textarea
@@ -16,5 +16,5 @@ body:
   - type: markdown
     attributes:
       value: |
-        skit uses Meta's official APIs only, from an app in development mode. Some things those APIs don't offer;
-        [known limitations](https://github.com/eukosh/social-kit/blob/main/docs/known-limitations.md) lists them.
+        shout uses Meta's official APIs only, from an app in development mode. Some things those APIs don't offer;
+        [known limitations](https://github.com/eukosh/shout/blob/main/docs/known-limitations.md) lists them.

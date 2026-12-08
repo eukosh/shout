@@ -202,7 +202,7 @@
     ],
     "properties": {
       "warnings": {
-        "description": "What skit warned about during the call, e.g. writing too fast. Absent when nothing.",
+        "description": "What shout warned about during the call, e.g. writing too fast. Absent when nothing.",
         "items": {
           "properties": {
             "details": {

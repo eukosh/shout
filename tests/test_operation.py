@@ -4,12 +4,12 @@ import shlex
 import httpx
 import pytest
 
-from social_kit import surface
-from social_kit.cli import app
-from social_kit.core import assets
-from social_kit.core.errors import NetworkError
-from social_kit.core.operation import check_command, info, operation
-from social_kit.instagram import PLATFORM, graph
+from shout import surface
+from shout.cli import app
+from shout.core import assets
+from shout.core.errors import NetworkError
+from shout.core.operation import check_command, info, operation
+from shout.instagram import PLATFORM, graph
 
 from .fakes import IG_ID, instagram, page, write_json, write_login
 

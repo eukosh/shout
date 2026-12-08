@@ -6,7 +6,7 @@
     "read_only_hint": false,
     "title": null
   },
-  "description": "method create: Comment on a post.\n\nmethod reply: Reply under a comment. Meta takes replies to top-level comments only and refuses hidden ones.\n\nmethod hide: Hide a comment on your post from everyone but its author. Your own comments always show.\n\nmethod unhide: Show a hidden comment again.\n\nmethod dm: Answer a comment privately: a message to its author, which opens a conversation with them.\n\nOne per comment, within 7 days of it; a repeat is success with already_replied. Their answer lands in\nthe Instagram app, where skit can't read it unless they hold a role on your app.",
+  "description": "method create: Comment on a post.\n\nmethod reply: Reply under a comment. Meta takes replies to top-level comments only and refuses hidden ones.\n\nmethod hide: Hide a comment on your post from everyone but its author. Your own comments always show.\n\nmethod unhide: Show a hidden comment again.\n\nmethod dm: Answer a comment privately: a message to its author, which opens a conversation with them.\n\nOne per comment, within 7 days of it; a repeat is success with already_replied. Their answer lands in\nthe Instagram app, where shout can't read it unless they hold a role on your app.",
   "input_schema": {
     "additionalProperties": false,
     "properties": {
@@ -105,7 +105,7 @@
               "details": {
                 "properties": {
                   "pacing": {
-                    "description": "How fast this asset was being written to before this write, from every skit process on this machine.",
+                    "description": "How fast this asset was being written to before this write, from every shout process on this machine.",
                     "properties": {
                       "last_write": {
                         "description": "When the latest of them was.",
@@ -210,7 +210,7 @@
               "details": {
                 "properties": {
                   "pacing": {
-                    "description": "How fast this asset was being written to before this write, from every skit process on this machine.",
+                    "description": "How fast this asset was being written to before this write, from every shout process on this machine.",
                     "properties": {
                       "last_write": {
                         "description": "When the latest of them was.",
@@ -315,7 +315,7 @@
               "details": {
                 "properties": {
                   "pacing": {
-                    "description": "How fast this asset was being written to before this write, from every skit process on this machine.",
+                    "description": "How fast this asset was being written to before this write, from every shout process on this machine.",
                     "properties": {
                       "last_write": {
                         "description": "When the latest of them was.",
@@ -420,7 +420,7 @@
               "details": {
                 "properties": {
                   "pacing": {
-                    "description": "How fast this asset was being written to before this write, from every skit process on this machine.",
+                    "description": "How fast this asset was being written to before this write, from every shout process on this machine.",
                     "properties": {
                       "last_write": {
                         "description": "When the latest of them was.",
@@ -532,7 +532,7 @@
               "details": {
                 "properties": {
                   "pacing": {
-                    "description": "How fast this asset was being written to before this write, from every skit process on this machine.",
+                    "description": "How fast this asset was being written to before this write, from every shout process on this machine.",
                     "properties": {
                       "last_write": {
                         "description": "When the latest of them was.",
@@ -587,7 +587,7 @@
     ],
     "properties": {
       "warnings": {
-        "description": "What skit warned about during the call, e.g. writing too fast. Absent when nothing.",
+        "description": "What shout warned about during the call, e.g. writing too fast. Absent when nothing.",
         "items": {
           "properties": {
             "details": {

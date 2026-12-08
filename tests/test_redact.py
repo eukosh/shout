@@ -2,8 +2,8 @@
 
 import pytest
 
-import social_kit.meta  # noqa: F401  -- registers the shape of Meta's tokens
-from social_kit.core.redact import redact
+import shout.meta  # noqa: F401  -- registers the shape of Meta's tokens
+from shout.core.redact import redact
 
 
 @pytest.mark.parametrize(
@@ -19,7 +19,7 @@ from social_kit.core.redact import redact
         ("fb_exchange_token=EAAB&input_token=EAAC", "fb_exchange_token=***&input_token=***"),
         ('{"access_token": "EAAB123", "id": "1"}', '{"access_token": "***", "id": "1"}'),
         ("{'client_secret': 's3cr3t'}", "{'client_secret': '***'}"),
-        ("skit auth login --token EAAB123 --as x", "skit auth login --token *** --as x"),
+        ("shout auth login --token EAAB123 --as x", "shout auth login --token *** --as x"),
         ("--token=EAAB123", "--token=***"),
         ("https://user:pass@proxy.example:8080/path", "https://***@proxy.example:8080/path"),
         ("socks5://token@proxy.example", "socks5://***@proxy.example"),

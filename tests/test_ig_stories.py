@@ -1,11 +1,11 @@
-"""`skit ig story list`, `story create` and `story delete`."""
+"""`shout ig story list`, `story create` and `story delete`."""
 
 import json
 
 import httpx
 import pytest
 
-from social_kit.cli import main
+from shout.cli import main
 
 from .fakes import IG_ID, graph_page, ig_story, meta_error, write_login
 
@@ -114,7 +114,7 @@ def test_a_story_publish_without_an_answer_says_to_look_at_story_list(capsys, lo
     code, envelope = run(capsys, "ig", "story", "create", "https://cdn.example/photo.jpg")
 
     assert code == 7
-    assert envelope["error"]["details"]["check"] == f"skit ig story list --as {IG_ID}"
+    assert envelope["error"]["details"]["check"] == f"shout ig story list --as {IG_ID}"
 
 
 def test_story_delete_confirms_first_then_deletes(capsys, logged_in, fake_graph):
@@ -131,7 +131,7 @@ def test_story_delete_confirms_first_then_deletes(capsys, logged_in, fake_graph)
         "timestamp": "2026-12-01T08:00:00Z",
         "asset": ASSET,
         "confirm": STORY,
-        "rerun": f"skit ig story delete {STORY} --confirm {STORY} --as {IG_ID}",
+        "rerun": f"shout ig story delete {STORY} --confirm {STORY} --as {IG_ID}",
     }
     assert not [call for call in fake_graph.calls if call.method == "DELETE"]
 
@@ -157,5 +157,5 @@ def test_story_delete_refuses_a_feed_post_and_points_at_post_delete(capsys, logg
     code, envelope = run(capsys, "ig", "story", "delete", STORY, "--confirm", STORY)
 
     assert (code, envelope["error"]["type"]) == (2, "invalid_request")
-    assert f"skit ig post delete {STORY}" in envelope["error"]["message"]
+    assert f"shout ig post delete {STORY}" in envelope["error"]["message"]
     assert not [call for call in fake_graph.calls if call.method == "DELETE"]

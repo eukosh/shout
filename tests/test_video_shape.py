@@ -10,8 +10,8 @@ from pathlib import Path
 import httpx
 import pytest
 
-from social_kit.core import media
-from social_kit.core.media import Shape
+from shout.core import media
+from shout.core.media import Shape
 
 FIXTURES = Path(__file__).parent / "fixtures" / "video"
 

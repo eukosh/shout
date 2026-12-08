@@ -1,4 +1,4 @@
-"""`skit fb post create|update|delete`: text, link, photo and multi-photo posts, scheduling, edits and deletes.
+"""`shout fb post create|update|delete`: text, link, photo and multi-photo posts, scheduling, edits and deletes.
 
 Local files go to Meta as bytes: no tunnel is opened (conftest refuses the real cloudflared).
 """
@@ -13,7 +13,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from social_kit.cli import main
+from shout.cli import main
 
 from .fakes import FB_POST, PAGE_ID, fb_post, fb_reel, write_login
 
@@ -160,7 +160,7 @@ def test_a_publish_call_is_never_retried_and_says_what_to_check(capsys, logged_i
 
     code, result = run(capsys, "fb", "post", "create", "--text", "Hello")
 
-    assert (code, result["error"]["details"]["check"]) == (7, f"skit fb post list --limit 3 --as {PAGE_ID}")
+    assert (code, result["error"]["details"]["check"]) == (7, f"shout fb post list --limit 3 --as {PAGE_ID}")
     assert len(fake_graph.calls) == 1
 
 
@@ -169,7 +169,7 @@ def test_a_publish_call_without_an_answer_says_it_may_have_gone_out(capsys, logg
 
     code, result = run(capsys, "fb", "post", "create", "--text", "Hello")
 
-    check = f"skit fb post list --limit 3 --as {PAGE_ID}"
+    check = f"shout fb post list --limit 3 --as {PAGE_ID}"
     assert (code, result["error"]["details"]["check"]) == (7, check)
     assert result["error"]["message"] == (
         f"No clear answer came back, so it may have gone out. Look at `{check}` before sending again."
@@ -371,7 +371,7 @@ def test_delete_without_confirm_answers_with_the_plan_and_the_rerun(capsys, logg
         "created_time": "2026-11-30T10:00:00Z",
         "asset": ASSET,
         "confirm": FB_POST,
-        "rerun": f"skit fb post delete {FB_POST} --confirm {FB_POST} --as {PAGE_ID}",
+        "rerun": f"shout fb post delete {FB_POST} --confirm {FB_POST} --as {PAGE_ID}",
     }
     assert [call.method for call in fake_graph.calls] == ["GET"]
 
@@ -419,7 +419,10 @@ def test_a_scheduled_post_that_fails_unclearly_points_at_the_scheduled_list(caps
 
     code, result = run(capsys, "fb", "post", "create", "--text", "Soon", "--schedule", schedule)
 
-    assert (code, result["error"]["details"]["check"]) == (7, f"skit fb post list --scheduled --limit 3 --as {PAGE_ID}")
+    assert (code, result["error"]["details"]["check"]) == (
+        7,
+        f"shout fb post list --scheduled --limit 3 --as {PAGE_ID}",
+    )
 
 
 def test_a_scheduled_post_whose_answer_cant_be_read_points_at_the_scheduled_list(capsys, logged_in, fake_graph):
@@ -428,6 +431,6 @@ def test_a_scheduled_post_whose_answer_cant_be_read_points_at_the_scheduled_list
 
     code, result = run(capsys, "fb", "post", "create", "--text", "Soon", "--schedule", schedule)
 
-    check = f"skit fb post list --scheduled --limit 3 --as {PAGE_ID}"
+    check = f"shout fb post list --scheduled --limit 3 --as {PAGE_ID}"
     assert (code, result["error"]["details"]) == (1, {"reason": "answer_unreadable", "check": check})
     assert f"Look at `{check}`" in result["error"]["message"]

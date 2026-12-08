@@ -1,4 +1,4 @@
-"""The update check: cached, never in the way, and upgrading the way skit was installed."""
+"""The update check: cached, never in the way, and upgrading the way shout was installed."""
 
 import importlib.util
 import json
@@ -11,10 +11,10 @@ import httpx
 import pytest
 from fastmcp import FastMCP
 
-from social_kit import mcp_server
-from social_kit.cli import main
-from social_kit.core import updates
-from social_kit.core.errors import NetworkError, SkitError
+from shout import mcp_server
+from shout.cli import main
+from shout.core import updates
+from shout.core.errors import NetworkError, ShoutError
 
 from .fakes import IG_ID, ig_user, write_login
 
@@ -22,7 +22,7 @@ from .fakes import IG_ID, ig_user, write_login
 @pytest.fixture
 def tool_env(tmp_path):
     """An environment directory the way `uv tool install` lays it out."""
-    prefix = tmp_path / "tools" / "social-kit"
+    prefix = tmp_path / "tools" / "shout"
     prefix.mkdir(parents=True)
     (prefix / "uv-receipt.toml").write_text("[tool]\n")
     return prefix
@@ -35,7 +35,7 @@ def released(monkeypatch):
 
 
 class FakePyPI:
-    """PyPI's JSON API for social-kit, recording requests."""
+    """PyPI's JSON API for shout, recording requests."""
 
     def __init__(self):
         self.latest = "0.7.0"
@@ -87,17 +87,17 @@ def remember(latest: str, checked: timedelta = timedelta(0)) -> None:
 @pytest.mark.parametrize(
     ("marker", "argv"),
     [
-        ("uv-receipt.toml", ["uv", "tool", "upgrade", "social-kit"]),
-        ("pipx_metadata.json", ["pipx", "upgrade", "social-kit"]),
+        ("uv-receipt.toml", ["uv", "tool", "upgrade", "shout"]),
+        ("pipx_metadata.json", ["pipx", "upgrade", "shout"]),
     ],
 )
-def test_tool_installs_upgrade_through_skit(released, monkeypatch, tmp_path, marker, argv):
+def test_tool_installs_upgrade_through_shout(released, monkeypatch, tmp_path, marker, argv):
     (tmp_path / marker).write_text("")
     monkeypatch.setattr(sys, "prefix", str(tmp_path))
 
     install = updates.install()
 
-    assert (install.argv, install.command) == (argv, "skit upgrade")
+    assert (install.argv, install.command) == (argv, "shout upgrade")
 
 
 def test_uvx_refreshes_its_cached_environment_with_latest(released, monkeypatch, tmp_path):
@@ -107,13 +107,13 @@ def test_uvx_refreshes_its_cached_environment_with_latest(released, monkeypatch,
 
     install = updates.install()
 
-    assert install.argv == ["uvx", "social-kit@latest", "--version"]
-    assert install.command == "uvx social-kit@latest --version"
+    assert install.argv == ["uvx", "shout@latest", "--version"]
+    assert install.command == "uvx shout@latest --version"
 
 
 @pytest.mark.parametrize(
     ("has_pip", "command"),
-    [(True, "-m pip install --upgrade social-kit"), (False, "uv pip install --upgrade social-kit --python ")],
+    [(True, "-m pip install --upgrade shout"), (False, "uv pip install --upgrade shout --python ")],
 )
 def test_pip_installs_get_a_command_to_run_themselves(released, monkeypatch, tmp_path, has_pip, command):
     monkeypatch.setattr(sys, "prefix", str(tmp_path))
@@ -128,10 +128,10 @@ def test_pip_installs_get_a_command_to_run_themselves(released, monkeypatch, tmp
 @pytest.mark.parametrize(
     ("executable", "command"),
     [
-        (r"C:\Python\python.exe", r"C:\Python\python.exe -m pip install --upgrade social-kit"),
+        (r"C:\Python\python.exe", r"C:\Python\python.exe -m pip install --upgrade shout"),
         (
             r"C:\Program Files\Python\python.exe",
-            r'& "C:\Program Files\Python\python.exe" -m pip install --upgrade social-kit',
+            r'& "C:\Program Files\Python\python.exe" -m pip install --upgrade shout',
         ),
     ],
 )
@@ -144,13 +144,13 @@ def test_windows_commands_paste_into_powershell(released, monkeypatch, tmp_path,
     assert updates.install().command == command
 
 
-def test_windows_tool_installs_upgrade_after_skit_exits(released, monkeypatch, tool_env):
+def test_windows_tool_installs_upgrade_after_shout_exits(released, monkeypatch, tool_env):
     monkeypatch.setattr(sys, "prefix", str(tool_env))
     monkeypatch.setattr(updates.os, "name", "nt")
 
     install = updates.install()
 
-    assert (install.argv, install.command) == (None, "uv tool upgrade social-kit")
+    assert (install.argv, install.command) == (None, "uv tool upgrade shout")
 
 
 def test_this_checkout_is_an_editable_install():
@@ -165,11 +165,11 @@ def test_quiet_under_ci_and_in_an_editable_install(check_on, monkeypatch):
     assert updates.pending() is None
     monkeypatch.delenv("CI")
 
-    monkeypatch.setattr(updates, "_editable_source", lambda: "file:///src/social-kit")
+    monkeypatch.setattr(updates, "_editable_source", lambda: "file:///src/shout")
     assert updates.pending() is None
 
 
-@pytest.mark.parametrize("variable", ["NO_UPDATE_NOTIFIER", "SKIT_NO_UPDATE_CHECK"])
+@pytest.mark.parametrize("variable", ["NO_UPDATE_NOTIFIER", "SHOUT_NO_UPDATE_CHECK"])
 def test_no_opt_out_variables(check_on, monkeypatch, variable):
     remember("0.7.0")
     monkeypatch.setenv(variable, "1")
@@ -183,7 +183,7 @@ def test_pending_reads_only_the_cache(check_on, pypi):
     remember("0.7.0")
 
     assert updates.pending() == updates.Update(
-        current="0.6.0", latest="0.7.0", command="skit upgrade", changelog=updates.CHANGELOG_URL
+        current="0.6.0", latest="0.7.0", command="shout upgrade", changelog=updates.CHANGELOG_URL
     )
     assert pypi.requests == []
 
@@ -252,7 +252,7 @@ def test_refresh_starts_one_detached_check_a_day(check_on, spawned):
     remember("0.6.0", checked=timedelta(days=2))
     updates.refresh_in_background()
     updates.refresh_in_background()  # the first one claimed the check
-    assert spawned == [[sys.executable, "-P", "-m", "social_kit.core.updates"]]
+    assert spawned == [[sys.executable, "-P", "-m", "shout.core.updates"]]
 
 
 def test_failed_check_is_retried_an_hour_later(check_on, spawned):
@@ -274,7 +274,7 @@ def test_no_check_under_ci_or_in_an_editable_install(check_on, monkeypatch, spaw
     monkeypatch.setenv("CI", "true")
     updates.refresh_in_background()
     monkeypatch.delenv("CI")
-    monkeypatch.setattr(updates, "_editable_source", lambda: "file:///src/social-kit")
+    monkeypatch.setattr(updates, "_editable_source", lambda: "file:///src/shout")
     updates.refresh_in_background()
 
     assert spawned == []
@@ -293,8 +293,8 @@ def test_no_writable_cache_means_no_check(check_on, monkeypatch, spawned, tmp_pa
 def test_asking_pypi_records_the_answer(check_on, pypi):
     assert updates.latest_release() == "0.7.0"
     assert updates.pending().latest == "0.7.0"
-    assert str(pypi.requests[0].url) == "https://pypi.org/pypi/social-kit/json"
-    assert pypi.requests[0].headers["User-Agent"] == "social-kit/0.6.0"
+    assert str(pypi.requests[0].url) == "https://pypi.org/pypi/shout/json"
+    assert pypi.requests[0].headers["User-Agent"] == "shout/0.6.0"
 
 
 def test_unreachable_pypi_is_a_network_error(check_on, pypi):
@@ -338,8 +338,8 @@ def test_upgrade_when_already_latest_changes_nothing(check_on, monkeypatch, pypi
 @pytest.mark.parametrize(
     ("marker", "argv"),
     [
-        ("uv-receipt.toml", ["uv", "tool", "upgrade", "social-kit"]),
-        ("pipx_metadata.json", ["pipx", "upgrade", "social-kit"]),
+        ("uv-receipt.toml", ["uv", "tool", "upgrade", "shout"]),
+        ("pipx_metadata.json", ["pipx", "upgrade", "shout"]),
     ],
 )
 def test_upgrade_runs_the_installer_and_reports_the_new_version(check_on, monkeypatch, tmp_path, marker, argv):
@@ -368,26 +368,26 @@ def test_uvx_upgrade_refreshes_the_cache_and_reads_the_new_version(check_on, mon
 
     result = updates.upgrade()
 
-    assert calls == [["uvx", "social-kit@latest", "--version"]]
+    assert calls == [["uvx", "shout@latest", "--version"]]
     assert (result.current, result.upgraded) == ("0.7.0", True)
 
 
 def test_upgrade_that_did_not_move_says_how_to_unpin(check_on, monkeypatch):
     fake_run(monkeypatch, after="0.6.0")
 
-    with pytest.raises(SkitError, match=r"kept social-kit at 0\.6\.0 \(0\.7\.0 is out\)") as raised:
+    with pytest.raises(ShoutError, match=r"kept shout at 0\.6\.0 \(0\.7\.0 is out\)") as raised:
         updates.upgrade()
 
-    assert raised.value.details == {"command": "uv tool install social-kit@latest"}
+    assert raised.value.details == {"command": "uv tool install shout@latest"}
 
 
 def test_failed_upgrade_says_what_ran(check_on, monkeypatch):
     fake_run(monkeypatch, returncode=2)
 
-    with pytest.raises(SkitError, match="uv: boom") as raised:
+    with pytest.raises(ShoutError, match="uv: boom") as raised:
         updates.upgrade()
 
-    assert raised.value.details == {"command": "uv tool upgrade social-kit"}
+    assert raised.value.details == {"command": "uv tool upgrade shout"}
 
 
 def test_pip_installs_get_the_command_instead(check_on, monkeypatch, tool_env):
@@ -395,10 +395,10 @@ def test_pip_installs_get_the_command_instead(check_on, monkeypatch, tool_env):
     monkeypatch.setattr(importlib.util, "find_spec", lambda name: object())
     calls = fake_run(monkeypatch)
 
-    with pytest.raises(SkitError, match="can't upgrade itself here") as raised:
+    with pytest.raises(ShoutError, match="can't upgrade itself here") as raised:
         updates.upgrade()
 
-    assert "pip install --upgrade social-kit" in raised.value.details["command"]
+    assert "pip install --upgrade shout" in raised.value.details["command"]
     assert calls == []
 
 
@@ -406,17 +406,17 @@ def test_windows_tool_installs_get_the_command_instead(check_on, monkeypatch):
     monkeypatch.setattr(updates.os, "name", "nt")
     calls = fake_run(monkeypatch)
 
-    with pytest.raises(SkitError, match="can't upgrade itself here") as raised:
+    with pytest.raises(ShoutError, match="can't upgrade itself here") as raised:
         updates.upgrade()
 
-    assert raised.value.details == {"command": "uv tool upgrade social-kit"}
+    assert raised.value.details == {"command": "uv tool upgrade shout"}
     assert calls == []
 
 
 def test_editable_installs_are_left_to_git(check_on, monkeypatch, pypi):
-    monkeypatch.setattr(updates, "_editable_source", lambda: "file:///src/social-kit")
+    monkeypatch.setattr(updates, "_editable_source", lambda: "file:///src/shout")
 
-    with pytest.raises(SkitError, match="development install"):
+    with pytest.raises(ShoutError, match="development install"):
         updates.upgrade()
     assert pypi.requests == []
 
@@ -426,7 +426,7 @@ NOTICE = {
     "update": {
         "current": "0.6.0",
         "latest": "0.7.0",
-        "command": "skit upgrade",
+        "command": "shout upgrade",
         "changelog": updates.CHANGELOG_URL,
     }
 }
@@ -434,7 +434,7 @@ NOTICE = {
 
 @pytest.fixture
 def profile(config_dir, fake_graph):
-    """`skit ig profile get` succeeds."""
+    """`shout ig profile get` succeeds."""
     write_login(config_dir)
     fake_graph.on("GET", PROFILE_URL, ig_user())
 
@@ -477,7 +477,7 @@ def test_people_get_a_plain_line_after_the_output(check_on, profile, capsys, mon
     out, err = capsys.readouterr()
     assert json.loads(out)["username"] == "language_ranch"
     assert plain(err).strip() == (
-        f"Update available: skit 0.6.0 → 0.7.0. Run `skit upgrade`. Changelog: {updates.CHANGELOG_URL}"
+        f"Update available: shout 0.6.0 → 0.7.0. Run `shout upgrade`. Changelog: {updates.CHANGELOG_URL}"
     )
 
 
@@ -521,7 +521,7 @@ def test_people_get_a_hint_instead_of_the_reminder_after_a_usage_error(check_on,
 
     err = plain(capsys.readouterr().err)
     assert "Update available" not in err
-    assert "skit 0.7.0 is out and may have this command. Run `skit upgrade`." in err
+    assert "shout 0.7.0 is out and may have this command. Run `shout upgrade`." in err
 
 
 def test_every_command_starts_the_check(check_on, capsys, spawned):
@@ -564,12 +564,12 @@ def test_a_failed_upgrade_is_the_error_envelope_with_the_command(check_on, capsy
     assert main(["upgrade"]) == 1
 
     error = json.loads(capsys.readouterr().err)["error"]
-    assert "pip install --upgrade social-kit" in error["details"]["command"]
+    assert "pip install --upgrade shout" in error["details"]["command"]
 
 
 @pytest.fixture
 def served(monkeypatch) -> list:
-    """The MCP servers `skit mcp` started, without serving stdio."""
+    """The MCP servers `shout mcp` started, without serving stdio."""
     servers = []
     monkeypatch.setattr(FastMCP, "run", lambda self, **kwargs: servers.append(self))
     return servers
@@ -583,8 +583,8 @@ def test_mcp_puts_the_notice_in_the_server_instructions(check_on, capsys, served
 
     first, second = (server.instructions for server in served)
     assert first.startswith(mcp_server.INSTRUCTIONS)
-    assert "social-kit 0.7.0 is out (this server runs 0.6.0)" in first
-    assert "`skit upgrade`" in first
+    assert "shout 0.7.0 is out (this server runs 0.6.0)" in first
+    assert "`shout upgrade`" in first
     assert len(first) < 4096
     assert second == mcp_server.INSTRUCTIONS  # once a day
     assert capsys.readouterr().err == ""  # stdio belongs to the protocol

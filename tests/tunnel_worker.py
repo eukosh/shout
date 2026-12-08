@@ -1,4 +1,4 @@
-"""Run by a test as `skit mcp` runs an operation: a tunnel opened in a worker thread, with skit mcp's signal
+"""Run by a test as `shout mcp` runs an operation: a tunnel opened in a worker thread, with shout mcp's signal
 handling. Prints the tunnel's URLs, then waits to be stopped. argv: the fake cloudflared, a local file."""
 
 import sys
@@ -10,8 +10,8 @@ import anyio
 import anyio.to_thread
 import httpx
 
-from social_kit import cli
-from social_kit.core.media import tunnel
+from shout import cli
+from shout.core.media import tunnel
 
 executable, file = sys.argv[1:3]
 tunnel._find = lambda: executable

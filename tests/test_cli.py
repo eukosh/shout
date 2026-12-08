@@ -13,7 +13,7 @@ from importlib.metadata import version
 import httpx
 import pytest
 
-from social_kit.cli import main
+from shout.cli import main
 
 from .fakes import APP_SECRET, IG_ID, PAGE_ID, PAGE_TOKEN, ig_user, instagram, page, write_json, write_login
 
@@ -110,7 +110,7 @@ def test_as_matching_nothing_is_exit_3_listing_the_assets(capsys, config_dir, fa
     error = json.loads(err)["error"]
     assert (code, error["type"]) == (3, "not_found")
     assert {asset["id"] for asset in error["details"]["assets"]} == {IG_ID, "17841400000000002"}
-    assert "skit auth login instagram" in error["message"]
+    assert "shout auth login instagram" in error["message"]
 
 
 def test_no_login_is_exit_4(capsys, config_dir):
@@ -155,7 +155,7 @@ def test_version(capsys):
     code, out, _ = run(capsys, "--version")
 
     assert code == 0
-    assert out.strip() == version("social-kit")
+    assert out.strip() == version("shout")
 
 
 def test_a_terminal_gets_indented_coloured_json(capsys, config_dir, fake_graph, monkeypatch):
@@ -233,12 +233,12 @@ def test_a_broken_asset_does_not_block_a_healthy_one(capsys, config_dir, fake_gr
 
 def test_a_stale_platform_variable_is_named_in_the_error(capsys, config_dir, monkeypatch):
     write_login(config_dir)
-    monkeypatch.setenv("SKIT_INSTAGRAM", "@gone")
+    monkeypatch.setenv("SHOUT_INSTAGRAM", "@gone")
 
     code, _, err = run(capsys, "ig", "profile", "get")
 
     assert code == 3
-    assert "SKIT_INSTAGRAM" in json.loads(err)["error"]["message"]
+    assert "SHOUT_INSTAGRAM" in json.loads(err)["error"]["message"]
 
 
 def test_a_login_file_that_is_not_an_object_is_named(capsys, config_dir):
@@ -253,7 +253,7 @@ def test_a_login_file_that_is_not_an_object_is_named(capsys, config_dir):
 
 def test_local_commands_work_whatever_the_http_settings():
     env = {**os.environ, "SSL_CERT_FILE": "/nonexistent.pem"}
-    code = "import sys; from social_kit.cli import main; sys.exit(main(['--version']))"
+    code = "import sys; from shout.cli import main; sys.exit(main(['--version']))"
     assert subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, check=False).returncode == 0
 
 
@@ -278,12 +278,12 @@ def test_an_asset_without_an_id_is_ignored(capsys, config_dir, fake_graph):
 
 def test_an_ambiguous_platform_variable_is_named_in_the_error(capsys, config_dir, monkeypatch):
     write_login(config_dir, page(), instagram(), instagram("17841400000000002", "other"))
-    monkeypatch.setenv("SKIT_INSTAGRAM", "Language Ranch")
+    monkeypatch.setenv("SHOUT_INSTAGRAM", "Language Ranch")
 
     code, _, err = run(capsys, "ig", "profile", "get")
 
     assert code == 2
-    assert "SKIT_INSTAGRAM" in json.loads(err)["error"]["message"]
+    assert "SHOUT_INSTAGRAM" in json.loads(err)["error"]["message"]
 
 
 def test_an_error_with_a_broken_character_still_prints_the_envelope(config_dir, fake_graph, monkeypatch):

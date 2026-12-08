@@ -20,12 +20,12 @@ import jsonschema
 import pytest
 from fastmcp import Client
 
-from social_kit import surface
-from social_kit.cli import app
-from social_kit.core.models import Written
-from social_kit.core.operation import info
-from social_kit.core.platforms import PLATFORMS
-from social_kit.mcp_server import LocalTool, build_server
+from shout import surface
+from shout.cli import app
+from shout.core.models import Written
+from shout.core.operation import info
+from shout.core.platforms import PLATFORMS
+from shout.mcp_server import LocalTool, build_server
 
 from .fakes import write_login, write_threads_login
 from .samples import SAMPLES
@@ -57,7 +57,7 @@ def test_every_operation_is_a_cli_command_under_its_platform_and_alias(operation
         assert command.__wrapped__ is operation
 
 
-SKILL = PACKAGE.parent.parent / "skills" / "social-kit"
+SKILL = PACKAGE.parent.parent / "skills" / "shout"
 
 
 def _command_lines(path: Path) -> list[str]:
@@ -66,7 +66,7 @@ def _command_lines(path: Path) -> list[str]:
 
 
 def _listed(lines: list[str], prefix: str, verb: str) -> bool:
-    # `skit ig comment hide|unhide COMMENT` lists both verbs; a verb elsewhere on the line doesn't count.
+    # `shout ig comment hide|unhide COMMENT` lists both verbs; a verb elsewhere on the line doesn't count.
     verbs = rf" (?:[a-z]+\|)*{re.escape(verb)}(?:\|[a-z]+)*" if verb else ""
     command = re.compile(rf"{re.escape(prefix)}{verbs}(?![\w-])")
     return any(command.search(line) for line in lines)
@@ -80,7 +80,7 @@ def test_each_platform_reference_lists_every_command_of_its_platform(platform):
     missing = [
         f"{op_info.noun} {op_info.verb}"
         for op_info in operations
-        if not _listed(lines, f"skit {op_info.platform.alias} {op_info.noun}", op_info.verb)
+        if not _listed(lines, f"shout {op_info.platform.alias} {op_info.noun}", op_info.verb)
     ]
     assert missing == []
 
@@ -95,7 +95,7 @@ def test_skill_lists_every_command_outside_the_platforms():
         for verb in ([""] if app[name].default_command else [verb for verb in app[name] if not verb.startswith("-")])
     ]
     assert ("auth", "login") in commands
-    missing = [f"{name} {verb}".strip() for name, verb in commands if not _listed(lines, f"skit {name}", verb)]
+    missing = [f"{name} {verb}".strip() for name, verb in commands if not _listed(lines, f"shout {name}", verb)]
     assert missing == []
 
 
@@ -199,7 +199,7 @@ async def test_every_method_output_validates_against_its_tool_schema(mcp, config
 
 
 def test_cli_startup_does_not_import_fastmcp():
-    code = "import sys, social_kit.cli; sys.exit('fastmcp' in sys.modules)"
+    code = "import sys, shout.cli; sys.exit('fastmcp' in sys.modules)"
     assert subprocess.run([sys.executable, "-c", code], check=False).returncode == 0
 
 
@@ -219,8 +219,8 @@ def _imported(path: Path, tree: ast.AST) -> list[str]:
 
 def _outside_core(name: str) -> bool:
     top = name.split(".")[0]
-    in_package = name == "social_kit" or name.startswith("social_kit.")
-    in_core = name == "social_kit.core" or name.startswith("social_kit.core.")
+    in_package = name == "shout" or name.startswith("shout.")
+    in_core = name == "shout.core" or name.startswith("shout.core.")
     return top in ("cyclopts", "fastmcp") or (in_package and not in_core)
 
 
@@ -267,7 +267,7 @@ def test_core_names_no_platform(path):
     [
         'if "facebook" in names: pass',
         'NOTE = "needed to post local files to Instagram and Threads"',
-        'x = f"skit fb post {y}"',
+        'x = f"shout fb post {y}"',
         'prefix = "threads_"',
     ],
 )
@@ -280,9 +280,9 @@ def test_the_platform_name_check_catches_a_platform_in_core_code(source):
     [
         ("core/media/tunnel.py", "from ...meta import graph"),
         ("core/media/tunnel.py", "from ... import instagram"),
-        ("core/assets.py", "from social_kit.tiktok import client"),
+        ("core/assets.py", "from shout.tiktok import client"),
         ("core/__init__.py", "from .. import meta"),
-        ("core/assets.py", "import social_kit.coretools"),
+        ("core/assets.py", "import shout.coretools"),
     ],
 )
 def test_the_core_import_check_catches_nested_and_future_packages(file, source):
@@ -292,8 +292,8 @@ def test_the_core_import_check_catches_nested_and_future_packages(file, source):
 @pytest.mark.parametrize(
     "source",
     [
-        "from social_kit import core",
-        "from social_kit.core import errors",
+        "from shout import core",
+        "from shout.core import errors",
         "from .. import core",
         "from . import config",
     ],
@@ -309,7 +309,7 @@ def test_every_operations_module_is_loaded_by_the_surface():
         if path.name != "__init__.py"
     }
     # A fresh interpreter, so modules this test session imported for other reasons don't count.
-    code = "import sys, social_kit.surface; print('\\n'.join(sys.modules))"
+    code = "import sys, shout.surface; print('\\n'.join(sys.modules))"
     loaded = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True).stdout.split()
     assert on_disk
     assert on_disk <= set(loaded), "import every ops module in its package's ops/__init__.py"

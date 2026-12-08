@@ -6,7 +6,7 @@
     "read_only_hint": false,
     "title": null
   },
-  "description": "method send: Send a message as your Page: the text, then the media. Images go together, 10 images a message;\neach video alone.\n\nMessenger takes images and videos up to 25 MB. Local files are uploaded as bytes; URLs must be public.\nMeta takes ordinary messages only within 24 h of their last message (else reply_window_closed).\n\nmethod react: React to a message in one of your Page's conversations, theirs or yours.\n\nmethod unreact: Take back your Page's reaction to a message.\n\nmethod seen: Mark a conversation seen, so they see your Page read it. Reading it with skit never does.\n\nmethod block: Block someone you have a conversation with from messaging your Page.\n\nmethod unblock: Unblock someone so they can message your Page again.\n\nmethod spam: Move a conversation to the spam folder of your Page's inbox.",
+  "description": "method send: Send a message as your Page: the text, then the media. Images go together, 10 images a message;\neach video alone.\n\nMessenger takes images and videos up to 25 MB. Local files are uploaded as bytes; URLs must be public.\nMeta takes ordinary messages only within 24 h of their last message (else reply_window_closed).\n\nmethod react: React to a message in one of your Page's conversations, theirs or yours.\n\nmethod unreact: Take back your Page's reaction to a message.\n\nmethod seen: Mark a conversation seen, so they see your Page read it. Reading it with shout never does.\n\nmethod block: Block someone you have a conversation with from messaging your Page.\n\nmethod unblock: Unblock someone so they can message your Page again.\n\nmethod spam: Move a conversation to the spam folder of your Page's inbox.",
   "input_schema": {
     "additionalProperties": false,
     "properties": {
@@ -162,7 +162,7 @@
               "details": {
                 "properties": {
                   "pacing": {
-                    "description": "How fast this asset was being written to before this write, from every skit process on this machine.",
+                    "description": "How fast this asset was being written to before this write, from every shout process on this machine.",
                     "properties": {
                       "last_write": {
                         "description": "When the latest of them was.",
@@ -257,7 +257,7 @@
               "details": {
                 "properties": {
                   "pacing": {
-                    "description": "How fast this asset was being written to before this write, from every skit process on this machine.",
+                    "description": "How fast this asset was being written to before this write, from every shout process on this machine.",
                     "properties": {
                       "last_write": {
                         "description": "When the latest of them was.",
@@ -353,7 +353,7 @@
               "details": {
                 "properties": {
                   "pacing": {
-                    "description": "How fast this asset was being written to before this write, from every skit process on this machine.",
+                    "description": "How fast this asset was being written to before this write, from every shout process on this machine.",
                     "properties": {
                       "last_write": {
                         "description": "When the latest of them was.",
@@ -449,7 +449,7 @@
               "details": {
                 "properties": {
                   "pacing": {
-                    "description": "How fast this asset was being written to before this write, from every skit process on this machine.",
+                    "description": "How fast this asset was being written to before this write, from every shout process on this machine.",
                     "properties": {
                       "last_write": {
                         "description": "When the latest of them was.",
@@ -545,7 +545,7 @@
               "details": {
                 "properties": {
                   "pacing": {
-                    "description": "How fast this asset was being written to before this write, from every skit process on this machine.",
+                    "description": "How fast this asset was being written to before this write, from every shout process on this machine.",
                     "properties": {
                       "last_write": {
                         "description": "When the latest of them was.",
@@ -641,7 +641,7 @@
               "details": {
                 "properties": {
                   "pacing": {
-                    "description": "How fast this asset was being written to before this write, from every skit process on this machine.",
+                    "description": "How fast this asset was being written to before this write, from every shout process on this machine.",
                     "properties": {
                       "last_write": {
                         "description": "When the latest of them was.",
@@ -737,7 +737,7 @@
               "details": {
                 "properties": {
                   "pacing": {
-                    "description": "How fast this asset was being written to before this write, from every skit process on this machine.",
+                    "description": "How fast this asset was being written to before this write, from every shout process on this machine.",
                     "properties": {
                       "last_write": {
                         "description": "When the latest of them was.",
@@ -795,7 +795,7 @@
     ],
     "properties": {
       "warnings": {
-        "description": "What skit warned about during the call, e.g. writing too fast. Absent when nothing.",
+        "description": "What shout warned about during the call, e.g. writing too fast. Absent when nothing.",
         "items": {
           "properties": {
             "details": {

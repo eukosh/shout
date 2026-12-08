@@ -3,24 +3,24 @@
 ## Reporting a vulnerability
 
 Please report security issues privately through
-[GitHub's private vulnerability reporting](https://github.com/eukosh/social-kit/security/advisories/new),
+[GitHub's private vulnerability reporting](https://github.com/eukosh/shout/security/advisories/new),
 not in a public issue. You can expect a first reply within a week.
 
 Only the latest release gets security fixes.
 
-## What social-kit stores
+## What shout stores
 
-`skit auth login` saves your Meta app secrets and the access tokens of each sign-in as
+`shout auth login` saves your Meta app secrets and the access tokens of each sign-in as
 plain JSON files in the user config directory: the directory is owner-only (`0700`), the
-files `0600`, and skit refuses to read or write them through a symlink. The CLI and the MCP
+files `0600`, and shout refuses to read or write them through a symlink. The CLI and the MCP
 server share them. [ADR 0001](docs/adr/0001-secrets-in-plain-local-files.md) explains why
 they are not in the OS keychain.
 
 Facebook Page tokens don't expire, so treat these files like a password: don't commit or
-share them. `skit auth logout` deletes a login, and removing the app under Business
+share them. `shout auth logout` deletes a login, and removing the app under Business
 Integrations on Facebook and under Website permissions on Threads revokes it at Meta.
 
-Pass tokens to `skit auth login --token` at its prompt or on stdin, never as an argument
+Pass tokens to `shout auth login --token` at its prompt or on stdin, never as an argument
 or in a URL: both end up in shell history and process lists.
 
 ## Local files and the tunnel

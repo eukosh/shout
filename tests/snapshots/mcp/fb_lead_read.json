@@ -6,7 +6,7 @@
     "read_only_hint": true,
     "title": null
   },
-  "description": "method forms: Your Page's lead ad forms. Leads need the ads permissions: `skit auth login facebook --leads` asks for them.\n\nmethod list: The leads one of your forms collected.\n\nmethod get: One lead, with its answers.",
+  "description": "method forms: Your Page's lead ad forms. Leads need the ads permissions: `shout auth login facebook --leads` asks for them.\n\nmethod list: The leads one of your forms collected.\n\nmethod get: One lead, with its answers.",
   "input_schema": {
     "additionalProperties": false,
     "properties": {
@@ -343,7 +343,7 @@
     ],
     "properties": {
       "warnings": {
-        "description": "What skit warned about during the call, e.g. writing too fast. Absent when nothing.",
+        "description": "What shout warned about during the call, e.g. writing too fast. Absent when nothing.",
         "items": {
           "properties": {
             "details": {

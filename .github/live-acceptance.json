@@ -877,17 +877,17 @@
     {
       "operation": "facebook lead forms",
       "platform": "facebook",
-      "reason": "the test login lacks the leads permissions (`skit auth login facebook --leads`)"
+      "reason": "the test login lacks the leads permissions (`shout auth login facebook --leads`)"
     },
     {
       "operation": "facebook lead get",
       "platform": "facebook",
-      "reason": "the test login lacks the leads permissions (`skit auth login facebook --leads`)"
+      "reason": "the test login lacks the leads permissions (`shout auth login facebook --leads`)"
     },
     {
       "operation": "facebook lead list",
       "platform": "facebook",
-      "reason": "the test login lacks the leads permissions (`skit auth login facebook --leads`)"
+      "reason": "the test login lacks the leads permissions (`shout auth login facebook --leads`)"
     },
     {
       "operation": "facebook page settings set",
@@ -957,7 +957,7 @@
     {
       "operation": "instagram mention get",
       "platform": "instagram",
-      "reason": "no mention to read: set SKIT_LIVE_IG_MENTION to 'LINK @author' of a post mentioning you"
+      "reason": "no mention to read: set SHOUT_LIVE_IG_MENTION to 'LINK @author' of a post mentioning you"
     },
     {
       "operation": "instagram mention reply",

@@ -25,12 +25,12 @@ def _entry(marketplace: dict) -> dict:
 def test_both_marketplaces_list_the_same_plugin():
     claude = load(".claude-plugin/marketplace.json")
     codex = load(".agents/plugins/marketplace.json")
-    assert claude["name"] == codex["name"] == "social-kit"
+    assert claude["name"] == codex["name"] == "shout"
     assert (
         _entry(claude)
         == _entry(codex)
         == {
-            "name": "social-kit",
+            "name": "shout",
             "source": "./",
             "description": load(".claude-plugin/plugin.json")["description"],
         }
@@ -53,26 +53,26 @@ def test_versions_agree_across_release_files():
 
 def test_server_json_marks_only_the_app_secrets_secret():
     (package,) = load("server.json")["packages"]
-    assert package["identifier"] == "social-kit"
+    assert package["identifier"] == "shout"
     assert package["runtimeHint"] == "uvx"
     assert package["transport"] == {"type": "stdio"}
     assert package["packageArguments"] == [{"type": "positional", "value": "mcp"}]
     secret = {var["name"]: var.get("isSecret", False) for var in package["environmentVariables"]}
     assert secret == {
-        "SKIT_CONFIG_DIR": False,
-        "SKIT_META_APP_ID": False,
-        "SKIT_META_APP_SECRET": True,
-        "SKIT_META_THREADS_APP_ID": False,
-        "SKIT_META_THREADS_APP_SECRET": True,
-        "SKIT_INSTAGRAM": False,
-        "SKIT_FACEBOOK": False,
-        "SKIT_THREADS": False,
+        "SHOUT_CONFIG_DIR": False,
+        "SHOUT_META_APP_ID": False,
+        "SHOUT_META_APP_SECRET": True,
+        "SHOUT_META_THREADS_APP_ID": False,
+        "SHOUT_META_THREADS_APP_SECRET": True,
+        "SHOUT_INSTAGRAM": False,
+        "SHOUT_FACEBOOK": False,
+        "SHOUT_THREADS": False,
     }
 
 
 def test_readme_claims_the_registry_name():
     name = load("server.json")["name"]
-    assert name == "io.github.eukosh/social-kit"
+    assert name == "io.github.eukosh/shout"
     assert f"<!-- mcp-name: {name} -->" in (ROOT / "README.md").read_text()
 
 
@@ -81,8 +81,8 @@ def test_privacy_keeps_the_pinned_deletion_heading():
     assert re.search(r"^## Deleting your data$", (ROOT / "PRIVACY.md").read_text(), re.MULTILINE)
 
 
-# Docs policy: tokens and secrets reach skit through a prompt or stdin, never an argument or a URL;
-# the only package anyone is told to pip install is social-kit.
+# Docs policy: tokens and secrets reach shout through a prompt or stdin, never an argument or a URL;
+# the only package anyone is told to pip install is shout.
 
 CODE = re.compile(r"```.*?```|`[^`\n]+`", re.DOTALL)
 SECRET_FLAG = re.compile(r"--[\w-]*(?:token|secret|password|api-key)[ =](?![\s<|\\-])", re.IGNORECASE)
@@ -101,7 +101,7 @@ def policy_violations(text: str) -> list[str]:
         for m in PIP_INSTALL.finditer(code):
             for arg in (a.strip("\"'") for a in m.group(1).split()):
                 name = re.split(r"[\[=<>~!]", arg, maxsplit=1)[0].lower().replace("_", "-")
-                if not arg.startswith("-") and name != "social-kit" and arg != ".":
+                if not arg.startswith("-") and name != "shout" and arg != ".":
                     found.append(f"pip install of {arg!r}")
     found += [f"secret in a URL: {m.group()!r}" for m in SECRET_PARAM.finditer(text)]
     found += [f"literal Meta token: {m.group()[:8]}…" for m in META_TOKEN.finditer(text)]
@@ -111,14 +111,14 @@ def policy_violations(text: str) -> list[str]:
 @pytest.mark.parametrize(
     "text",
     [
-        "`skit auth login --token EAABsbCS1iHgBAKZBf`",
-        '```sh\nskit auth login --token "$TOKEN"\n```',
-        "```sh\nskit auth login --app-secret=abc123\n```",
+        "`shout auth login --token EAABsbCS1iHgBAKZBf`",
+        '```sh\nshout auth login --token "$TOKEN"\n```',
+        "```sh\nshout auth login --app-secret=abc123\n```",
         "See https://graph.facebook.com/v25.0/me?access_token=abc",
         "Open https://graph.threads.net/oauth/access_token?client_secret=xyz&code=1",
-        "```sh\npip install skit\n```",
-        "```sh\npip install -U social-kit requests\n```",
-        "`pipx run pip install social_kit_extras`",
+        "```sh\npip install social-kit\n```",
+        "```sh\npip install -U shout requests\n```",
+        "`pipx run pip install shout_extras`",
         "a pasted EAABwzLixnjYBO0ZAZCZBXYZ1234 token",
     ],
 )
@@ -129,13 +129,13 @@ def test_docs_policy_catches(text):
 @pytest.mark.parametrize(
     "text",
     [
-        "`skit auth login --token`",
-        "```sh\nskit auth login --token            # paste it at the prompt\n```",
-        "```sh\npbpaste | skit auth login --token\n```",
-        "```sh\nskit auth login --token < token.txt\n```",
+        "`shout auth login --token`",
+        "```sh\nshout auth login --token            # paste it at the prompt\n```",
+        "```sh\npbpaste | shout auth login --token\n```",
+        "```sh\nshout auth login --token < token.txt\n```",
         "(`--no-browser` over SSH, `--token` for system-user or Threads tokens)",
-        "```sh\npip install social-kit\npip install --upgrade 'social-kit==0.2.0'\n```",
-        "on any `pip install` of a name other than `social-kit`",
+        "```sh\npip install shout\npip install --upgrade 'shout==0.2.0'\n```",
+        "on any `pip install` of a name other than `shout`",
         "```sh\nuv pip install -e .\n```",
         "https://developers.facebook.com/docs/graph-api/reference/user/accounts?locale=en_US",
     ],

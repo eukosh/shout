@@ -1,4 +1,4 @@
-"""`skit fb ...` tier 2: likes, comment edits and images, blocking, tagged posts, Page settings and updates, leads."""
+"""`shout fb ...` tier 2: likes, comment edits and images, blocking, tagged posts, Page settings and updates, leads."""
 
 import json
 from pathlib import Path
@@ -6,7 +6,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from social_kit.cli import main
+from shout.cli import main
 
 from .fakes import FB_COMMENT, FB_POST, PAGE_ID, fb_comment, fb_post, graph_page, meta_error, write_login
 from .test_fb_video import VIDEO, reel_flow
@@ -183,7 +183,7 @@ def test_a_block_meta_declines_is_an_error(capsys, logged_in, fake_graph):
     code, result = run(capsys, "fb", "comment", "block", FB_COMMENT)
 
     assert (code, result["error"]["type"]) == (1, "error")
-    assert result["error"]["details"]["check"] == f"skit fb page blocked --as {PAGE_ID}"
+    assert result["error"]["details"]["check"] == f"shout fb page blocked --as {PAGE_ID}"
 
 
 def test_page_blocked_lists_the_people_blocked(capsys, logged_in, fake_graph):
@@ -581,7 +581,7 @@ def test_a_login_without_the_lead_permissions_is_told_to_sign_in_for_leads(capsy
     code, result = run(capsys, "fb", "lead", "forms")
 
     assert (code, result["error"]["details"]["reason"]) == (6, "permission_missing")
-    assert "skit auth login facebook --leads" in result["error"]["message"]
+    assert "shout auth login facebook --leads" in result["error"]["message"]
 
 
 def test_a_refusal_with_every_permission_points_at_leads_access_manager(capsys, config_dir, fake_graph):

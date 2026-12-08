@@ -6,7 +6,7 @@
     "read_only_hint": true,
     "title": null
   },
-  "description": "method list: Posts, newest first: photos, reels and carousels. Yours, another account's, or others' you collaborate on.\n\nAnother account's posts come through business discovery: Business and Creator accounts only.\nWith insights or metric, each of your posts carries its lifetime insights, read in the same request\nas the page; a metric that doesn't fit a post's kind is left out of that post's.\n\nmethod tagged: Posts other accounts tagged you in. Private accounts' posts are left out.\n\nmethod live: Your live video broadcasting right now, if any. The API can't start one.\n\nmethod get: One of your posts by id, link or shortcode.\n\nA link (/p/, /reel/, /tv/) or shortcode is found by reading your posts newest first.\n\nmethod quota: How many posts you have published through the API in the rolling 24 hours, and how many are left.\n\nMeta's documents name both 50 and 100 as the limit, so skit reads it from Meta each time.\n\nmethod insights: A post's insights over its lifetime.\n\nBy default photos and carousels get reach, views, likes, comments, shares, saved, reposts,\ntotal_interactions, follows and profile_visits; reels the same up to total_interactions, then\nig_reels_avg_watch_time, ig_reels_video_view_total_time and reels_skip_rate. facebook_views and\ncrossposted_views fail on a post never shared to Facebook. Carousel items have no insights.",
+  "description": "method list: Posts, newest first: photos, reels and carousels. Yours, another account's, or others' you collaborate on.\n\nAnother account's posts come through business discovery: Business and Creator accounts only.\nWith insights or metric, each of your posts carries its lifetime insights, read in the same request\nas the page; a metric that doesn't fit a post's kind is left out of that post's.\n\nmethod tagged: Posts other accounts tagged you in. Private accounts' posts are left out.\n\nmethod live: Your live video broadcasting right now, if any. The API can't start one.\n\nmethod get: One of your posts by id, link or shortcode.\n\nA link (/p/, /reel/, /tv/) or shortcode is found by reading your posts newest first.\n\nmethod quota: How many posts you have published through the API in the rolling 24 hours, and how many are left.\n\nMeta's documents name both 50 and 100 as the limit, so shout reads it from Meta each time.\n\nmethod insights: A post's insights over its lifetime.\n\nBy default photos and carousels get reach, views, likes, comments, shares, saved, reposts,\ntotal_interactions, follows and profile_visits; reels the same up to total_interactions, then\nig_reels_avg_watch_time, ig_reels_video_view_total_time and reels_skip_rate. facebook_views and\ncrossposted_views fail on a post never shared to Facebook. Carousel items have no insights.",
   "input_schema": {
     "additionalProperties": false,
     "properties": {
@@ -706,7 +706,7 @@
     ],
     "properties": {
       "warnings": {
-        "description": "What skit warned about during the call, e.g. writing too fast. Absent when nothing.",
+        "description": "What shout warned about during the call, e.g. writing too fast. Absent when nothing.",
         "items": {
           "properties": {
             "details": {

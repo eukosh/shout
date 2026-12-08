@@ -1,11 +1,11 @@
-"""`skit fb comment ...`: comments on your Page's posts and reels, as the Page."""
+"""`shout fb comment ...`: comments on your Page's posts and reels, as the Page."""
 
 import json
 
 import httpx
 import pytest
 
-from social_kit.cli import main
+from shout.cli import main
 
 from .fakes import FB_COMMENT, FB_POST, PAGE_ID, fb_comment, graph_page, write_login
 
@@ -153,7 +153,7 @@ def test_delete_without_confirm_answers_with_the_plan_and_the_rerun(capsys, logg
         "created_time": "2026-12-01T09:00:00Z",
         "asset": ASSET,
         "confirm": FB_COMMENT,
-        "rerun": f"skit fb comment delete {FB_COMMENT} --confirm {FB_COMMENT} --as {PAGE_ID}",
+        "rerun": f"shout fb comment delete {FB_COMMENT} --confirm {FB_COMMENT} --as {PAGE_ID}",
     }
     assert [call.method for call in fake_graph.calls] == ["GET"]
 
@@ -205,4 +205,4 @@ def test_delete_that_meta_declines_is_an_error(capsys, logged_in, fake_graph):
 
     assert code == 1
     # Without --confirm it shows whether the comment is still there, and deletes nothing.
-    assert result["error"]["details"]["check"] == f"skit fb comment delete {FB_COMMENT} --as {PAGE_ID}"
+    assert result["error"]["details"]["check"] == f"shout fb comment delete {FB_COMMENT} --as {PAGE_ID}"

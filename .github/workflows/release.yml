@@ -122,7 +122,7 @@ jobs:
     timeout-minutes: 15
     environment:
       name: pypi
-      url: https://pypi.org/project/social-kit/
+      url: https://pypi.org/project/shout/
     permissions:
       id-token: write  # PyPI trusted publishing
     steps:

@@ -1,6 +1,6 @@
 """The live suite: real calls to Meta as your own test assets. Never in CI; see CONTRIBUTING.md to run it.
 
-Without SKIT_LIVE=1 (or with CI set) pytest doesn't even collect it.
+Without SHOUT_LIVE=1 (or with CI set) pytest doesn't even collect it.
 """
 
 import os
@@ -49,7 +49,7 @@ def pacer() -> harness.Pacer:
 def writes(request, ctx, run, pacer):
     """Asks before the first write, and deletes what the writes left behind at the end."""
     if not harness.writes_enabled(os.environ):
-        pytest.skip("reads only: set SKIT_LIVE_WRITES=1 for the paced writes")
+        pytest.skip("reads only: set SHOUT_LIVE_WRITES=1 for the paced writes")
     capture = request.config.pluginmanager.getplugin("capturemanager")
     capture.suspend_global_capture(in_=True)
     try:

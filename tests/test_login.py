@@ -1,11 +1,11 @@
-"""`skit auth login`: the guided Facebook Login, driven through the CLI with a scripted terminal and browser."""
+"""`shout auth login`: the guided Facebook Login, driven through the CLI with a scripted terminal and browser."""
 
 import json
 
 import httpx
 import pytest
 
-from social_kit.meta import setup
+from shout.meta import setup
 
 from .fakes import IG_ID, PAGE_ID, ig_user, meta_error, write_app, write_json, write_login
 from .test_auth import FB, NOW, defaults, error_of, graph_page, run, stored
@@ -43,13 +43,13 @@ def answer_sign_in(fake_graph, *pages: dict, scopes=EVERY_SCOPE, declined=()) ->
 
 def user_debug(scopes) -> dict:
     """debug_token on a long-lived user token from Facebook Login."""
-    data = {"app_id": "1", "type": "USER", "application": "social-kit", "is_valid": True, "user_id": USER_ID}
+    data = {"app_id": "1", "type": "USER", "application": "shout", "is_valid": True, "user_id": USER_ID}
     data |= {"issued_at": NOW, "expires_at": 0, "data_access_expires_at": NOW + 90 * 86400, "scopes": list(scopes)}
     return {"data": data}
 
 
 def answer_app_check(fake_graph, app_id: str = "1") -> None:
-    fake_graph.on("GET", f"{FB}/{app_id}", {"id": app_id, "name": "social-kit"})
+    fake_graph.on("GET", f"{FB}/{app_id}", {"id": app_id, "name": "shout"})
 
 
 def paths(fake_graph) -> list[str]:
@@ -67,7 +67,7 @@ def test_a_first_run_walks_the_dashboard_checks_the_app_then_signs_in(
     code, out, err = run(capsys, "auth", "login", "facebook")
 
     assert code == 0, err
-    assert "Privacy Policy URL: https://github.com/eukosh/social-kit/blob/main/PRIVACY.md" in err
+    assert "Privacy Policy URL: https://github.com/eukosh/shout/blob/main/PRIVACY.md" in err
     assert "Add all required permissions" in err
     assert "Threads Tester" not in err
     assert "check the app" not in err
@@ -264,7 +264,7 @@ def test_with_credentials_saved_the_first_sign_in_lists_what_to_check_in_the_app
     code, _, err = run(capsys, "auth", "login", "facebook")
 
     assert code == 0, err
-    assert "check the app. skit can't read these settings" in err
+    assert "check the app. shout can't read these settings" in err
     assert "Valid OAuth Redirect URIs: add http://localhost:8765/callback" in err
     assert "Create a Business app" not in err
 
@@ -322,7 +322,7 @@ def test_a_sign_in_that_shares_no_page_starts_again_asking_again(
     code, _, err = run(capsys, "auth", "login", "facebook")
 
     assert code == 0, err
-    assert "Facebook shared no Page with skit" in err
+    assert "Facebook shared no Page with shout" in err
     assert "auth_type" not in browser.query(0)
     assert browser.query(1)["auth_type"] == ["rerequest"]
     assert stored(config_dir, f"facebook-{USER_ID}")["assets"][0]["id"] == PAGE_ID
@@ -357,7 +357,7 @@ def test_a_missing_permission_names_the_commands_that_wont_work_and_the_dashboar
 
     assert code == 0, err
     [line] = [line for line in err.splitlines() if line.endswith(": needs pages_read_engagement")]
-    assert {"skit ig profile get", "skit ig post list", "skit ig post get"} <= set(
+    assert {"shout ig profile get", "shout ig post list", "shout ig post get"} <= set(
         line.strip().split(": ")[0].split(", ")
     )
     fixes = err.split("Add them to your app (https://developers.facebook.com/apps/), then sign in again:\n")[1]
@@ -486,7 +486,7 @@ def test_an_expired_login_without_a_terminal_is_exit_4_naming_the_login(capsys, 
     assert code == 4
     error = error_of(err)
     assert (error["details"]["reason"], error["details"]["login"]) == ("login_expired", "facebook-1")
-    assert "skit auth login" in error["message"]
+    assert "shout auth login" in error["message"]
     assert not browser.opened
 
 

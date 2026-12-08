@@ -5,7 +5,7 @@ import json
 import httpx
 import pytest
 
-from social_kit.cli import main
+from shout.cli import main
 
 from .fakes import IG_ID, ig_media, write_login
 
@@ -77,7 +77,7 @@ def test_collab_answer_meta_reports_unsuccessful_is_an_error(capsys, logged_in, 
     code, result = run(capsys, "ig", "collab", "accept", "17900000000000321")
 
     assert code != 0
-    assert "skit ig collab list" in result["error"]["message"]
+    assert "shout ig collab list" in result["error"]["message"]
 
 
 CREATE = f"{GRAPH}/{IG_ID}/media"
